@@ -32,6 +32,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const status = page.locator('#status');
+  await page.route('**/roms/' + rom.file, route => route.fulfill({ body: Buffer.from('stale edge cache') }));
   await page.goto(origin + '/?rom=roms/' + encodeURIComponent(rom.file));
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Ready:'), undefined, { timeout: 30000 });
   assert.equal(await page.locator('.cart-btn').count(), manifest.games.length);
@@ -54,8 +55,8 @@ try {
   await page.goto(origin + '/?rom=%25xy');
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Invalid ROM URL'));
   // A hosted deep link must enforce the exact manifest hash, just like the shelf.
-  await page.route('**/roms/' + rom.file, route => route.fulfill({ body: Buffer.from('tampered') }));
-  await page.goto(origin + '/?rom=roms/' + encodeURIComponent(rom.file));
+  await page.route('**/roms/' + rom.browser_file, route => route.fulfill({ body: Buffer.from('tampered') }));
+  await page.goto(origin + '/?rom=' + encodeURIComponent('roms/' + rom.file + '?cache=old'));
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('SHA-256 mismatch'));
   assert.ok(!(await page.locator('#play-btn').isVisible()));
   assert.deepEqual(errors, []);

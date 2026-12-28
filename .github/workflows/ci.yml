@@ -70,4 +70,9 @@ jobs:
             -instr-profile=target/cov/merged.profdata \
             "${OBJ_ARGS[@]}" \
             --ignore-filename-regex='(/rustc/|/opt/cargo/|/\.cargo/|tests/)' \
-            | jq -e '.data[0].totals.lines.percent == 100 and .data[0].totals.functions.percent == 100'
+            | jq -e '.data[0].totals.lines.percent == 100 and .data[0].totals.functions.percent == 100' || {
+              "${LLVM_BIN}/llvm-cov" show -instr-profile=target/cov/merged.profdata "${OBJ_ARGS[@]}" \
+                --ignore-filename-regex='(/rustc/|/opt/cargo/|/\.cargo/|tests/)' \
+                | awk '/^\/.*:$/ {file=$0} /\|[[:space:]]+0\|/ {print file, $0}'
+              exit 1
+            }

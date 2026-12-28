@@ -21,6 +21,8 @@ for (const game of manifest.games) {
   const bytes = await readFile(resolve(site, 'roms', game.file));
   assert.equal(bytes.length, game.bytes);
   assert.equal(createHash('sha256').update(bytes).digest('hex'), game.sha256);
+  assert.equal(game.browser_file, `by-sha256/${game.sha256}/${game.file}`);
+  assert.deepEqual(await readFile(resolve(site, 'roms', game.browser_file)), bytes);
   const emu = new SnesEmulator(44100);
   try {
     const metadata = emu.load_rom(bytes);

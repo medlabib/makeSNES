@@ -323,15 +323,24 @@ fn cli_mcp_stdio_and_error_branch_coverage() {
         stdin.write_all(b"\n").unwrap();
         stdin.write_all(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).unwrap();
         stdin.write_all(b"\n").unwrap();
+        // Exercise both oversized-line paths: a newline exactly at the bounded
+        // read limit, and a discarded tail longer than that limit.
+        let boundary = "a".repeat(makesnes::mcp::MAX_MCP_LINE_BYTES);
+        stdin.write_all(boundary.as_bytes()).unwrap();
+        stdin.write_all(b"\n").unwrap();
         let big = "a".repeat(1_048_600);
         stdin.write_all(big.as_bytes()).unwrap();
+        stdin.write_all(b"\n").unwrap();
+        stdin.write_all(br#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
         stdin.write_all(b"\n").unwrap();
     }
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("makesnes"), "{stdout}");
-    assert!(stdout.contains("line too long"), "{stdout}");
+    assert_eq!(stdout.matches("line too long").count(), 2, "{stdout}");
+    assert!(stdout.lines().filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .any(|response| response["id"] == 2 && response["result"]["tools"].is_array()), "{stdout}");
 
     #[cfg(unix)]
     {

@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,6 +24,15 @@ def sha256(path):
 
 def package(output, games, toolchain, commit, verified):
     """Write a manifest, standard checksums, and a deterministic ZIP without timestamps."""
+    if not verified:
+        # Cache-safe content addresses: a Pages edge can serve an older bare ROM
+        # while the new manifest is already live. Never reuse a hashed URL.
+        for game in games:
+            browser_file = f"by-sha256/{game['sha256']}/{game['file']}"
+            target = output / browser_file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(output / game["file"], target)
+            game["browser_file"] = browser_file
     manifest = {
         "format": 1,
         "source_commit": commit,

@@ -698,7 +698,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       fetchController = controller;
       setStatus(`Loading ${label}…`, 'warn');
       try {
-        const resp = await fetch(url, { signal: controller.signal });
+        const resp = await fetch(url, { signal: controller.signal, cache: expectedSha ? 'no-store' : 'default' });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const bytes = await readRomResponse(resp);
         if (!bytes.length) throw new Error('ROM is empty');
@@ -874,6 +874,21 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       openLocalFile(e.dataTransfer?.files?.[0]);
     });
 
+    function cartridgeHash(game) {
+      return typeof game?.sha256 === 'string' && /^[a-f0-9]{64}$/.test(game.sha256) ? game.sha256 : '';
+    }
+
+    function cartridgeUrl(game) {
+      const hash = cartridgeHash(game);
+      const file = encodeURIComponent(game.file);
+      const relative = `by-sha256/${hash}/${game.file}`;
+      if (hash && game.browser_file === relative) {
+        return `./roms/by-sha256/${hash}/${file}`;
+      }
+      // Older/standalone manifests still work without shared-cache collisions.
+      return `./roms/${file}${hash ? '?sha256=' + hash : ''}`;
+    }
+
     function buildCartridgeButton(game, index) {
       const genre = String(game.genre || 'snes').toLowerCase();
       const mapper = String(game.mapper || 'lorom').toUpperCase();
@@ -904,8 +919,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       btn.appendChild(label);
       btn.addEventListener('click', () => {
         void ensureAudio();
-        const hash = typeof game.sha256 === 'string' && /^[a-f0-9]{64}$/.test(game.sha256) ? game.sha256 : '';
-        fetchAndLoadRom(`./roms/${encodeURIComponent(game.file)}`, titleText, true, game.file, hash);
+        fetchAndLoadRom(cartridgeUrl(game), titleText, true, game.file, cartridgeHash(game));
       });
       return btn;
     }
@@ -913,7 +927,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
     const catalog = new Map();
     async function loadManifest() {
       try {
-        const resp = await fetch('./roms/manifest.json');
+        const resp = await fetch('./roms/manifest.json?fresh=' + Date.now(), { cache: 'no-store' });
         if (!resp.ok) return;
         const data = await resp.json();
         if (!Array.isArray(data.games) || data.games.length === 0) return;
@@ -970,9 +984,13 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         if (!['http:', 'https:'].includes(url.protocol)) throw new Error('ROM URL must use HTTP(S)');
         const name = decodeURIComponent(url.pathname.split('/').pop() || 'game.sfc');
         const game = catalog.get(name);
-        const hosted = url.href === new URL('./roms/' + encodeURIComponent(name), location.href).href;
-        const hash = hosted && typeof game?.sha256 === 'string' && /^[a-f0-9]{64}$/.test(game.sha256) ? game.sha256 : '';
-        void fetchAndLoadRom(url.href, hosted && game ? game.title || name : name, false, name, hash);
+        const canonical = new URL('./roms/' + encodeURIComponent(name), location.href);
+        const versioned = game ? new URL(cartridgeUrl(game), location.href) : canonical;
+        const hosted = url.origin === canonical.origin
+          && (url.pathname === canonical.pathname || url.pathname === versioned.pathname);
+        const hash = hosted ? cartridgeHash(game) : '';
+        void fetchAndLoadRom(hosted && game ? versioned.href : url.href,
+          hosted && game ? game.title || name : name, false, name, hash);
       } catch (err) { setStatus('Invalid ROM URL: ' + (err.message || err), 'error'); }
     }
   </script>

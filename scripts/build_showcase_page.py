@@ -49,12 +49,13 @@ def render(site, template):
         else:
             image = '<div class="no-image">Screenshot not available</div>'
         rom = f"roms/{quote(name)}"
+        download = f"roms/{quote(game['browser_file'])}"
         cards.append(f"""      <article class="game">
         {image}
         <div class="game-body">
           <h2>{title}</h2>
           <p class="mapper">{genre} · {mapper}</p>
-          <div class="links"><a class="play" href="index.html?rom={rom}">Play</a><a href="{rom}" download>ROM</a><a href="https://github.com/medlabib/makeSNES/tree/{commit}/games/{source}">Source</a></div>
+          <div class="links"><a class="play" href="index.html?rom={rom}">Play</a><a href="{download}" download>ROM</a><a href="https://github.com/medlabib/makeSNES/tree/{commit}/games/{source}">Source</a></div>
         </div>
       </article>""")
     if not cards or template.count(MARKER) != 1:
