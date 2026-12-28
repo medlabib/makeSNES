@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "makeSNES SPC700 MusicSpec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["main"],
+  "properties": {
+    "main": { "$ref": "#/$defs/song" },
+    "alt": { "$ref": "#/$defs/song" },
+    "boss": { "$ref": "#/$defs/song" },
+    "echo": { "type": "boolean" },
+    "echo_feedback": { "type": "integer", "minimum": 0, "maximum": 80 }
+  },
+  "$defs": {
+    "song": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tempo", "lead", "harm", "bass", "drum"],
+      "properties": {
+        "tempo": { "type": "integer", "minimum": 2, "maximum": 32 },
+        "lead": { "type": "array", "items": { "type": "string" } },
+        "harm": { "type": "array", "items": { "type": "string" } },
+        "pad": { "type": "array", "items": { "type": "string" } },
+        "bass": { "type": "array", "items": { "type": "string" } },
+        "arp": { "type": "array", "items": { "type": "string" } },
+        "drum": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "title": "CHRONO BLADE",
+  "genre": "platformer",
+  "theme": "twilight",
+  "player": {
+    "sprite": "knight",
+    "abilities": ["run", "jump", "air_dash", "shoot"]
+  },
+  "enemies": ["slime", "drake"],
+  "collectibles": ["gem"],
+  "levels": 3,
+  "screens": 2,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 42,
+  "tile_budget": 512,
+  "sprite_budget": 128,
+  "video": {
+    "hdma_gradient": true,
+    "parallax": true,
+    "color_math": true,
+    "mosaic_transitions": true
+  },
+  "audio": {
+    "echo_reverb": true,
+    "stereo_pan": true
+  },
+  "story_line": "Ascend the twilight spires",
+  "ending_text": "Victory! The Chrono Blade illuminates the endless sky!",
+  "cutscenes": [
+    {
+      "after_level": 0,
+      "speaker": "Guide",
+      "song": 0,
+      "flag_set": 0,
+      "text": "Cross the twilight spires and reclaim the Chrono Blade."
+    },
+    {
+      "after_level": 1,
+      "speaker": "Guide",
+      "song": 1,
+      "flag_set": 1,
+      "text": "The citadel bastion lies ahead. Press onward!"
+    }
+  ],
+  "endings": [
+    {
+      "min_score_thousands": 0,
+      "flag_req": 1,
+      "text": "True Ending: Chrono Blade shines over the endless horizon!"
+    },
+    {
+      "min_score_thousands": 0,
+      "text": "The spire falls silent beneath dawn."
+    }
+  ],
+  "stage_overrides": [
+    { "stage": 1, "theme": "twilight", "song": 0 },
+    { "stage": 2, "theme": "emerald", "song": 1 },
+    { "stage": 3, "theme": "citadel", "song": 2 }
+  ],
+  "rules": {
+    "difficulty": "normal",
+    "lives": 5,
+    "player_hp": 5,
+    "dash_speed": 4
+  },
+  "mechanics": {
+    "ability": "air_dash",
+    "interaction": "heal_on_pickup",
+    "boss_phases": [
+      { "hp": 2, "attack_ticks": 60 }
+    ]
+  }
+}

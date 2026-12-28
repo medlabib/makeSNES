@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "makeSNES ReplaySpec",
+  "type": "object",
+  "required": ["frames"],
+  "properties": {
+    "frames": { "type": "integer", "minimum": 1, "maximum": 7200 },
+    "sample_every": { "type": "integer", "minimum": 0 },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "end", "buttons"],
+        "properties": {
+          "start": { "type": "integer", "minimum": 0 },
+          "end": { "type": "integer", "minimum": 0 },
+          "buttons": { "type": "array", "items": { "enum": ["a", "b", "x", "y", "l", "r", "start", "select", "up", "down", "left", "right"] } }
+        }
+      }
+    },
+    "inputs_p2": { "type": "array" },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["metric"],
+        "properties": {
+          "metric": { "type": "string" },
+          "min": { "type": "integer" },
+          "max": { "type": "integer" },
+          "eq": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

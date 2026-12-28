@@ -1,0 +1,19 @@
+{
+  "frames": 200,
+  "sample_every": 40,
+  "inputs": [
+    { "start": 22, "end": 26, "buttons": ["start"] },
+    { "start": 42, "end": 46, "buttons": ["a"] },
+    { "start": 58, "end": 95, "buttons": ["right"] },
+    { "start": 100, "end": 120, "buttons": ["down"] },
+    { "start": 125, "end": 135, "buttons": ["b"] },
+    { "start": 140, "end": 146, "buttons": ["a"] },
+    { "start": 152, "end": 158, "buttons": ["l"] }
+  ],
+  "assertions": [
+    { "metric": "reached_state", "eq": 1 },
+    { "metric": "lag_total", "eq": 0 },
+    { "metric": "spc_heartbeat", "min": 1 },
+    { "metric": "spc_kon_count", "min": 1 }
+  ]
+}

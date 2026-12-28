@@ -1,0 +1,12 @@
+/target
+/web/emu/target
+/_site
+/release_dist
+*.sfc
+*.smc
+*.dbg
+*.profraw
+*.profdata
+*.o
+.DS_Store
+__pycache__/

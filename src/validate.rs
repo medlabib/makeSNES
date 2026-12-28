@@ -1,0 +1,741 @@
+//! Static SNES ROM validator (LoROM/HiROM headers, checksum, vectors, CGRAM) and
+//! live headless Mesen 2.1.1 SNES `--testrunner` Lua verifier (Mode 1, HDMA, SPC700 audio,
+//! 12-button controls, 0 lag, <=32 sprites/scanline, <=34 sprite tiles/scanline, cycle budgets).
+use crate::hardware::check_crt_safety;
+use crate::spec::GameSpec;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub const MAX_NTSC_LOGIC_CYCLES: u32 = 305_000;
+pub const MAX_NTSC_NMI_CYCLES: u32 = 51_832;
+
+#[derive(Serialize, Clone, Debug)]
+pub struct CheckResult {
+    pub name: String,
+    pub status: String, // "pass" | "warn" | "fail"
+    pub detail: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<ReplaySample>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replay_metrics: Option<ReplayMetrics>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assertion_results: Vec<AssertionResult>,
+}
+
+#[derive(Serialize, Clone, Debug, Default, Deserialize)]
+pub struct ReplaySample {
+    pub frame: u32,
+    pub state: u8,
+    pub level: u8,
+    pub room: u8,
+    pub px: u16,
+    pub py: u8,
+    pub cam_x: u16,
+    pub score: u16,
+    pub hp: u8,
+    pub keys: u8,
+    pub spc_hb: u8,
+    pub spc_kon: u8,
+}
+
+#[derive(Serialize, Clone, Debug, Default, Deserialize)]
+pub struct ReplayMetrics {
+    pub frames_run: u32,
+    pub lag_total: u32,
+    pub max_scanline_sprites: u8,
+    pub max_scanline_tiles: u8,
+    pub max_logic_cycles: u32,
+    pub max_nmi_cycles: u32,
+    pub spc_heartbeat: u8,
+    pub spc_kon_count: u8,
+    pub bg_mode: u8,
+    pub hdma_seen: bool,
+    pub reached_state: u8,
+    pub final_level: u8,
+    pub final_score: u16,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct AssertionResult {
+    pub metric: String,
+    pub passed: bool,
+    pub detail: String,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct EmuMetrics {
+    pub frames: u32,
+    pub hit_main_loop: bool,
+    pub state_play: Option<u8>,
+    pub bg_mode: Option<u8>,
+    pub hdma_seen: bool,
+    pub spc_ready: u8,
+    pub spc_heartbeat: u8,
+    pub spc_kon_count: u8,
+    pub x0: u16,
+    pub x_right: u16,
+    pub x_left: u16,
+    pub y0: u8,
+    pub y_min: u8,
+    pub y_down: u8,
+    pub cam_max: u16,
+    pub shots_fired: u8,
+    pub dash_cnt: u8,
+    pub interact_cnt: u8,
+    pub joy2_seen: u8,
+    pub lag_total: u32,
+    pub max_scanline_sprites: u8,
+    pub max_scanline_tiles: u8,
+    pub max_logic_cycles: u32,
+    pub max_nmi_cycles: u32,
+    pub title_colors: u32,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct ValidationReport {
+    pub passed: bool,
+    pub checks: Vec<CheckResult>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<EmuMetrics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ReplayInput {
+    pub start: u32,
+    pub end: u32,
+    pub buttons: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ReplayAssertion {
+    pub metric: String,
+    #[serde(default)]
+    pub min: Option<u32>,
+    #[serde(default)]
+    pub max: Option<u32>,
+    #[serde(default)]
+    pub eq: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ReplaySpec {
+    pub frames: u32,
+    #[serde(default)]
+    pub inputs: Vec<ReplayInput>,
+    #[serde(default)]
+    pub inputs_p2: Vec<ReplayInput>,
+    #[serde(default)]
+    pub sample_every: u32,
+    #[serde(default)]
+    pub assertions: Vec<ReplayAssertion>,
+}
+
+pub fn check(name: &str, status: &str, detail: impl Into<String>) -> CheckResult {
+    CheckResult {
+        name: name.into(),
+        status: status.into(),
+        detail: detail.into(),
+        samples: Vec::new(),
+        replay_metrics: None,
+        assertion_results: Vec::new(),
+    }
+}
+
+/// Parse `ld65` `.dbg` symbols into a `name -> 24-bit address` map.
+pub fn parse_dbg_symbols(dbg: &str) -> BTreeMap<String, u32> {
+    let mut map = BTreeMap::new();
+    for line in dbg.lines() {
+        if !line.starts_with("sym\t") {
+            continue;
+        }
+        let mut name = None;
+        let mut val = None;
+        for field in line[4..].split(',') {
+            if let Some(rest) = field.strip_prefix("name=\"") {
+                name = rest.strip_suffix('"');
+            } else if let Some(rest) = field.strip_prefix("val=0x") {
+                val = u32::from_str_radix(rest, 16).ok();
+            }
+        }
+        if let (Some(n), Some(v)) = (name, val) {
+            map.entry(n.to_string()).or_insert(v);
+        }
+    }
+    map
+}
+
+/// Infer ROM mapper (`"lorom"` or `"hirom"`) from SNES internal header bytes.
+pub fn detect_mapper(rom: &[u8]) -> Option<&'static str> {
+    if rom.len() >= 0x10000 && (rom[0xFFD5] == 0x31 || rom[0xFFD5] == 0x21) && ((rom[0xFFDC] as u16 | ((rom[0xFFDD] as u16) << 8)) ^ (rom[0xFFDE] as u16 | ((rom[0xFFDF] as u16) << 8))) == 0xFFFF {
+        return Some("hirom");
+    }
+    if rom.len() >= 0x8000 && (rom[0x7FD5] == 0x30 || rom[0x7FD5] == 0x20) {
+        return Some("lorom");
+    }
+    None
+}
+
+/// Run static SNES cartridge checks (size, header, checksum, complement, vectors, CGRAM CRT safety).
+pub fn validate_static(rom: &[u8], dbg: Option<&str>, spec: Option<&GameSpec>) -> Vec<CheckResult> {
+    let mut checks = Vec::new();
+    if rom.len() >= 262_144 && rom.len().is_power_of_two() && rom.len().is_multiple_of(512) {
+        checks.push(check("rom_size", "pass", format!("{} bytes (headerless power-of-2)", rom.len())));
+    } else {
+        checks.push(check("rom_size", "fail", format!("invalid SNES ROM size {} bytes", rom.len())));
+        return checks;
+    }
+
+    let mapper = detect_mapper(rom).unwrap_or("lorom");
+    let hdr = if mapper == "hirom" { 0xFFC0 } else { 0x7FC0 };
+    let mode = rom[hdr + 0x15];
+    if mode == 0x30 || mode == 0x31 {
+        checks.push(check("map_mode", "pass", format!("{mapper} FastROM (mode ${mode:02X})")));
+    } else {
+        checks.push(check("map_mode", "fail", format!("unexpected map mode ${mode:02X}")));
+    }
+
+    if let Some(sp) = spec {
+        if sp.mapper != mapper {
+            checks.push(check("mapper_match", "fail", format!("ROM mapper '{mapper}' != spec '{}'", sp.mapper)));
+        } else {
+            checks.push(check("mapper_match", "pass", format!("mapper '{mapper}' matches spec")));
+        }
+    }
+
+    let comp = (rom[hdr + 0x1C] as u16) | ((rom[hdr + 0x1D] as u16) << 8);
+    let csum = (rom[hdr + 0x1E] as u16) | ((rom[hdr + 0x1F] as u16) << 8);
+    let mut recomputed = rom.to_vec();
+    recomputed[hdr + 0x1C] = 0xFF;
+    recomputed[hdr + 0x1D] = 0xFF;
+    recomputed[hdr + 0x1E] = 0x00;
+    recomputed[hdr + 0x1F] = 0x00;
+    let actual_sum = (recomputed.iter().map(|&b| b as u32).sum::<u32>() & 0xFFFF) as u16;
+    if (comp ^ csum) == 0xFFFF && csum == actual_sum {
+        checks.push(check("checksum", "pass", format!("checksum ${csum:04X} / comp ${comp:04X} valid")));
+    } else {
+        checks.push(check("checksum", "fail", format!("checksum mismatch: got ${csum:04X}/${comp:04X}, expected ${actual_sum:04X}")));
+    }
+
+    let reset_vec = (rom[hdr + 0x3C] as u16) | ((rom[hdr + 0x3D] as u16) << 8);
+    let nmi_vec = (rom[hdr + 0x2A] as u16) | ((rom[hdr + 0x2B] as u16) << 8);
+    if reset_vec >= 0x8000 && nmi_vec >= 0x8000 {
+        checks.push(check("vectors", "pass", format!("RESET=${reset_vec:04X}, NMI=${nmi_vec:04X}")));
+    } else {
+        checks.push(check("vectors", "fail", format!("invalid vectors RESET=${reset_vec:04X} NMI=${nmi_vec:04X}")));
+    }
+
+    // Validate embedded CGRAM_DATA CRT safety if symbol map is present.
+    if let Some(dbg_txt) = dbg {
+        let syms = parse_dbg_symbols(dbg_txt);
+        if let Some(&cg_addr) = syms.get("CGRAM_DATA") {
+            let off = cpu_to_file_offset(cg_addr, mapper);
+            if off + 512 <= rom.len() {
+                let mut entries = [0u16; 256];
+                for i in 0..256 {
+                    entries[i] = (rom[off + i * 2] as u16) | ((rom[off + i * 2 + 1] as u16) << 8);
+                }
+                checks.extend(check_crt_safety(&entries, 8, 8).checks);
+            }
+        }
+    }
+    checks
+}
+
+/// Convert a 24-bit LoROM or HiROM address into a headerless `.sfc` file offset.
+pub fn cpu_to_file_offset(addr: u32, mapper: &str) -> usize {
+    if mapper == "hirom" {
+        (addr & 0x3FFFFF) as usize
+    } else {
+        let bank = ((addr >> 16) & 0x7F) as usize;
+        let lo = (addr & 0x7FFF) as usize;
+        bank * 0x8000 + lo
+    }
+}
+
+pub fn find_mesen() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("MESEN_BIN") {
+        let pb = PathBuf::from(p);
+        if pb.is_file() {
+            return Some(pb);
+        }
+    }
+    if let Ok(path_os) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_os) {
+            for name in ["Mesen", "mesen"] {
+                let cand = dir.join(name);
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let p = PathBuf::from(home).join("tools/mesen/Mesen");
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+pub fn mesen_command(mesen: &Path, rom: &Path, lua: &Path, xdg: &Path, timeout_secs: u32) -> Command {
+    let cfg_dir = xdg.join("Mesen2");
+    let _ = fs::create_dir_all(&cfg_dir);
+    let cfg_file = cfg_dir.join("settings.json");
+    if !cfg_file.exists() {
+        let _ = fs::write(&cfg_file, "{}\n");
+    }
+    let mut cmd = Command::new(mesen);
+    cmd.args([
+        "--testrunner",
+        &format!("--timeout={timeout_secs}"),
+        "--debug.scriptWindow.allowIoOsAccess=true",
+        "--snes.port1.type=SnesController",
+        "--snes.port2.type=SnesController",
+    ])
+    .arg(rom)
+    .arg(lua)
+    .env("XDG_CONFIG_HOME", xdg);
+    let libstdcxx = Path::new("/lib/x86_64-linux-gnu/libstdc++.so.6");
+    if std::env::var_os("LD_PRELOAD").is_none() && libstdcxx.is_file() {
+        cmd.env("LD_PRELOAD", libstdcxx);
+    }
+    cmd
+}
+
+/// Generate the SNES Mesen 2.1.1 smoke-validation Lua script using empirically verified APIs.
+fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path, shot: Option<&Path>) -> String {
+    let st_a = syms.get("state").copied().unwrap_or(0x00);
+    let px_a = syms.get("px_lo").copied().unwrap_or(0x10);
+    let py_a = syms.get("py_lo").copied().unwrap_or(0x12);
+    let cx_a = syms.get("cam_x_lo").copied().unwrap_or(0x18);
+    let lag_a = syms.get("lag_count").copied().unwrap_or(0x04);
+    let fr_a = syms.get("frame").copied().unwrap_or(0x03);
+    let sh_a = syms.get("shots_fired").copied().unwrap_or(0x0B);
+    let in_a = syms.get("interact_cnt").copied().unwrap_or(0x0C);
+    let da_a = syms.get("dash_cnt").copied().unwrap_or(0x0D);
+    let j2_a = syms.get("joy2_seen").copied().unwrap_or(0x82);
+    let spcr_a = syms.get("spc_ready").copied().unwrap_or(0x39);
+    let main_a = syms.get("main_loop").copied().unwrap_or(0);
+    let logic_a = syms.get("frame_logic_start").copied().unwrap_or(main_a);
+    let wait_a = syms.get("frame_wait_ready").copied().unwrap_or(0);
+    let nmi_a = syms.get("nmi_handler").copied().unwrap_or(0);
+    let nret_a = syms.get("nmi_return").copied().unwrap_or(0);
+
+    let mut lua = String::new();
+    let _ = writeln!(lua, "local out_file = \"{}\"", crate::lua_escape(&out_file.to_string_lossy()));
+    let _ = writeln!(lua, "local shot_file = {}", match shot { Some(p) => format!("\"{}\"", crate::lua_escape(&p.to_string_lossy())), None => "nil".into() });
+    let _ = writeln!(lua, "local f, hit_main, hdma_seen, bg_mode = 0, false, false, 0");
+    let _ = writeln!(lua, "local st_play, x0, x_r, x_l, y0, y_min, y_d, cam_max = -1, 0, 0, 65535, 0, 255, 0, 0");
+    let _ = writeln!(lua, "local max_spr, max_tiles, lag_total, prev_lag = 0, 0, 0, 0");
+    let _ = writeln!(lua, "local logic_peak, nmi_peak, logic_s, nmi_s = 0, 0, nil, nil");
+    let _ = writeln!(lua, "local title_colors = 0");
+    if main_a > 0 {
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() hit_main = true end, emu.callbackType.exec, 0x{main_a:06X})");
+    }
+    if logic_a > 0 {
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = (emu.read({st_a}, emu.memType.snesWorkRam) == 1) and emu.getState().masterClock or nil end, emu.callbackType.exec, 0x{logic_a:06X})");
+    }
+    if wait_a > 0 {
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if d > logic_peak then logic_peak = d end; logic_s = nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
+    }
+    if nmi_a > 0 && nret_a > 0 {
+        let nmi_vec = nmi_a & 0xFFFF;
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() nmi_s = emu.getState().masterClock end, emu.callbackType.exec, 0x{nmi_vec:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if nmi_s then local d = emu.getState().masterClock - nmi_s; if d > nmi_peak then nmi_peak = d end; nmi_s = nil end end, emu.callbackType.exec, 0x{nret_a:06X})");
+    }
+
+    let genre_inputs = if genre == "action-rpg" {
+        r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 42 and f <= 46 then inp.a = true end
+  if f >= 58 and f <= 80 then inp.right = true end
+  if f >= 84 and f <= 105 then inp.down = true end
+  if f >= 110 and f <= 125 then inp.left = true end
+  if f >= 130 and f <= 138 then inp.b = true end
+  if f >= 142 and f <= 148 then inp.x = true end
+  if f >= 152 and f <= 158 then inp.l = true end
+  if f >= 162 and f <= 172 then inp.up = true end
+  if f >= 176 and f <= 180 then inp.y = true end"#
+    } else {
+        r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 42 and f <= 46 then inp.a = true end
+  if f >= 58 and f <= 105 then inp.right = true; inp.y = true end
+  if f >= 110 and f <= 122 then inp.b = true; inp.right = true end
+  if f >= 126 and f <= 132 then inp.a = true end
+  if f >= 138 and f <= 144 then inp.l = true; inp.right = true end
+  if f >= 158 and f <= 182 then inp.left = true end"#
+    };
+
+    let _ = write!(lua, r#"
+emu.addEventCallback(function()
+  local inp = {{ a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false }}
+{genre_inputs}
+  emu.setInput(inp, 0, 0)
+  local inp2 = {{ a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false }}
+  if f >= 70 and f <= 76 then inp2.a = true end
+  emu.setInput(inp2, 0, 1)
+end, emu.eventType.inputPolled)
+
+emu.addEventCallback(function()
+  f = f + 1
+  local st = emu.getState()
+  if st["ppu.bgMode"] and st["ppu.bgMode"] > 0 then bg_mode = st["ppu.bgMode"] end
+  if st["dmaController.hdmaChannels"] and st["dmaController.hdmaChannels"] ~= 0 then hdma_seen = true end
+  local gstate = emu.read({st_a}, emu.memType.snesWorkRam)
+  local px = emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256
+  local py = emu.read({py_a}, emu.memType.snesWorkRam)
+  local cx = emu.read({cx_a}, emu.memType.snesWorkRam) + emu.read({cx_a}+1, emu.memType.snesWorkRam)*256
+  local lag = emu.read({lag_a}, emu.memType.snesWorkRam)
+  if lag ~= prev_lag then lag_total = lag_total + ((lag - prev_lag) % 256); prev_lag = lag end
+  if gstate == 1 then
+    if st_play < 0 then st_play = 1; x0 = px; x_r = px; x_l = px; y0 = py; y_min = py; y_d = py end
+    if px > x_r then x_r = px end
+    if px < x_l then x_l = px end
+    if py < y_min then y_min = py end
+    if py > y_d then y_d = py end
+    if cx > cam_max then cam_max = cx end
+  end
+  if f == 20 then
+    local seen = {{}}
+    for i = 0, 255 do local c = emu.read(i*2, emu.memType.snesCgRam) + emu.read(i*2+1, emu.memType.snesCgRam)*256; seen[c] = true end
+    for _ in pairs(seen) do title_colors = title_colors + 1 end
+  end
+  if f == 120 and shot_file then
+    local png = emu.takeScreenshot()
+    local fh = io.open(shot_file, "wb")
+    if fh then fh:write(png); fh:close() end
+  end
+  -- Check SNES scanline sprite & tile limits (32 sprites / 34 8x8 tiles per scanline) once game OAM DMA has run.
+  if emu.read({fr_a}, emu.memType.snesWorkRam) >= 2 and not st["ppu.forcedBlank"] then
+    local line_spr, line_tiles = {{}}, {{}}
+    for s = 0, 127 do
+      local y = emu.read(s*4+1, emu.memType.snesSpriteRam)
+      if y < 224 then
+        for sy = y, math.min(223, y + 15) do
+          line_spr[sy] = (line_spr[sy] or 0) + 1
+          line_tiles[sy] = (line_tiles[sy] or 0) + 2
+          if line_spr[sy] > max_spr then max_spr = line_spr[sy] end
+          if line_tiles[sy] > max_tiles then max_tiles = line_tiles[sy] end
+        end
+      end
+    end
+  end
+  if f >= 200 then
+    local spc_hb = emu.read(0x0010, emu.memType.spcRam)
+    local spc_kon = emu.read(0x0013, emu.memType.spcRam)
+    local fh = io.open(out_file, "w")
+    fh:write(string.format(
+      '{{"frames":%d,"hit_main_loop":%s,"state_play":%d,"bg_mode":%d,"hdma_seen":%s,"spc_ready":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"x0":%d,"x_right":%d,"x_left":%d,"y0":%d,"y_min":%d,"y_down":%d,"cam_max":%d,"shots_fired":%d,"dash_cnt":%d,"interact_cnt":%d,"joy2_seen":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"title_colors":%d}}\n',
+      f, tostring(hit_main), st_play, bg_mode, tostring(hdma_seen),
+      emu.read({spcr_a}, emu.memType.snesWorkRam), spc_hb, spc_kon,
+      x0, x_r, x_l, y0, y_min, y_d, cam_max,
+      emu.read({sh_a}, emu.memType.snesWorkRam), emu.read({da_a}, emu.memType.snesWorkRam),
+      emu.read({in_a}, emu.memType.snesWorkRam), emu.read({j2_a}, emu.memType.snesWorkRam),
+      lag_total, max_spr, max_tiles, logic_peak, nmi_peak, title_colors
+    ))
+    fh:close()
+    emu.stop(0)
+  end
+end, emu.eventType.endFrame)
+"#);
+    lua
+}
+
+fn btn_table_lua(buttons: &[String]) -> String {
+    let mut parts = Vec::new();
+    for b in buttons {
+        let k = b.to_ascii_lowercase();
+        if ["a", "b", "x", "y", "l", "r", "start", "select", "up", "down", "left", "right"].contains(&k.as_str()) {
+            parts.push(format!("inp.{k} = true"));
+        }
+    }
+    parts.join("; ")
+}
+
+/// Run a targeted or full-campaign controller replay in headless Mesen 2.1.1.
+pub fn run_replay(
+    rom: &Path,
+    dbg: Option<&str>,
+    replay: &ReplaySpec,
+    screenshot: Option<&Path>,
+) -> Result<(ReplayMetrics, Vec<ReplaySample>, Vec<AssertionResult>), String> {
+    let mesen = find_mesen().ok_or("Mesen 2.1.1 not found (run ./scripts/setup.sh)")?;
+    let syms = dbg.map(parse_dbg_symbols).unwrap_or_default();
+    let st_a = syms.get("state").copied().unwrap_or(0x00);
+    let lv_a = syms.get("cur_level").copied().unwrap_or(0x01);
+    let rm_a = syms.get("cur_room").copied().unwrap_or(0x02);
+    let px_a = syms.get("px_lo").copied().unwrap_or(0x10);
+    let py_a = syms.get("py_lo").copied().unwrap_or(0x12);
+    let cx_a = syms.get("cam_x_lo").copied().unwrap_or(0x18);
+    let sc_a = syms.get("score_lo").copied().unwrap_or(0x28);
+    let hp_a = syms.get("hp").copied().unwrap_or(0x07);
+    let ky_a = syms.get("keys").copied().unwrap_or(0x09);
+    let lag_a = syms.get("lag_count").copied().unwrap_or(0x04);
+    let fr_a = syms.get("frame").copied().unwrap_or(0x03);
+    let main_a = syms.get("main_loop").copied().unwrap_or(0);
+    let logic_a = syms.get("frame_logic_start").copied().unwrap_or(main_a);
+    let wait_a = syms.get("frame_wait_ready").copied().unwrap_or(0);
+    let nmi_a = syms.get("nmi_handler").copied().unwrap_or(0);
+    let nret_a = syms.get("nmi_return").copied().unwrap_or(0);
+
+    let tmp = crate::make_private_temp_dir("makesnes_replay")?;
+    let metrics_path = tmp.join("replay.json");
+    let lua_path = tmp.join("replay.lua");
+
+    let mut lua = String::new();
+    let _ = writeln!(lua, "local out_file = \"{}\"", crate::lua_escape(&metrics_path.to_string_lossy()));
+    let _ = writeln!(lua, "local shot_file = {}", match screenshot { Some(p) => format!("\"{}\"", crate::lua_escape(&p.to_string_lossy())), None => "nil".into() });
+    let _ = writeln!(lua, "local f, max_spr, max_tiles, lag_total, prev_lag, bg_mode, hdma_seen = 0, 0, 0, 0, 0, 0, false");
+    let _ = writeln!(lua, "local logic_peak, nmi_peak, logic_s, nmi_s = 0, 0, nil, nil");
+    let _ = writeln!(lua, "local samples = {{}}");
+    if logic_a > 0 && wait_a > 0 {
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = (emu.read({st_a}, emu.memType.snesWorkRam) == 1) and emu.getState().masterClock or nil end, emu.callbackType.exec, 0x{logic_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if d > logic_peak then logic_peak = d end; logic_s = nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
+    }
+    if nmi_a > 0 && nret_a > 0 {
+        let nmi_vec = nmi_a & 0xFFFF;
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() nmi_s = emu.getState().masterClock end, emu.callbackType.exec, 0x{nmi_vec:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if nmi_s then local d = emu.getState().masterClock - nmi_s; if d > nmi_peak then nmi_peak = d end; nmi_s = nil end end, emu.callbackType.exec, 0x{nret_a:06X})");
+    }
+    lua.push_str("emu.addEventCallback(function()\n  local inp = {a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}\n");
+    for ri in &replay.inputs {
+        let _ = writeln!(lua, "  if f >= {} and f <= {} then {} end", ri.start, ri.end, btn_table_lua(&ri.buttons));
+    }
+    lua.push_str("  emu.setInput(inp, 0, 0)\n  local inp2 = {a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}\n");
+    for ri in &replay.inputs_p2 {
+        let _ = writeln!(lua, "  if f >= {} and f <= {} then {} end", ri.start, ri.end, btn_table_lua(&ri.buttons).replace("inp.", "inp2."));
+    }
+    lua.push_str("  emu.setInput(inp2, 0, 1)\nend, emu.eventType.inputPolled)\n");
+
+    let target_f = replay.frames.clamp(1, 7200);
+    let sample_ev = replay.sample_every;
+    let shot_f = (target_f / 2).max(1);
+    let _ = write!(lua, r#"
+emu.addEventCallback(function()
+  f = f + 1
+  local st = emu.getState()
+  if st["ppu.bgMode"] and st["ppu.bgMode"] > 0 then bg_mode = st["ppu.bgMode"] end
+  if st["dmaController.hdmaChannels"] and st["dmaController.hdmaChannels"] ~= 0 then hdma_seen = true end
+  local lag = emu.read({lag_a}, emu.memType.snesWorkRam)
+  if lag ~= prev_lag then lag_total = lag_total + ((lag - prev_lag) % 256); prev_lag = lag end
+  if {sample_ev} > 0 and (f % {sample_ev} == 0 or f == {target_f}) then
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d}}',
+      f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
+      emu.read({rm_a}, emu.memType.snesWorkRam),
+      emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
+      emu.read({py_a}, emu.memType.snesWorkRam),
+      emu.read({cx_a}, emu.memType.snesWorkRam) + emu.read({cx_a}+1, emu.memType.snesWorkRam)*256,
+      emu.read({sc_a}, emu.memType.snesWorkRam) + emu.read({sc_a}+1, emu.memType.snesWorkRam)*256,
+      emu.read({hp_a}, emu.memType.snesWorkRam), emu.read({ky_a}, emu.memType.snesWorkRam),
+      emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam)))
+  end
+  if f == {shot_f} and shot_file then
+    local fh = io.open(shot_file, "wb")
+    if fh then fh:write(emu.takeScreenshot()); fh:close() end
+  end
+  if emu.read({fr_a}, emu.memType.snesWorkRam) >= 2 and not st["ppu.forcedBlank"] then
+    local line_spr, line_tiles = {{}}, {{}}
+    for s = 0, 127 do
+      local y = emu.read(s*4+1, emu.memType.snesSpriteRam)
+      if y < 224 then
+        for sy = y, math.min(223, y + 15) do
+          line_spr[sy] = (line_spr[sy] or 0) + 1
+          line_tiles[sy] = (line_tiles[sy] or 0) + 2
+          if line_spr[sy] > max_spr then max_spr = line_spr[sy] end
+          if line_tiles[sy] > max_tiles then max_tiles = line_tiles[sy] end
+        end
+      end
+    end
+  end
+  if f >= {target_f} then
+    local fh = io.open(out_file, "w")
+    fh:write(string.format(
+      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d}},"samples":[%s]}}\n',
+      f, lag_total, max_spr, max_tiles, logic_peak, nmi_peak,
+      emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
+      bg_mode, tostring(hdma_seen),
+      emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
+      emu.read({sc_a}, emu.memType.snesWorkRam) + emu.read({sc_a}+1, emu.memType.snesWorkRam)*256,
+      table.concat(samples, ",")
+    ))
+    fh:close()
+    emu.stop(0)
+  end
+end, emu.eventType.endFrame)
+"#);
+
+    fs::write(&lua_path, lua).map_err(crate::io_err)?;
+    let out = mesen_command(&mesen, rom, &lua_path, &tmp.join("xdg"), 60).output().map_err(crate::io_err)?;
+    let raw = fs::read_to_string(&metrics_path).map_err(|_| {
+        format!("Mesen replay did not produce metrics (exit {:?}): {}", out.status.code(), String::from_utf8_lossy(&out.stderr))
+    })?;
+    let _ = fs::remove_dir_all(&tmp);
+
+    let parsed: serde_json::Value = serde_json::from_str(&raw).map_err(crate::err_str)?;
+    let metrics: ReplayMetrics = serde_json::from_value(parsed["metrics"].clone()).map_err(crate::err_str)?;
+    let samples: Vec<ReplaySample> = serde_json::from_value(parsed["samples"].clone()).map_err(crate::err_str)?;
+
+    let mut assertion_results = Vec::new();
+    for a in &replay.assertions {
+        let actual: u32 = match a.metric.as_str() {
+            "reached_state" => metrics.reached_state as u32,
+            "final_level" => metrics.final_level as u32,
+            "final_score" => metrics.final_score as u32,
+            "spc_heartbeat" => metrics.spc_heartbeat as u32,
+            "spc_kon_count" => metrics.spc_kon_count as u32,
+            "lag_total" => metrics.lag_total,
+            "bg_mode" => metrics.bg_mode as u32,
+            "max_scanline_sprites" => metrics.max_scanline_sprites as u32,
+            _ => 0,
+        };
+        let mut ok = true;
+        if let Some(m) = a.min { ok &= actual >= m; }
+        if let Some(m) = a.max { ok &= actual <= m; }
+        if let Some(e) = a.eq { ok &= actual == e; }
+        assertion_results.push(AssertionResult {
+            metric: a.metric.clone(),
+            passed: ok,
+            detail: format!("actual={actual}"),
+        });
+    }
+    Ok((metrics, samples, assertion_results))
+}
+
+/// Full static + live Mesen 2.1.1 validation pipeline.
+#[allow(clippy::too_many_arguments)]
+pub fn validate_rom(
+    rom_path: &Path,
+    dbg_text: Option<&str>,
+    spec: Option<&GameSpec>,
+    genre: &str,
+    strict: bool,
+    screenshot: Option<&Path>,
+    replay: Option<&ReplaySpec>,
+    commit: Option<String>,
+) -> Result<ValidationReport, String> {
+    let rom = crate::read_bytes_bounded(rom_path, crate::MAX_ROM_FILE_BYTES)?;
+    let mut checks = validate_static(&rom, dbg_text, spec);
+    let mut metrics = None;
+
+    if let Some(mesen) = find_mesen() {
+        let syms = dbg_text.map(parse_dbg_symbols).unwrap_or_default();
+        let tmp = crate::make_private_temp_dir("makesnes_val")?;
+        let metrics_path = tmp.join("metrics.json");
+        let tmp_shot = screenshot.map(|_| tmp.join("shot.png"));
+        let lua_path = tmp.join("smoke.lua");
+        let lua = generate_smoke_lua(&syms, genre, &metrics_path, tmp_shot.as_deref());
+        fs::write(&lua_path, lua).map_err(crate::io_err)?;
+        let out = mesen_command(&mesen, rom_path, &lua_path, &tmp.join("xdg"), 45).output().map_err(crate::io_err)?;
+        if let (Some(src), Some(dst)) = (tmp_shot.as_deref(), screenshot) {
+            if src.is_file() {
+                crate::ensure_parent(dst)?;
+                fs::copy(src, dst).map_err(crate::io_err)?;
+            }
+        }
+        if let Ok(raw) = fs::read_to_string(&metrics_path) {
+            let v: serde_json::Value = serde_json::from_str(&raw).map_err(crate::err_str)?;
+            let em = EmuMetrics {
+                frames: v["frames"].as_u64().unwrap_or(0) as u32,
+                hit_main_loop: v["hit_main_loop"].as_bool().unwrap_or(false),
+                state_play: v["state_play"].as_i64().map(|n| n.max(0) as u8),
+                bg_mode: v["bg_mode"].as_u64().map(|n| n as u8),
+                hdma_seen: v["hdma_seen"].as_bool().unwrap_or(false),
+                spc_ready: v["spc_ready"].as_u64().unwrap_or(0) as u8,
+                spc_heartbeat: v["spc_heartbeat"].as_u64().unwrap_or(0) as u8,
+                spc_kon_count: v["spc_kon_count"].as_u64().unwrap_or(0) as u8,
+                x0: v["x0"].as_u64().unwrap_or(0) as u16,
+                x_right: v["x_right"].as_u64().unwrap_or(0) as u16,
+                x_left: v["x_left"].as_u64().unwrap_or(0) as u16,
+                y0: v["y0"].as_u64().unwrap_or(0) as u8,
+                y_min: v["y_min"].as_u64().unwrap_or(0) as u8,
+                y_down: v["y_down"].as_u64().unwrap_or(0) as u8,
+                cam_max: v["cam_max"].as_u64().unwrap_or(0) as u16,
+                shots_fired: v["shots_fired"].as_u64().unwrap_or(0) as u8,
+                dash_cnt: v["dash_cnt"].as_u64().unwrap_or(0) as u8,
+                interact_cnt: v["interact_cnt"].as_u64().unwrap_or(0) as u8,
+                joy2_seen: v["joy2_seen"].as_u64().unwrap_or(0) as u8,
+                lag_total: v["lag_total"].as_u64().unwrap_or(0) as u32,
+                max_scanline_sprites: v["max_scanline_sprites"].as_u64().unwrap_or(0) as u8,
+                max_scanline_tiles: v["max_scanline_tiles"].as_u64().unwrap_or(0) as u8,
+                max_logic_cycles: v["max_logic_cycles"].as_u64().unwrap_or(0) as u32,
+                max_nmi_cycles: v["max_nmi_cycles"].as_u64().unwrap_or(0) as u32,
+                title_colors: v["title_colors"].as_u64().unwrap_or(0) as u32,
+            };
+            checks.push(check("emu_boot", if em.hit_main_loop { "pass" } else { "fail" }, format!("frames={}, main_loop={}", em.frames, em.hit_main_loop)));
+            checks.push(check("emu_mode1", if em.bg_mode == Some(1) { "pass" } else { "fail" }, format!("bgMode={:?}", em.bg_mode)));
+            checks.push(check("emu_hdma", if em.hdma_seen { "pass" } else { "fail" }, format!("hdma_seen={}", em.hdma_seen)));
+            checks.push(check("emu_spc_audio", if em.spc_heartbeat > 0 && em.spc_kon_count > 0 { "pass" } else { "fail" }, format!("ready={}, heartbeat={}, kon={}", em.spc_ready, em.spc_heartbeat, em.spc_kon_count)));
+            checks.push(check("emu_move_x", if em.x_right > em.x0 { "pass" } else { "fail" }, format!("x0={}, x_right={}, x_left={}", em.x0, em.x_right, em.x_left)));
+            checks.push(check("emu_action", if em.shots_fired > 0 || em.dash_cnt > 0 || em.interact_cnt > 0 { "pass" } else { "fail" }, format!("shots={}, dash={}, interact={}", em.shots_fired, em.dash_cnt, em.interact_cnt)));
+            checks.push(check("emu_joy2", if em.joy2_seen > 0 { "pass" } else { "fail" }, format!("joy2_seen={}", em.joy2_seen)));
+            checks.push(check("emu_lag", if em.lag_total == 0 { "pass" } else { "fail" }, format!("lag_total={}", em.lag_total)));
+            checks.push(check("emu_sprite_limit", if em.max_scanline_sprites <= 32 && em.max_scanline_tiles <= 34 { "pass" } else { "fail" }, format!("sprites={}/32, tiles={}/34", em.max_scanline_sprites, em.max_scanline_tiles)));
+            if syms.contains_key("nmi_handler") && syms.contains_key("frame_wait_ready") {
+                let cyc_ok = em.max_logic_cycles > 0
+                    && em.max_logic_cycles <= MAX_NTSC_LOGIC_CYCLES
+                    && em.max_nmi_cycles > 0
+                    && em.max_nmi_cycles <= MAX_NTSC_NMI_CYCLES;
+                checks.push(check("emu_cycles", if cyc_ok { "pass" } else { "fail" }, format!("logic={}/{} master, nmi={}/{} master", em.max_logic_cycles, MAX_NTSC_LOGIC_CYCLES, em.max_nmi_cycles, MAX_NTSC_NMI_CYCLES)));
+            }
+            metrics = Some(em);
+        } else {
+            checks.push(check("emu_boot", "fail", format!("Mesen 2 produced no metrics (exit {:?}): {}", out.status.code(), String::from_utf8_lossy(&out.stderr))));
+        }
+        let _ = fs::remove_dir_all(&tmp);
+
+        if let Some(rp) = replay {
+            let (rm, samples, asserts) = run_replay(rom_path, dbg_text, rp, None)?;
+            let all_ok = asserts.iter().all(|a| a.passed)
+                && rm.lag_total == 0
+                && rm.max_scanline_sprites <= 32
+                && rm.max_scanline_tiles <= 34
+                && rm.spc_heartbeat > 0
+                && rm.spc_kon_count > 0;
+            let mut cr = check("emu_replay", if all_ok { "pass" } else { "fail" }, format!("frames={}, state={}, level={}, score={}, lag={}", rm.frames_run, rm.reached_state, rm.final_level, rm.final_score, rm.lag_total));
+            cr.samples = samples;
+            cr.replay_metrics = Some(rm);
+            cr.assertion_results = asserts;
+            checks.push(cr);
+        }
+    } else if strict {
+        checks.push(check("emu_boot", "fail", "Mesen 2.1.1 not installed (required for --strict)"));
+    } else {
+        checks.push(check("emu_boot", "warn", "Mesen 2.1.1 not found; skipped runtime checks"));
+    }
+
+    let passed = if strict {
+        checks.iter().all(|c| c.status == "pass")
+    } else {
+        checks.iter().all(|c| c.status != "fail")
+    };
+    Ok(ValidationReport {
+        passed,
+        checks,
+        metrics,
+        screenshot: screenshot.map(|p| p.to_string_lossy().to_string()),
+        commit,
+    })
+}
+
+/// Format a `ValidationReport` as Markdown.
+pub fn format_report_md(report: &ValidationReport) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "# makeSNES Validation Report\n");
+    let _ = writeln!(out, "- **Passed**: `{}`", report.passed);
+    if let Some(ref c) = report.commit {
+        let _ = writeln!(out, "- **Commit**: `{c}`");
+    }
+    out.push_str("\n| Check | Status | Detail |\n| --- | --- | --- |\n");
+    for c in &report.checks {
+        let _ = writeln!(out, "| `{}` | `{}` | {} |", c.name, c.status, c.detail);
+    }
+    out
+}

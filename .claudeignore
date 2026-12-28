@@ -1,0 +1,14 @@
+target/
+web/emu/target/
+_site/
+release_dist/
+Cargo.lock
+web/emu/Cargo.lock
+*.sfc
+*.smc
+*.dbg
+*.profraw
+*.profdata
+*.gif
+docs/assets/
+games/*/screenshot.png

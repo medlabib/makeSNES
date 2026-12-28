@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "makeSNES Level",
+  "type": "object",
+  "required": ["width", "height", "grid", "start", "exit"],
+  "properties": {
+    "width": { "type": "integer", "minimum": 16, "maximum": 128 },
+    "height": { "type": "integer", "const": 14 },
+    "grid": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
+    "start": { "type": "array", "prefixItems": [{ "type": "integer" }, { "type": "integer" }] },
+    "exit": { "type": "array", "prefixItems": [{ "type": "integer" }, { "type": "integer" }] },
+    "entities": { "type": "array" }
+  }
+}

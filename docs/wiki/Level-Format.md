@@ -1,0 +1,56 @@
+# Level Format
+
+Levels are 14-row tile grids (`LEVEL_HEIGHT = 14`, width `16..=MAX_LEVEL_WIDTH`) stored as ASCII `.txt` (multiple stages separated by `---`) or `.json` (single object or array). See [`docs/level.schema.json`](../level.schema.json).
+
+## ASCII Tile Legend
+
+| Char | `platformer` | `action-rpg` |
+| --- | --- | --- |
+| `.` | empty | empty |
+| `#` | ground (`MT_GROUND_TOP` / `MT_GROUND_FILL`) | wall (`MT_GROUND_TOP`) |
+| `B` | brick | brick |
+| `=` | one-way platform | one-way |
+| `^` | spike | spike |
+| `S` | spring | switch |
+| `?` | question block | question block |
+| `U` | used block | used block |
+| `C` | checkpoint | chest |
+| `~` | water | water |
+| `D` | door | locked door |
+| `T` | turret enemy (`ENT_TURRET`) | tree (`MT_TREE`) |
+| `c` | decorative arch | decorative arch |
+| `b` | decorative bush | decorative bush |
+| `o` | collectible item | collectible item |
+| `P` | player start | player start |
+| `X` | exit portal | exit portal |
+| `E` | walker enemy | walker enemy |
+| `F` | flyer enemy | flyer enemy |
+| `J` | jumper enemy | jumper enemy |
+| `G` | boss (`ENT_BOSS`, 32×32) | boss (`ENT_BOSS`, 32×32) |
+| `N` | NPC | NPC |
+| `K` | key | key |
+| `M` | moving platform | moving platform |
+
+## JSON Level Format
+
+```json
+{
+  "width": 32,
+  "height": 14,
+  "grid": [0, ...],
+  "start": [3, 11],
+  "exit": [28, 11],
+  "entities": [{ "kind": 1, "x": 14, "y": 11 }],
+  "has_boss": false
+}
+```
+
+See [`examples/level1.json`](../../examples/level1.json), [`examples/platformer_level.txt`](../../examples/platformer_level.txt), and [`examples/rpg_dungeon.txt`](../../examples/rpg_dungeon.txt).
+
+## Lint Checks
+
+`level::lint_levels` flags:
+- Out-of-bounds `start` or `exit` coordinates.
+- More than 16 entity spawns per stage (runtime entity table limit).
+- `action-rpg` doors with no key spawn.
+- `action-rpg` exit portals unreachable from `start` via bounded flood fill.

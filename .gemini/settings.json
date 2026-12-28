@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "makesnes": {
+      "command": "cargo",
+      "args": ["run", "-q", "--", "mcp", "--root", "."]
+    }
+  }
+}

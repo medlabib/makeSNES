@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "makeSNES Mechanics",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "ability": { "enum": ["air_jump", "wall_jump", "air_dash", "charge_shot", "spin_slash", "magic_bolt", "dash_roll"] },
+    "enemy_behavior": { "enum": ["walker", "flyer", "jumper", "turret", "patrol", "wisp", "guard"] },
+    "interaction": { "enum": ["heal_on_pickup", "drop_on_kill"] },
+    "objective": {},
+    "animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["player_ticks", "enemy_ticks"],
+      "properties": {
+        "player_ticks": { "type": "integer", "minimum": 2, "maximum": 30 },
+        "enemy_ticks": { "type": "integer", "minimum": 2, "maximum": 30 }
+      }
+    },
+    "boss_phases": { "type": "array", "maxItems": 3 }
+  }
+}

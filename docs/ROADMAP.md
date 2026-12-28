@@ -1,0 +1,10 @@
+# makeSNES Roadmap (P0–P7)
+
+- **P0 — Foundation & Toolchain** *(Done)*: `cc65` (`ca65 --cpu 65816`), Mesen 2.1.1 SHA-256 pinned setup, live SNES Lua API verification.
+- **P1 — Core Pipeline & SPC700 Audio** *(Done)*: 15-bit BGR555 + OKLab quantizer, HDMA Ch 7 sky gradients, 4bpp/2bpp planar H/V-flip tile encoder, 95-glyph shaded 2bpp font, 8 themes, pure-Rust SPC700 assembler, BRR encoder, 8-voice S-DSP driver with stereo echo.
+- **P2 — Dual Flagship Engines & Mappers** *(Done)*: Mode 1 triple-layer `platformer` and multi-room `action-rpg` on both LoROM (`$30`) and HiROM (`$31`) with battery SRAM, 12-button controls, 32×32 bosses, cutscenes, and 128 story flags.
+- **P3 — Validation, MCP & Showcases** *(Done)*: Static/CRT checks, Mesen 2.1.1 smoke + full-campaign replay verifier (SPC700 proof, 0 lag, OAM scanline & tile limits, cycle budgets), 9-tool sandboxed MCP server, 6 SNES skills, `Chrono Blade` and `Aether Crown`.
+- **P4 — Mode 7 Racer & Shmup**: S-PPU **Mode 7** affine road projection (`mode7-racer`) with HDMA perspective scanline matrices + parallax horizontal `shmup` with rotating/scaling boss formations.
+- **P5 — Classic 16-bit JRPG & Tactics**: Turn-based party combat, overworld Mode 7 map, shop/equipment state in SRAM, and isometric grid tactics (`jrpg`, `tactics`).
+- **P6 — Arcade Action & Sports**: `fighting` (1v1 with large 32×48 metasprites & frame data), `beatemup` (2.5D belt scroller), `football`, and `basketball` (2P + CPU AI).
+- **P7 — Browser WASM Player & Release Automation**: Static WebAssembly SNES player (`web/`) powered by a pure-Rust/MIT SNES WASM core, cartridge gallery, and automated release collections with SHA-256 manifests.

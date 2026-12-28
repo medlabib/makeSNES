@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install system dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y cc65 xvfb libsdl2-2.0-0 curl unzip jq
+      - name: Install Rust toolchain and llvm-tools
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # pinned action
+        with:
+          toolchain: '1.100.0'
+          components: clippy, llvm-tools
+      - name: Install Mesen 2.1.1
+        run: ./scripts/setup.sh
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test suite
+        run: cargo test --locked
+      - name: Coverage (100% line & function gate)
+        run: |
+          set -euo pipefail
+          LLVM_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin"
+          rm -rf target/cov && mkdir -p target/cov
+          RUSTFLAGS="-C instrument-coverage" LLVM_PROFILE_FILE="${PWD}/target/cov/ms-%p-%m.profraw" \
+            cargo test --locked --no-fail-fast --quiet
+          "${LLVM_BIN}/llvm-profdata" merge -sparse target/cov/*.profraw -o target/cov/merged.profdata
+          OBJS=()
+          SEEN=""
+          while IFS= read -r bin; do
+            if "${LLVM_BIN}/llvm-readobj" --sections "$bin" 2>/dev/null | grep -q '__llvm_covmap'; then
+              INO="$(stat -c '%i' "$bin")"
+              case "$SEEN" in *" $INO "*) continue ;; esac
+              SEEN="$SEEN $INO "
+              OBJS+=("$bin")
+            fi
+          done < <(find target/debug -type f -executable 2>/dev/null | grep -E '/(makesnes|integration-[a-f0-9]+|coverage_extra-[a-f0-9]+)$' | sort -u)
+          OBJ_ARGS=("${OBJS[0]}")
+          for obj in "${OBJS[@]:1}"; do
+            OBJ_ARGS+=(-object "$obj")
+          done
+          "${LLVM_BIN}/llvm-cov" report \
+            -instr-profile=target/cov/merged.profdata \
+            "${OBJ_ARGS[@]}" \
+            --ignore-filename-regex='(/rustc/|/opt/cargo/|/\.cargo/|tests/)'
+          "${LLVM_BIN}/llvm-cov" export --summary-only \
+            -instr-profile=target/cov/merged.profdata \
+            "${OBJ_ARGS[@]}" \
+            --ignore-filename-regex='(/rustc/|/opt/cargo/|/\.cargo/|tests/)' \
+            | jq -e '.data[0].totals.lines.percent == 100 and .data[0].totals.functions.percent == 100'

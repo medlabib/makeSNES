@@ -1,0 +1,36 @@
+# makeSNES Browser Player
+
+Static WebAssembly SNES player deployed to GitHub Pages via [`.github/workflows/pages.yml`](../.github/workflows/pages.yml), powered by [`snes-rs`](https://github.com/harrowm/snes-rs) 0.2.0 (`MIT OR Apache-2.0`; see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)).
+
+## Features
+
+- Direct ROM launching via `?rom=<url>`, file picker, drag-and-drop (`.sfc` / `.smc`), or one-click Cartridge Shelf (`roms/manifest.json`).
+- Native `256×224` pixel-art rendering (`image-rendering: pixelated`), fixed-timestep 60.0988 Hz pacing, and stereo WebAudio `AudioWorklet` playback (32 kHz SPC700 resampled to host rate).
+- Full 12-button SNES controls: keyboard (`Arrows`/`WASD`, `Z`/`J`=B, `X`/`K`=A, `A`/`U`=Y, `S`/`I`=X, `Q`=L, `E`=R, `Shift`/`Space`=Select, `Enter`=Start, `P`=Pause), Gamepad API, and multi-touch on-screen SNES controller.
+- SHA-256 verification for hosted cartridges in secure contexts (`https:` or `localhost`), Download ROM, Pause, Mute, Reset, Scanlines toggle, and Fullscreen.
+
+## Showcase Gallery & Gemini Launcher
+
+- [`showcase.html`](showcase.html): static companion gallery rendered from `roms/manifest.json` by `scripts/build_showcase_page.py`.
+- [`gemini.html`](gemini.html): Gemini starter-prompt launcher supporting `?genre=`, `?q=`, and `?prompt=` query overrides.
+
+## Local Preview
+
+```bash
+python3 -m http.server 8000 --directory web
+# Open http://localhost:8000/ (or ?rom=roms/chrono_blade.sfc)
+```
+
+## Rebuilding the WASM Core
+
+The standalone `wasm-bindgen` wrapper lives in `web/emu/`:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
+cargo build --locked --manifest-path web/emu/Cargo.toml --target wasm32-unknown-unknown --release
+wasm-bindgen --target web --no-typescript --out-dir web --out-name snes-emulator \
+  web/emu/target/wasm32-unknown-unknown/release/makesnes_web_emu.wasm
+```
+
+Pages builds are labeled `build_only`; [`.github/workflows/release.yml`](../.github/workflows/release.yml) publishes separate campaign-verified collections. Neither establishes physical SNES/Super Famicom console compatibility.

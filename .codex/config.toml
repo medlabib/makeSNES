@@ -1,0 +1,3 @@
+[mcp_servers.makesnes]
+command = "cargo"
+args = ["run", "-q", "--", "mcp", "--root", "."]

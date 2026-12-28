@@ -1,0 +1,43 @@
+name: Bug Report
+description: Report a bug in makeSNES, the makesnes CLI, 65C816 engines, SPC700 driver, or Mesen 2.1.1 validator
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug in makeSNES. Include minimal reproduction details below.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component
+      options:
+        - CLI / Build pipeline (src/build.rs, src/cli.rs)
+        - 65C816 Engine - platformer (asm/platformer.s)
+        - 65C816 Engine - action-rpg (asm/action_rpg.s)
+        - SPC700 / BRR / Music driver (src/spc.rs, src/music.rs)
+        - 4bpp / HDMA Art pipeline (src/art.rs, src/art_gen.rs, src/png_import.rs, src/palette.rs)
+        - Validator / Mesen 2.1.1 preview (src/validate.rs, src/preview.rs)
+        - MCP server (src/mcp.rs)
+        - WASM Browser Player (web/)
+        - Docs / Wiki / Other
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction command or files
+      placeholder: |
+        cargo run -- build --idea "..." -o out.sfc --validate --strict
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Logs / error output / validation report
+      render: text

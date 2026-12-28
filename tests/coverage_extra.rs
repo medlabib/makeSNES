@@ -1,0 +1,599 @@
+use makesnes::{
+    art, art_gen, build, hardware, iteration, level, mcp, mechanics, music, palette, png_import,
+    preview, rules, spc, spec, stage, story, tile, validate,
+};
+use std::fs;
+use std::path::Path;
+
+fn make_png(path: &Path, w: u32, h: u32, color_type: png::ColorType, data: &[u8]) {
+    let f = fs::File::create(path).unwrap();
+    let mut enc = png::Encoder::new(f, w, h);
+    enc.set_color(color_type);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().unwrap();
+    writer.write_image_data(data).unwrap();
+}
+
+#[test]
+fn lib_helpers_coverage() {
+    let d = makesnes::make_private_temp_dir("ms_cov_lib").unwrap();
+    let nested = d.join("a/b/file.txt");
+    makesnes::ensure_parent(&nested).unwrap();
+    makesnes::ensure_parent(Path::new("file.txt")).unwrap();
+    fs::write(&nested, "hello").unwrap();
+    assert_eq!(makesnes::read_text_bounded(&nested, 10).unwrap(), "hello");
+    assert!(makesnes::read_text_bounded(&nested, 2).is_err());
+    assert_eq!(makesnes::read_bytes_bounded(&nested, 10).unwrap(), b"hello");
+    assert!(makesnes::read_bytes_bounded(&nested, 2).is_err());
+    assert!(makesnes::read_text_bounded(&d.join("missing"), 10).is_err());
+    assert!(makesnes::read_bytes_bounded(&d.join("missing"), 10).is_err());
+    assert_eq!(makesnes::lua_escape("a\\b\"c\nd\re\x01"), "a\\\\b\\\"c\\nd\\re\\001");
+    assert_eq!(makesnes::dbg_path_for(Path::new("game.sfc")).unwrap(), Path::new("game.dbg"));
+    assert!(makesnes::dbg_path_for(Path::new("/")).is_none());
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn palette_and_tile_coverage() {
+    let b = palette::rgb_to_bgr555(255, 128, 0);
+    assert!(palette::is_legal_bgr555(b));
+    assert!(!palette::is_legal_bgr555(0x8000));
+    assert_eq!(palette::bgr555_to_rgb(0), [0, 0, 0]);
+    assert!(palette::contrast_ratio(0, 0x7FFF) > 15.0);
+    assert!(palette::contrast_ratio(0x7FFF, 0) > 15.0);
+    assert!(palette::oklab_dist2(palette::rgb_to_oklab([0, 0, 0]), palette::rgb_to_oklab([255, 255, 255])) > 0.1);
+    assert_eq!(palette::extract_palette(&[], 3).len(), 4);
+    let px = [[10u8, 20, 30], [200, 10, 50], [20, 220, 40], [240, 240, 240], [100, 100, 200]];
+    assert_eq!(palette::extract_palette_15(&px).len(), 16);
+    assert_eq!(palette::extract_palette_3(&px).len(), 4);
+    assert_eq!(palette::nearest_palette_index([255, 255, 255], &palette::extract_palette_3(&px)), 3);
+    assert!(!palette::build_hdma_sky_gradient(&[]).is_empty());
+    let g = palette::build_hdma_sky_gradient(&[(20, 0x001F), (120, 0x03E0), (200, 0x7C00)]);
+    assert_eq!(*g.last().unwrap(), 0);
+    assert_eq!(palette::encode_cgram(&[0x1234, 0xFFFF]), vec![0x34, 0x12, 0xFF, 0x7F]);
+    assert_eq!(palette::parse_hex_rgb("#112233").unwrap(), [0x11, 0x22, 0x33]);
+    assert!(palette::parse_hex_rgb("bad").is_err());
+    assert!(palette::parse_palette_csv("#000000,#FFFFFF").is_ok());
+    assert!(palette::parse_palette_csv("").is_err());
+    let too_many = vec!["#111111"; 16].join(",");
+    assert!(palette::parse_palette_csv(&too_many).is_err());
+
+    let mut t4 = tile::TileSet4bpp::new(2);
+    let mut pix = [0u8; 64];
+    pix[0] = 15;
+    pix[1] = 3;
+    pix[2] = 4;
+    pix[3] = 8;
+    t4.push_raw(&pix).unwrap();
+    let (idx, hf, vf) = t4.insert_dedup(&tile::flip_tile(&pix, true, true)).unwrap();
+    assert_eq!((idx, hf, vf), (0, true, true));
+    let mut pix2 = [0u8; 64];
+    pix2[7] = 5;
+    assert_eq!(t4.insert_dedup(&pix2).unwrap().0, 1);
+    assert!(t4.push_raw(&pix).is_err());
+    let mut pix3 = [0u8; 64];
+    pix3[12] = 9;
+    assert!(t4.insert_dedup(&pix3).is_err());
+    assert_eq!(t4.to_padded_bytes(128).len(), 128);
+
+    let mut t2 = tile::TileSet2bpp::new(1);
+    t2.push_raw(&[2u8; 64]).unwrap();
+    assert!(t2.push_raw(&[1u8; 64]).is_err());
+    assert_eq!(t2.to_padded_bytes(32).len(), 32);
+    assert_eq!(tile::encode_sprite_16x16_4bpp(&[1u8; 256]).len(), 4);
+    assert_eq!(tile::encode_sprite_32x32_4bpp(&[2u8; 1024]).len(), 16);
+    assert_eq!(tile::encode_tilemap(&[0x1234]), vec![0x34, 0x12]);
+}
+
+#[test]
+fn art_artgen_and_png_import_coverage() {
+    for c in 0x20u8..=0x7Eu8 {
+        let _ = art::glyph_5x7(c as char);
+    }
+    let _ = art::glyph_5x7('\n');
+    for th in art::THEMES {
+        let _ = art::find_theme(th.name);
+        let _ = art::build_cgram_palette(th);
+    }
+    let _ = art::find_theme("nonexistent");
+    for mt in 0..art::MT_COUNT as u8 {
+        let _ = art::builtin_metatile(mt);
+    }
+    for p in art::PLAYERS {
+        for f in 0..3 { let _ = art::builtin_sprite_16(p, f); }
+    }
+    for e in art::ENEMIES {
+        for f in 0..3 { let _ = art::builtin_sprite_16(e, f); }
+    }
+    for it in art::ITEMS {
+        let _ = art::builtin_sprite_16(it, 0);
+    }
+    let _ = art::builtin_sprite_16("proj", 0);
+    for b in art::BOSSES {
+        let _ = art::builtin_boss_32(b);
+    }
+    let _ = art::pack_assets("emerald", "knight", &["slime".into(), "wisp".into()], "gem", None, None).unwrap();
+    let _ = art::build_bg2_rpg_floor();
+
+    let d = makesnes::make_private_temp_dir("ms_cov_png").unwrap();
+    let rgba_p = d.join("player.png");
+    let mut rgba_data = vec![20u8; 32 * 16 * 4];
+    for i in 0..(32 * 16) {
+        rgba_data[i * 4 + 3] = 255;
+        if i % 3 == 0 {
+            rgba_data[i * 4] = 200;
+            rgba_data[i * 4 + 1] = 10;
+            rgba_data[i * 4 + 2] = (i % 250) as u8;
+        }
+    }
+    make_png(&rgba_p, 32, 16, png::ColorType::Rgba, &rgba_data);
+    let rgb_p = d.join("enemy.png");
+    make_png(&rgb_p, 16, 16, png::ColorType::Rgb, &vec![100u8; 16 * 16 * 3]);
+    let ga_p = d.join("flyer.png");
+    make_png(&ga_p, 16, 16, png::ColorType::GrayscaleAlpha, &vec![200u8; 16 * 16 * 2]);
+    let g_p = d.join("item.png");
+    make_png(&g_p, 16, 16, png::ColorType::Grayscale, &vec![180u8; 16 * 16]);
+    let boss_p = d.join("boss.png");
+    make_png(&boss_p, 32, 32, png::ColorType::Rgb, &vec![150u8; 32 * 32 * 3]);
+    let tiles_p = d.join("tiles.png");
+    let mut tdata = vec![0u8; 32 * 16 * 4];
+    tdata[3] = 255;
+    tdata[0] = 255;
+    make_png(&tiles_p, 32, 16, png::ColorType::Rgba, &tdata);
+
+    let ov_file = png_import::load_overrides(&rgba_p).unwrap();
+    assert!(ov_file.player_palette.is_some());
+    let ov_dir = png_import::load_overrides(&d).unwrap();
+    assert!(ov_dir.boss.is_some() && ov_dir.item.is_some() && !ov_dir.tiles.is_empty());
+    assert!(png_import::load_overrides(&d.join("missing")).is_err());
+
+    let mut img = png_import::load_png(&rgba_p).unwrap();
+    let mut empty = png_import::RgbaImage { width: 0, height: 0, rgba: vec![] };
+    art_gen::strip_chroma_bg(&mut empty);
+    art_gen::strip_chroma_bg(&mut img);
+    let _ = art_gen::audit_sprite(&img, 3);
+    let (idx, pal) = art_gen::quantize_4bpp(&img, None, true);
+    art_gen::write_preview_png(&d.join("prev.png"), img.width, img.height, &idx, &pal, 2).unwrap();
+    let _ = art_gen::quantize_4bpp(&img, Some(&pal), false);
+    let _ = art_gen::normalize_frame(&img, 16, 16, false);
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn spc_and_music_coverage() {
+    assert_eq!(music::parse_note("-").unwrap(), 0);
+    assert_eq!(music::parse_note("C#4").unwrap(), 26);
+    assert_eq!(music::parse_note("Bb3").unwrap(), 23);
+    assert!(music::parse_note("X").is_err());
+    assert!(music::parse_note("H4").is_err());
+    assert!(music::parse_note("C$4").is_err());
+    assert!(music::parse_note("CX").is_err());
+    assert!(music::parse_note("C9").is_err());
+    assert_eq!(music::parse_drum("K").unwrap(), 1);
+    assert_eq!(music::parse_drum("S").unwrap(), 2);
+    assert_eq!(music::parse_drum("H").unwrap(), 3);
+    assert_eq!(music::parse_drum("-").unwrap(), 0);
+    assert!(music::parse_drum("Z").is_err());
+
+    let mut bad_song = music::default_music_spec("platformer");
+    bad_song.main.tempo = 1;
+    assert!(music::compile_music(&bad_song, None).is_err());
+    bad_song.main.tempo = 8;
+    bad_song.main.lead = vec!["C4".into(); 3];
+    assert!(music::compile_music(&bad_song, None).is_err());
+    bad_song.main.lead = vec!["ZZ".into(); 8];
+    assert!(music::compile_music(&bad_song, None).is_err());
+
+    let mut minimal = music::default_music_spec("action-rpg");
+    minimal.alt = None;
+    minimal.boss = None;
+    minimal.main.pad = vec![];
+    let cm = music::compile_music(&minimal, Some(false)).unwrap();
+    let cs = spc::compile_spc(&cm, false, 0).unwrap();
+    assert!(cs.driver_bytes > 0 && cs.brr_bytes > 0);
+    let cm_echo = music::compile_music(&music::default_music_spec("platformer"), Some(true)).unwrap();
+    assert!(spc::compile_spc(&cm_echo, true, 0x36).is_ok());
+    assert_eq!(spc::note_to_dsp_pitch(0), 0);
+    assert!(spc::note_to_dsp_pitch(25) > 0);
+
+    let mut bad_asm = spc::SpcAsm::new(0x0200);
+    bad_asm.bra("missing");
+    assert!(bad_asm.finish().is_err());
+
+    let mut far_asm = spc::SpcAsm::new(0x0200);
+    far_asm.label("top");
+    for _ in 0..140 {
+        far_asm.nop();
+    }
+    far_asm.bra("top");
+    assert!(far_asm.finish().is_err());
+
+    // Touch unused tiny SpcAsm helpers directly to keep 100% line/fn coverage cleanly.
+    let mut a = spc::SpcAsm::new(0x0200);
+    a.mov_x_dp(0x10);
+    a.mov_y_dp(0x10);
+    a.mov_dp_x(0x10);
+    a.mov_a_abs_y(0x0600);
+    a.mov_a_dp_x(0x10);
+    a.mov_a_x();
+    a.inc_dp(0x10);
+    a.adc_a_dp(0x10);
+    a.label("ok");
+    a.bcs("ok");
+    assert!(a.finish().is_ok());
+}
+
+#[test]
+fn spec_rules_mechanics_stage_story_level_coverage() {
+    for idea in [
+        "ice mage platformer",
+        "cave ranger quest",
+        "lava mech platformer",
+        "space cat platformer",
+        "dusk knight platformer",
+        "citadel knight platformer",
+        "temple rpg",
+        "!!!",
+        "alpha beta gamma delta epsilon supercalifragilisticexpialidocious",
+    ] {
+        let sp = spec::plan_from_idea(idea, None);
+        sp.validate().unwrap();
+    }
+
+    let base = spec::plan_from_idea("knight platformer", Some(1));
+    let mut s = base.clone(); s.title = "".into(); assert!(s.validate().is_err());
+    let mut s = base.clone(); s.title = "BAD\nTITLE".into(); assert!(s.validate().is_err());
+    let mut s = base.clone(); s.genre = "bogus".into(); assert!(s.validate().is_err());
+    let mut s = base.clone(); s.mapper = "bogus".into(); assert!(s.validate().is_err());
+    let mut s = base.clone(); s.levels = 20; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.screens = 1; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.tile_budget = 0; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.sprite_budget = 0; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.player.sprite = "nope".into(); assert!(s.validate().is_err());
+    let mut s = base.clone(); s.enemies = vec![]; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.enemies = vec!["nope".into()]; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.collectibles = vec![]; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.collectibles = vec!["nope".into()]; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.theme = "nope".into(); assert!(s.validate().is_err());
+    let mut s = base.clone(); s.level_themes = vec!["nope".into()]; assert!(s.validate().is_err());
+    let mut s = base.clone(); s.room_cols = Some(9); assert!(s.validate().is_err());
+    let mut s = base.clone(); s.music = Some(music::default_music_spec("platformer")); assert!(s.validate().is_ok());
+
+    // Rules coverage
+    let mut rspec = base.clone();
+    rspec.rules = Some(rules::GameRules { difficulty: Some("easy".into()), jump_power: Some("low".into()), gravity: Some(0x70), ..Default::default() });
+    assert!(rules::validate_rules(&rspec).is_err());
+    rspec.rules = Some(rules::GameRules { difficulty: Some("bad".into()), ..Default::default() });
+    assert!(rules::validate_rules(&rspec).is_err());
+    rspec.rules = Some(rules::GameRules { lives: Some(0), ..Default::default() });
+    assert!(rules::validate_rules(&rspec).is_err());
+    for (diff, jp, sp) in [("easy", "low", "slow"), ("normal", "high", "normal"), ("hard", "moon", "fast")] {
+        let mut out = String::new();
+        let mut rs = base.clone();
+        rs.rules = Some(rules::GameRules { difficulty: Some(diff.into()), jump_power: Some(jp.into()), speed_preset: Some(sp.into()), ..Default::default() });
+        rules::validate_rules(&rs).unwrap();
+        rules::emit_rules_inc(&mut out, &rs);
+    }
+
+    // Mechanics coverage
+    let mut m = mechanics::Mechanics {
+        ability: Some(mechanics::Ability::AirJump),
+        enemy_behavior: Some(mechanics::EnemyBehavior::Flyer),
+        interaction: Some(mechanics::Interaction::DropOnKill),
+        objective: Some(mechanics::Objective::Collect(5)),
+        animation: Some(mechanics::Animation { player_ticks: 6, enemy_ticks: 10 }),
+        boss_phases: vec![mechanics::BossPhase { hp: 4, attack_ticks: 60 }],
+    };
+    m.validate("platformer", false).unwrap();
+    assert!(m.validate("platformer", true).is_err());
+    assert!(m.validate("action-rpg", false).is_err());
+    let mut out = String::new();
+    mechanics::Mechanics::emit_inc(&mut out, Some(&m));
+    m.ability = Some(mechanics::Ability::SpinSlash);
+    m.enemy_behavior = Some(mechanics::EnemyBehavior::Guard);
+    m.interaction = Some(mechanics::Interaction::HealOnPickup);
+    m.objective = Some(mechanics::Objective::DefeatBoss);
+    m.validate("action-rpg", false).unwrap();
+    assert!(m.validate("platformer", false).is_err());
+    mechanics::Mechanics::emit_inc(&mut out, Some(&m));
+    for ab in [mechanics::Ability::WallJump, mechanics::Ability::AirDash, mechanics::Ability::ChargeShot, mechanics::Ability::MagicBolt, mechanics::Ability::DashRoll] {
+        mechanics::Mechanics::emit_inc(&mut out, Some(&mechanics::Mechanics { ability: Some(ab), ..Default::default() }));
+    }
+    for eb in [mechanics::EnemyBehavior::Jumper, mechanics::EnemyBehavior::Turret, mechanics::EnemyBehavior::Wisp, mechanics::EnemyBehavior::Walker] {
+        mechanics::Mechanics::emit_inc(&mut out, Some(&mechanics::Mechanics { enemy_behavior: Some(eb), ..Default::default() }));
+    }
+    let bad_obj = mechanics::Mechanics { objective: Some(mechanics::Objective::Collect(0)), ..Default::default() };
+    assert!(bad_obj.validate("platformer", false).is_err());
+    let bad_anim = mechanics::Mechanics { animation: Some(mechanics::Animation { player_ticks: 1, enemy_ticks: 10 }), ..Default::default() };
+    assert!(bad_anim.validate("platformer", false).is_err());
+    let bad_bp = mechanics::Mechanics { boss_phases: vec![mechanics::BossPhase { hp: 1, attack_ticks: 30 }; 4], ..Default::default() };
+    assert!(bad_bp.validate("platformer", false).is_err());
+    let bad_bp2 = mechanics::Mechanics { boss_phases: vec![mechanics::BossPhase { hp: 0, attack_ticks: 30 }], ..Default::default() };
+    assert!(bad_bp2.validate("platformer", false).is_err());
+
+    // Stage overrides coverage
+    let mut ss = base.clone();
+    ss.level_themes = vec!["glacier".into()];
+    ss.stage_overrides = vec![stage::StageOverride { stage: 1, theme: Some("volcano".into()), song: Some(2), enemy_behavior: Some(mechanics::EnemyBehavior::Flyer) }];
+    stage::validate_stage_overrides(&ss).unwrap();
+    assert_eq!(stage::resolve_stage_theme(&ss, 0), "volcano");
+    assert_eq!(stage::resolve_stage_song(&ss, 0), 2);
+    assert_eq!(stage::resolve_stage_theme(&ss, 1), "twilight");
+    assert_eq!(stage::resolve_stage_song(&ss, 1), 1);
+    let mut ss2 = base.clone(); ss2.level_themes = vec!["glacier".into()]; assert_eq!(stage::resolve_stage_theme(&ss2, 0), "glacier");
+    ss.stage_overrides[0].stage = 99; assert!(stage::validate_stage_overrides(&ss).is_err());
+    ss.stage_overrides[0].stage = 1; ss.stage_overrides[0].theme = Some("bad".into()); assert!(stage::validate_stage_overrides(&ss).is_err());
+    ss.stage_overrides[0].theme = None; ss.stage_overrides[0].song = Some(9); assert!(stage::validate_stage_overrides(&ss).is_err());
+    ss.stage_overrides[0].song = None; ss.stage_overrides[0].enemy_behavior = Some(mechanics::EnemyBehavior::Guard); assert!(stage::validate_stage_overrides(&ss).is_err());
+    ss.genre = "action-rpg".into(); ss.stage_overrides[0].enemy_behavior = Some(mechanics::EnemyBehavior::Flyer); assert!(stage::validate_stage_overrides(&ss).is_err());
+
+    // Story coverage
+    assert!(story::encode_wrapped_dialog("hello", 0, 1).is_err());
+    assert!(story::encode_wrapped_dialog("supercalifragilisticexpialidociousword", 8, 2).is_err());
+    let enc = story::encode_wrapped_dialog("one two three four five six seven eight", 8, 2).unwrap();
+    assert!(enc.contains(&story::TOK_PAGE) && enc.contains(&story::TOK_NEWLINE));
+    let mut st = base.clone();
+    st.dialogues = vec![story::DialogueEntry { room: 0, flag_req: Some(9), flag_set: Some(1), speaker: None, text: "hi".into() }];
+    st.endings = vec![story::EndingVariant { min_score_thousands: 0, flag_req: Some(8), text: "end".into() }];
+    assert_eq!(story::analyze_story_graph(&st).len(), 2);
+    st.dialogues[0].flag_req = Some(200); assert!(story::validate_story(&st).is_err());
+    st.dialogues[0].flag_req = None; st.dialogues[0].flag_set = Some(200); assert!(story::validate_story(&st).is_err());
+    st.dialogues = vec![story::DialogueEntry { room: 0, flag_req: None, flag_set: None, speaker: None, text: "hi".into() }; 17]; assert!(story::validate_story(&st).is_err());
+    st.dialogues = vec![]; st.cutscenes = vec![story::CutsceneBeat { after_level: 9, speaker: None, song: None, flag_set: None, text: "x".into() }]; assert!(story::validate_story(&st).is_err());
+    st.cutscenes[0].after_level = 0; st.cutscenes[0].song = Some(9); assert!(story::validate_story(&st).is_err());
+    st.cutscenes[0].song = None; st.cutscenes[0].flag_set = Some(200); assert!(story::validate_story(&st).is_err());
+    st.cutscenes = vec![story::CutsceneBeat { after_level: 0, speaker: None, song: None, flag_set: None, text: "x".into() }; 17]; assert!(story::validate_story(&st).is_err());
+    st.cutscenes = vec![]; st.endings = vec![story::EndingVariant { min_score_thousands: 0, flag_req: Some(200), text: "x".into() }]; assert!(story::validate_story(&st).is_err());
+    st.endings = vec![story::EndingVariant { min_score_thousands: 0, flag_req: None, text: "x".into() }; 9]; assert!(story::validate_story(&st).is_err());
+
+    // Level coverage
+    let mut lv = level::generate_campaign_level("platformer", 1, 2, 2, 1, 2);
+    let _ = lv.get(999, 999);
+    lv.set(1, 1, art::MT_ONEWAY);
+    lv.set(2, 1, art::MT_SPIKE);
+    lv.set(3, 1, art::MT_SPRING);
+    lv.set(4, 1, art::MT_USED);
+    lv.set(5, 1, art::MT_CHECKPOINT);
+    lv.set(6, 1, art::MT_DECOR_ARCH);
+    lv.set(7, 1, art::MT_DECOR_BUSH);
+    lv.set(8, 1, art::MT_WATER);
+    lv.set(9, 1, art::MT_DOOR);
+    lv.set(10, 1, art::MT_CHEST);
+    lv.set(11, 1, art::MT_TREE);
+    lv.entities.push(level::EntitySpawn { kind: level::ENT_JUMPER, x: 1, y: 2 });
+    lv.entities.push(level::EntitySpawn { kind: level::ENT_TURRET, x: 2, y: 2 });
+    lv.entities.push(level::EntitySpawn { kind: level::ENT_NPC, x: 3, y: 2 });
+    lv.entities.push(level::EntitySpawn { kind: level::ENT_KEY, x: 4, y: 2 });
+    lv.entities.push(level::EntitySpawn { kind: level::ENT_MOVING, x: 5, y: 2 });
+    lv.entities.push(level::EntitySpawn { kind: level::ENT_ITEM, x: 6, y: 2 });
+    let asc = lv.to_ascii("platformer");
+    let parsed = level::parse_ascii_levels(&asc, "platformer").unwrap();
+    let jv = parsed[0].to_json_value();
+    let jp = level::parse_json_levels(&jv.to_string()).unwrap();
+    let _ = level::parse_json_levels(&serde_json::Value::Array(vec![jv]).to_string()).unwrap();
+    assert_eq!(jp[0].width, lv.width);
+    assert!(level::parse_ascii_levels("", "platformer").is_err());
+    assert!(level::parse_ascii_levels("abc\n", "platformer").is_err());
+    let mut bad_l = lv.clone(); bad_l.start = (99, 99); bad_l.exit = (99, 99);
+    for k in 0..17 { bad_l.entities.push(level::EntitySpawn { kind: 1, x: k, y: 5 }); }
+    assert!(level::lint_levels(&[bad_l], "action-rpg").len() >= 3);
+    let mut door_l = level::generate_campaign_level("action-rpg", 0, 1, 2, 1, 2);
+    door_l.entities.retain(|e| e.kind != level::ENT_KEY);
+    door_l.set(1, 5, art::MT_DOOR);
+    assert!(!level::lint_levels(&[door_l], "action-rpg").is_empty());
+    let _ = level::parse_ascii_levels(&level::generate_campaign_level("action-rpg", 0, 2, 2, 1, 2).to_ascii("action-rpg"), "action-rpg").unwrap();
+    assert!(level::parse_json_levels(r#"{"width":4,"height":14,"grid":[],"start":[0,0],"exit":[1,1]}"#).is_err());
+    assert!(level::parse_json_levels(r#"{"width":16,"height":14,"grid":[0],"start":[0,0],"exit":[1,1]}"#).is_err());
+}
+
+#[test]
+fn hardware_validate_preview_iteration_mcp_errors() {
+    let bad_cgram = [0x8000u16, 0x0000, 0x0000, 0x0000];
+    let hw = hardware::check_crt_safety(&bad_cgram, 2, 2);
+    assert!(hw.checks.iter().any(|c| c.status == "fail"));
+    assert!(hw.checks.iter().any(|c| c.status == "warn"));
+    let rom_ok = vec![0u8; 262_144];
+    assert!(hardware::flash_guide("fxpak_pro", &rom_ok, "lorom").is_ok());
+    assert!(hardware::flash_guide("super_everdrive", &rom_ok, "lorom").is_ok());
+    assert!(hardware::flash_guide("retrostage", &rom_ok, "lorom").is_ok());
+    assert!(hardware::flash_guide("unknown", &rom_ok, "lorom").is_err());
+    assert!(hardware::flash_guide("fxpak_pro", &[0u8; 1024], "lorom").unwrap().checks.iter().any(|c| c.status == "fail"));
+
+    assert!(validate::validate_static(&[0u8; 1024], None, None).iter().any(|c| c.status == "fail"));
+    let mut bad_rom = vec![0u8; 262_144];
+    bad_rom[0x7FD5] = 0x30;
+    let mut sp = spec::plan_from_idea("cat", Some(1));
+    sp.mapper = "hirom".into();
+    let vc = validate::validate_static(&bad_rom, None, Some(&sp));
+    assert!(vc.iter().any(|c| c.name == "checksum" && c.status == "fail"));
+    assert!(vc.iter().any(|c| c.name == "mapper_match" && c.status == "fail"));
+    assert!(validate::detect_mapper(&[0u8; 10]).is_none());
+    assert_eq!(validate::cpu_to_file_offset(0xC10010, "hirom"), 0x10010);
+    assert_eq!(validate::cpu_to_file_offset(0x818010, "lorom"), 0x8010);
+
+    let d = makesnes::make_private_temp_dir("ms_cov_misc").unwrap();
+    let bad_p = d.join("bad.sfc");
+    fs::write(&bad_p, &bad_rom).unwrap();
+    assert!(iteration::inspect_rom(&bad_p, None).is_ok());
+    let tiny = d.join("tiny.sfc");
+    fs::write(&tiny, [1u8; 8]).unwrap();
+    assert!(iteration::inspect_rom(&tiny, None).is_ok());
+    assert!(preview::capture_preview(&bad_p, &d.join("o.bmp"), "bmp", "platformer", None, 1).is_err());
+
+    assert!(mcp::resolve_in_root(&d, "", true).is_err());
+    assert!(mcp::resolve_in_root(&d, "a\0b", false).is_err());
+    assert!(mcp::resolve_in_root(&d, "../outside", false).is_err());
+    assert!(mcp::handle_message(&d, "not json").unwrap().contains("-32700"));
+    assert!(mcp::handle_message(&d, r#"{"jsonrpc":"2.0","id":1,"method":"unknown"}"#).unwrap().contains("-32601"));
+    assert!(mcp::handle_message(&d, r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nope","arguments":{}}}"#).unwrap().contains("isError"));
+    assert!(mcp::handle_message(&d, r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"makesnes_build","arguments":{"output":"x.sfc"}}}"#).unwrap().contains("isError"));
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn remaining_branch_coverage() {
+    // lib::err_str
+    assert_eq!(makesnes::err_str("boom"), "boom");
+
+    // art.rs: pack_assets with full AssetOverrides
+    let ov = png_import::AssetOverrides {
+        player: vec![[1u8; 256]; 3],
+        player_palette: Some([0x03E0u16; 16]),
+        enemy: vec![[2u8; 256]; 3],
+        flyer: vec![[3u8; 256]; 3],
+        boss: Some([4u8; 1024]),
+        item: Some([5u8; 256]),
+        tiles: vec![None, Some([1u8; 256])],
+        parallax: Some((vec![0u8; 8192], vec![0u8; 4096])),
+    };
+    let packed = art::pack_assets("emerald", "knight", &["slime".into(), "wisp".into()], "gem", Some(&ov), None).unwrap();
+    assert_eq!(packed.bg2_chr.len(), 8192);
+    let _ = art::pack_assets("emerald", "knight", &["slime".into(), "wisp".into()], "gem", Some(&png_import::AssetOverrides::default()), None).unwrap();
+
+    // art_gen.rs: solid 4x4 opaque image hits all strip_chroma_bg bounds; <=15 colors avoids warning.
+    let solid = png_import::RgbaImage {
+        width: 4,
+        height: 4,
+        rgba: [10u8, 20, 30, 255].repeat(16),
+    };
+    let mut s2 = solid.clone();
+    art_gen::strip_chroma_bg(&mut s2);
+    assert!(art_gen::audit_sprite(&solid, 1).warnings.is_empty());
+    let mut many = Vec::with_capacity(64 * 4);
+    for i in 0..64u8 {
+        many.extend_from_slice(&[i * 4, i.wrapping_mul(8), i.wrapping_mul(16), 255]);
+    }
+    let many_img = png_import::RgbaImage { width: 8, height: 8, rgba: many };
+    assert!(!art_gen::audit_sprite(&many_img, 1).warnings.is_empty());
+
+    // png_import.rs: empty dir (false branches) + out-of-bounds PNG dimensions.
+    let d = makesnes::make_private_temp_dir("ms_cov_rem").unwrap();
+    let empty_d = d.join("empty_assets");
+    fs::create_dir_all(&empty_d).unwrap();
+    let empty_ov = png_import::load_overrides(&empty_d).unwrap();
+    assert!(empty_ov.player.is_empty() && empty_ov.boss.is_none());
+    let wide_png = d.join("wide.png");
+    make_png(&wide_png, 2049, 1, png::ColorType::Rgba, &vec![0u8; 2049 * 4]);
+    assert!(png_import::load_png(&wide_png).is_err());
+
+    // hardware.rs: short cgram slice (< 4) skips contrast check.
+    let short_hw = hardware::check_crt_safety(&[], 8, 8);
+    assert!(!short_hw.checks.iter().any(|c| c.name == "crt_contrast"));
+
+    // level.rs: out-of-bounds set, MT_SWITCH ASCII export, parser errors, unreachable exit.
+    let mut lv = level::generate_campaign_level("action-rpg", 0, 1, 2, 1, 2);
+    lv.set(999, 999, 1);
+    lv.set(3, 3, art::MT_SWITCH);
+    assert!(lv.to_ascii("action-rpg").contains('S'));
+    assert!(level::parse_ascii_levels(&vec!["...."; 14].join("\n"), "platformer").is_err());
+    let mut jagged = vec![".".repeat(16); 14];
+    jagged[1] = ".".repeat(15);
+    assert!(level::parse_ascii_levels(&jagged.join("\n"), "platformer").is_err());
+    let mut bad_ch = vec![".".repeat(16); 14];
+    bad_ch[2] = "Z...............".into();
+    assert!(level::parse_ascii_levels(&bad_ch.join("\n"), "platformer").is_err());
+    let mut boxed = level::generate_campaign_level("action-rpg", 0, 1, 2, 1, 2);
+    let (ex, ey) = (boxed.exit.0 as usize, boxed.exit.1 as usize);
+    for (dx, dy) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
+        boxed.set((ex as isize + dx) as usize, (ey as isize + dy) as usize, art::MT_GROUND_TOP);
+    }
+    assert!(level::lint_levels(&[boxed], "action-rpg").iter().any(|i| i.message.contains("unreachable")));
+
+    // mechanics.rs: enemy_behavior incompatibility without ability error first.
+    let bad_eb = mechanics::Mechanics {
+        enemy_behavior: Some(mechanics::EnemyBehavior::Guard),
+        ..Default::default()
+    };
+    assert!(bad_eb.validate("platformer", false).is_err());
+
+    // rules.rs: rules: None early return + explicit gravity.
+    let mut sp_norules = spec::plan_from_idea("cat platformer", Some(1));
+    sp_norules.rules = None;
+    rules::validate_rules(&sp_norules).unwrap();
+    sp_norules.rules = Some(rules::GameRules { gravity: Some(0x50), ..Default::default() });
+    let mut r_inc = String::new();
+    rules::emit_rules_inc(&mut r_inc, &sp_norules);
+    assert!(r_inc.contains("RULE_GRAVITY = $50"));
+
+    // spec.rs: citadel theme + >28 char title truncation + valid level_themes/None text fields.
+    let cit = spec::plan_from_idea("citadel hero platformer", Some(1));
+    assert_eq!(cit.theme, "citadel");
+    let long_t = spec::plan_from_idea("supercalifragilisticexpialidocious quest", Some(1));
+    assert_eq!(long_t.title.len(), 28);
+    let mut valid_sp = cit.clone();
+    valid_sp.level_themes = vec!["glacier".into()];
+    valid_sp.story_line = None;
+    valid_sp.ending_text = None;
+    valid_sp.validate().unwrap();
+
+    // story.rs: default_any_room, cutscene with flag_set: None, emit_story_asm with empty cutscenes/endings.
+    let de: story::DialogueEntry = serde_json::from_str(r#"{"text":"hi"}"#).unwrap();
+    assert_eq!(de.room, 0xFF);
+    let mut st_sp = cit.clone();
+    st_sp.cutscenes = vec![story::CutsceneBeat { after_level: 0, speaker: None, song: None, flag_set: None, text: "x".into() }];
+    let _ = story::analyze_story_graph(&st_sp);
+    st_sp.cutscenes.clear();
+    st_sp.endings.clear();
+    let mut s_asm = String::new();
+    story::emit_story_asm(&mut s_asm, &st_sp).unwrap();
+
+    // build.rs: custom level with empty entities covers eb.push(0).
+    let mut empty_ent_lv = level::generate_campaign_level("platformer", 0, 1, 2, 1, 2);
+    empty_ent_lv.entities.clear();
+    let built_empty = build::build_rom(&cit, Some(&[empty_ent_lv]), None, None, None).unwrap();
+    assert_eq!(built_empty.rom.len(), 262_144);
+
+    // validate.rs: real HiROM detect_mapper, unexpected map_mode, malformed sym & out-of-range CGRAM_DATA, mesen_command existing settings.json.
+    let mut hi_sp = cit.clone();
+    hi_sp.mapper = "hirom".into();
+    let built_hi = build::build_rom(&hi_sp, None, None, None, None).unwrap();
+    assert_eq!(validate::detect_mapper(&built_hi.rom), Some("hirom"));
+    let mut bad_mode = vec![0u8; 262_144];
+    bad_mode[0x7FD5] = 0x20;
+    let dbg_misc = "sym\tid=1,name=\"NO_VAL\"\nsym\tid=2,name=\"CGRAM_DATA\",val=0x7FFFFF\n";
+    let vc = validate::validate_static(&bad_mode, Some(dbg_misc), None);
+    assert!(vc.iter().any(|c| c.name == "map_mode" && c.status == "fail"));
+    let _ = validate::validate_static(&bad_mode, Some("sym\tid=1,name=\"OK\",val=0x8000\n"), None);
+    let xdg = d.join("xdg");
+    let _ = validate::mesen_command(Path::new("/bin/true"), Path::new("r.sfc"), Path::new("l.lua"), &xdg, 5);
+    let _ = validate::mesen_command(Path::new("/bin/true"), Path::new("r.sfc"), Path::new("l.lua"), &xdg, 5);
+
+    // mcp.rs: symlink write rejection + makesnes_build with spec, assets, levels (.txt & .json), music.
+    #[cfg(unix)]
+    {
+        let target = d.join("real.sfc");
+        let link = d.join("link.sfc");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(mcp::resolve_in_root(&d, "link.sfc", false).unwrap_err().contains("symlink"));
+    }
+    let sp_val = serde_json::to_value(&cit).unwrap();
+    let spr_p = d.join("spr.png");
+    make_png(&spr_p, 16, 16, png::ColorType::Rgba, &vec![128u8; 16 * 16 * 4]);
+    let lvl_txt_p = d.join("lv.txt");
+    fs::write(&lvl_txt_p, level::generate_campaign_level("platformer", 0, 1, 2, 1, 2).to_ascii("platformer")).unwrap();
+    let lvl_json_p = d.join("lv.json");
+    fs::write(&lvl_json_p, level::generate_campaign_level("platformer", 0, 1, 2, 1, 2).to_json_value().to_string()).unwrap();
+    let mus_p = d.join("mus.json");
+    fs::write(&mus_p, serde_json::to_string(&music::default_music_spec("platformer")).unwrap()).unwrap();
+    let m1 = mcp::handle_message(
+        &d,
+        &serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"makesnes_build","arguments":{
+            "spec": sp_val, "assets": "spr.png", "levels": "lv.txt", "music": "mus.json", "output": "m1.sfc"
+        }}})
+        .to_string(),
+    )
+    .unwrap();
+    assert!(!m1.contains("isError"), "{m1}");
+    let m2 = mcp::handle_message(
+        &d,
+        &serde_json::json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"makesnes_build","arguments":{
+            "spec": sp_val, "levels": "lv.json", "output": "m2.sfc"
+        }}})
+        .to_string(),
+    )
+    .unwrap();
+    assert!(!m2.contains("isError"), "{m2}");
+
+    let _ = fs::remove_dir_all(&d);
+}
+

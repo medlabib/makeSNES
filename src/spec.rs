@@ -1,0 +1,326 @@
+//! GameSpec (planner output) and deterministic FNV-1a keyword/rule planner for SNES games.
+use crate::art;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Player {
+    pub sprite: String,
+    pub abilities: Vec<String>,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Player {
+            sprite: "knight".into(),
+            abilities: vec!["run".into(), "jump".into(), "air_dash".into(), "slash".into()],
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct VideoOptions {
+    pub hdma_gradient: bool,
+    pub parallax: bool,
+    pub color_math: bool,
+    pub mosaic_transitions: bool,
+}
+
+impl Default for VideoOptions {
+    fn default() -> Self {
+        Self { hdma_gradient: true, parallax: true, color_math: true, mosaic_transitions: true }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct AudioOptions {
+    pub echo_reverb: bool,
+    pub stereo_pan: bool,
+}
+
+impl Default for AudioOptions {
+    fn default() -> Self {
+        Self { echo_reverb: true, stereo_pan: true }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct GameSpec {
+    pub title: String,
+    pub genre: String,
+    pub theme: String,
+    pub player: Player,
+    pub enemies: Vec<String>,
+    pub collectibles: Vec<String>,
+    pub levels: u8,
+    pub screens: u8,
+    pub mapper: String,
+    pub sram: bool,
+    pub seed: u64,
+    pub tile_budget: u16,
+    pub sprite_budget: u8,
+    pub video: VideoOptions,
+    pub audio: AudioOptions,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub level_themes: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stage_overrides: Vec<crate::stage::StageOverride>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<crate::music::MusicSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub npc_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story_line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ending_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_cols: Option<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dialogues: Vec<crate::story::DialogueEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cutscenes: Vec<crate::story::CutsceneBeat>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub endings: Vec<crate::story::EndingVariant>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<crate::rules::GameRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mechanics: Option<crate::mechanics::Mechanics>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+impl Default for GameSpec {
+    fn default() -> Self {
+        Self {
+            title: "CHRONO BLADE".into(),
+            genre: "platformer".into(),
+            theme: "emerald".into(),
+            player: Player::default(),
+            enemies: vec!["slime".into(), "wisp".into()],
+            collectibles: vec!["gem".into()],
+            levels: 3,
+            screens: 4,
+            mapper: "lorom".into(),
+            sram: true,
+            seed: 1,
+            tile_budget: 512,
+            sprite_budget: 128,
+            video: VideoOptions::default(),
+            audio: AudioOptions::default(),
+            level_themes: vec![],
+            stage_overrides: vec![],
+            music: None,
+            npc_text: None,
+            story_line: None,
+            ending_text: None,
+            room_cols: None,
+            dialogues: vec![],
+            cutscenes: vec![],
+            endings: vec![],
+            rules: None,
+            mechanics: None,
+            notes: vec![],
+        }
+    }
+}
+
+pub fn validate_ascii_text(text: &str, field: &str, max_len: usize) -> Result<(), String> {
+    if text.is_empty() || text.chars().count() > max_len {
+        return Err(format!("{field} must be 1..={max_len} characters"));
+    }
+    if !text.bytes().all(|b| (0x20..=0x7E).contains(&b)) {
+        return Err(format!("{field} contains non-printable ASCII characters"));
+    }
+    Ok(())
+}
+
+impl GameSpec {
+    pub fn validate(&self) -> Result<(), String> {
+        validate_ascii_text(&self.title, "title", 28)?;
+        if !["platformer", "action-rpg"].contains(&self.genre.as_str()) {
+            return Err(format!(
+                "unknown genre '{}' (supported in Phase 1: platformer, action-rpg)",
+                self.genre
+            ));
+        }
+        if !["lorom", "hirom"].contains(&self.mapper.as_str()) {
+            return Err(format!("unknown mapper '{}' (supported: lorom, hirom)", self.mapper));
+        }
+        let max_levels = if self.mapper == "hirom" { 32 } else { 16 };
+        if !(1..=max_levels).contains(&self.levels) {
+            return Err(format!("levels must be 1..={max_levels} for mapper '{}'", self.mapper));
+        }
+        if !(2..=8).contains(&self.screens) {
+            return Err("screens must be 2..=8".into());
+        }
+        if !(1..=512).contains(&self.tile_budget) {
+            return Err("tile_budget must be 1..=512".into());
+        }
+        if !(1..=128).contains(&self.sprite_budget) {
+            return Err("sprite_budget must be 1..=128".into());
+        }
+        if !art::PLAYERS.contains(&self.player.sprite.as_str()) {
+            return Err(format!("unknown player sprite '{}' (have: {})", self.player.sprite, art::PLAYERS.join(", ")));
+        }
+        if self.enemies.is_empty() || self.enemies.len() > 4 {
+            return Err("enemies must contain 1..=4 entries".into());
+        }
+        for e in &self.enemies {
+            if !art::ENEMIES.contains(&e.as_str()) {
+                return Err(format!("unknown enemy '{}' (have: {})", e, art::ENEMIES.join(", ")));
+            }
+        }
+        let item = self.collectibles.first().ok_or("collectibles must contain at least one item")?;
+        if !art::ITEMS.contains(&item.as_str()) {
+            return Err(format!("unknown collectible '{}' (have: {})", item, art::ITEMS.join(", ")));
+        }
+        if !art::THEMES.iter().any(|t| t.name == self.theme) {
+            return Err(format!("unknown theme '{}'", self.theme));
+        }
+        for lt in &self.level_themes {
+            if !art::THEMES.iter().any(|t| t.name == lt) {
+                return Err(format!("unknown level_theme '{lt}'"));
+            }
+        }
+        if let Some(rc) = self.room_cols {
+            if !(1..=4).contains(&rc) {
+                return Err("room_cols must be 1..=4".into());
+            }
+        }
+        if let Some(ref s) = self.story_line {
+            validate_ascii_text(s, "story_line", 64)?;
+        }
+        if let Some(ref s) = self.npc_text {
+            validate_ascii_text(s, "npc_text", 200)?;
+        }
+        if let Some(ref s) = self.ending_text {
+            validate_ascii_text(s, "ending_text", 200)?;
+        }
+        if let Some(ref m) = self.music {
+            crate::music::compile_music(m, Some(self.audio.echo_reverb))?;
+        }
+        crate::rules::validate_rules(self)?;
+        if let Some(ref mech) = self.mechanics {
+            let early_win = self.rules.as_ref().and_then(|r| r.win_score_thousands).is_some();
+            mech.validate(&self.genre, early_win)?;
+        }
+        crate::stage::validate_stage_overrides(self)?;
+        crate::story::validate_story(self)?;
+        Ok(())
+    }
+}
+
+/// Deterministic FNV-1a 64-bit hash used to seed the starter planner from an idea string.
+pub fn fnv1a_64(text: &str) -> u64 {
+    let mut h = 0xcbf29ce484222325u64;
+    for b in text.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// Draft a deterministic `GameSpec` from a short natural-language idea using keyword rules.
+pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
+    let lower = idea.to_ascii_lowercase();
+    let seed = seed_opt.unwrap_or_else(|| fnv1a_64(&lower));
+
+    let genre = if ["rpg", "zelda", "dungeon", "quest", "crown", "sword", "temple", "castle", "realm", "adventure"]
+        .iter()
+        .any(|k| lower.contains(k))
+    {
+        "action-rpg"
+    } else {
+        "platformer"
+    };
+
+    let theme = if lower.contains("ice") || lower.contains("snow") || lower.contains("frost") || lower.contains("glacier") {
+        "glacier"
+    } else if lower.contains("cave") || lower.contains("crypt") || lower.contains("cavern") || lower.contains("mine") {
+        "cavern"
+    } else if lower.contains("lava") || lower.contains("fire") || lower.contains("volcano") || lower.contains("ember") {
+        "volcano"
+    } else if lower.contains("space") || lower.contains("star") || lower.contains("cosmic") || lower.contains("neon") {
+        "starfield"
+    } else if lower.contains("dusk") || lower.contains("night") || lower.contains("twilight") {
+        "twilight"
+    } else if lower.contains("citadel") || lower.contains("fortress") || lower.contains("tower") {
+        "citadel"
+    } else if lower.contains("temple") || lower.contains("shrine") || lower.contains("sanctuary") {
+        "sanctuary"
+    } else {
+        "emerald"
+    };
+
+    let player_sprite = if lower.contains("cat") || lower.contains("fox") {
+        "cat"
+    } else if lower.contains("mage") || lower.contains("wizard") {
+        "mage"
+    } else if lower.contains("ranger") || lower.contains("archer") {
+        "ranger"
+    } else if lower.contains("mech") || lower.contains("robot") {
+        "mech"
+    } else {
+        "knight"
+    };
+
+    let title_words: Vec<String> = idea
+        .split_whitespace()
+        .filter(|w| !w.is_empty())
+        .take(4)
+        .map(|w| w.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_uppercase())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut title = if title_words.is_empty() { "SNES QUEST".into() } else { title_words.join(" ") };
+    if title.len() > 28 {
+        title.truncate(28);
+    }
+
+    let (enemies, collectible, room_cols) = if genre == "action-rpg" {
+        (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2))
+    } else {
+        (vec!["slime".into(), "drake".into()], "coin", None)
+    };
+
+    let story = crate::story::template_story(genre, 3);
+    GameSpec {
+        title,
+        genre: genre.into(),
+        theme: theme.into(),
+        player: Player {
+            sprite: player_sprite.into(),
+            abilities: if genre == "action-rpg" {
+                vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()]
+            } else {
+                vec!["run".into(), "jump".into(), "air_jump".into(), "air_dash".into(), "shoot".into()]
+            },
+        },
+        enemies,
+        collectibles: vec![collectible.into()],
+        levels: 3,
+        screens: 4,
+        mapper: "lorom".into(),
+        sram: true,
+        seed,
+        tile_budget: 512,
+        sprite_budget: 128,
+        video: VideoOptions::default(),
+        audio: AudioOptions::default(),
+        level_themes: vec![],
+        stage_overrides: vec![],
+        music: None,
+        npc_text: Some(story.npc_text),
+        story_line: Some(story.story_line),
+        ending_text: Some(story.ending_text),
+        room_cols,
+        dialogues: story.dialogues,
+        cutscenes: story.cutscenes,
+        endings: story.endings,
+        rules: Some(crate::rules::GameRules::default()),
+        mechanics: None,
+        notes: vec!["Generated by deterministic starter planner; edit freely.".into()],
+    }
+}

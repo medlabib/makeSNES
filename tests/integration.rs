@@ -1,0 +1,423 @@
+use makesnes::{build, level, mcp, music, spec};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+fn bin() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_makesnes"))
+}
+
+#[test]
+fn deterministic_double_build_and_both_mappers() {
+    for genre in ["platformer", "action-rpg"] {
+        for mapper in ["lorom", "hirom"] {
+            let mut sp = spec::plan_from_idea(&format!("test {genre}"), Some(99));
+            sp.genre = genre.into();
+            sp.mapper = mapper.into();
+            let b1 = build::build_rom(&sp, None, None, None, None).unwrap();
+            let b2 = build::build_rom(&sp, None, None, None, None).unwrap();
+            assert_eq!(b1.sha256, b2.sha256, "{genre}/{mapper} must be deterministic");
+            assert_eq!(b1.rom, b2.rom);
+            let expected_size = if mapper == "hirom" { 524_288 } else { 262_144 };
+            assert_eq!(b1.rom.len(), expected_size);
+        }
+    }
+}
+
+#[test]
+fn cli_end_to_end_subcommands() {
+    let dir = makesnes::make_private_temp_dir("ms_cli_it").unwrap();
+    let spec_p = dir.join("game.json");
+    let rom_p = dir.join("game.sfc");
+    let rep_p = dir.join("report.md");
+    let lvl_p = dir.join("levels.txt");
+    let shot_p = dir.join("shot.png");
+    let gif_p = dir.join("anim.gif");
+    let src_d = dir.join("src");
+
+    assert!(bin().args(["plan", "--idea", "emerald knight platformer", "--seed", "7", "-o"]).arg(&spec_p).status().unwrap().success());
+    assert!(bin().args(["plan", "--idea", "cat quest"]).status().unwrap().success());
+    assert!(bin().args(["level", "--genre", "platformer", "--levels", "2", "--screens", "2", "-o"]).arg(&lvl_p).status().unwrap().success());
+    assert!(bin().args(["level", "--genre", "action-rpg", "--levels", "1"]).status().unwrap().success());
+    assert!(bin().args(["story", "--wrap", "Hello brave hero of the sky"]).status().unwrap().success());
+    assert!(bin().args(["story", "--spec"]).arg(&spec_p).status().unwrap().success());
+
+    let status = bin()
+        .args(["build", "--spec"])
+        .arg(&spec_p)
+        .args(["--levels"])
+        .arg(&lvl_p)
+        .args(["--source"])
+        .arg(&src_d)
+        .args(["-o"])
+        .arg(&rom_p)
+        .args(["--validate", "--strict", "--screenshot"])
+        .arg(&shot_p)
+        .args(["--report"])
+        .arg(&rep_p)
+        .args(["--commit", "deadbeef"])
+        .status()
+        .unwrap();
+    assert!(status.success(), "strict build+validate failed");
+    assert!(shot_p.is_file());
+    assert!(src_d.join("game.s").is_file());
+
+    let rep_md = fs::read_to_string(&rep_p).unwrap();
+    assert!(rep_md.contains("- **Passed**: `true`"));
+
+    assert!(bin().args(["validate"]).arg(&rom_p).args(["--genre", "platformer", "--strict"]).status().unwrap().success());
+    assert!(bin().args(["validate"]).arg(&rom_p).args(["--genre", "platformer", "--report"]).arg(&rep_p).status().unwrap().success());
+    assert!(bin().args(["preview"]).arg(&rom_p).args(["-o"]).arg(&shot_p).args(["--format", "png"]).status().unwrap().success());
+    assert!(bin().args(["preview"]).arg(&rom_p).args(["-o"]).arg(&gif_p).args(["--format", "gif", "--frames", "4"]).status().unwrap().success());
+    assert!(bin().args(["flash"]).arg(&rom_p).args(["--target", "fxpak_pro"]).status().unwrap().success());
+    assert!(bin().args(["flash"]).arg(&rom_p).args(["--target", "super_everdrive", "--json"]).status().unwrap().success());
+    assert!(bin().args(["art"]).arg(&shot_p).args(["--strip-bg", "--dither", "--frames", "1", "--preview"]).arg(dir.join("art_prev.png")).status().unwrap().success());
+    assert!(bin().args(["art"]).arg(&shot_p).args(["--audit-only"]).status().unwrap().success());
+
+    // Error paths return non-zero cleanly.
+    assert!(!bin().args(["build"]).status().unwrap().success());
+    assert!(!bin().args(["--bad-flag"]).status().unwrap().success());
+    assert!(bin().args(["--help"]).status().unwrap().success());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn mcp_jsonrpc_and_sandbox() {
+    let root = makesnes::make_private_temp_dir("ms_mcp_it").unwrap();
+    let init = mcp::handle_message(&root, r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#).unwrap();
+    assert!(init.contains("makesnes"));
+    assert!(mcp::handle_message(&root, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
+    let tools = mcp::handle_message(&root, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
+    for name in [
+        "makesnes_plan", "makesnes_build", "makesnes_validate", "makesnes_preview",
+        "makesnes_story", "makesnes_level", "makesnes_audit", "makesnes_inspect", "makesnes_playtest",
+    ] {
+        assert!(tools.contains(name), "missing MCP tool {name}");
+    }
+    // Sandbox escape rejection.
+    let esc = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"makesnes_build","arguments":{"idea":"cat","output":"../escape.sfc"}}}"#,
+    )
+    .unwrap();
+    assert!(esc.contains("\"isError\":true"));
+
+    // Plan, level, story, build, inspect, audit, validate, preview, playtest happy paths.
+    let plan_r = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"makesnes_plan","arguments":{"idea":"ice mage platformer","seed":5}}}"#,
+    )
+    .unwrap();
+    assert!(!plan_r.contains("isError"));
+
+    let b_r = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"makesnes_build","arguments":{"idea":"cat platformer","output":"out.sfc"}}}"#,
+    )
+    .unwrap();
+    assert!(!b_r.contains("isError"), "{b_r}");
+    assert!(root.join("out.sfc").is_file());
+
+    let ins_r = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"makesnes_inspect","arguments":{"rom":"out.sfc"}}}"#,
+    )
+    .unwrap();
+    assert!(ins_r.contains("lorom"));
+
+    let sp = spec::plan_from_idea("cat platformer", Some(1));
+    let sp_val = serde_json::to_value(&sp).unwrap();
+    let aud_r = mcp::handle_message(
+        &root,
+        &serde_json::json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"makesnes_audit","arguments":{"spec":sp_val}}}).to_string(),
+    )
+    .unwrap();
+    assert!(aud_r.contains("spc700"));
+
+    let st_wrap = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"makesnes_story","arguments":{"wrap":"Brave hero rises"}}}"#,
+    )
+    .unwrap();
+    assert!(st_wrap.contains("encoded"));
+
+    let st_lint = mcp::handle_message(
+        &root,
+        &serde_json::json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"makesnes_story","arguments":{"spec":sp_val}}}).to_string(),
+    )
+    .unwrap();
+    assert!(st_lint.contains("issues"));
+
+    let lvl_r = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"makesnes_level","arguments":{"genre":"platformer","levels":2,"screens":2,"seed":3}}}"#,
+    )
+    .unwrap();
+    assert!(lvl_r.contains("ascii"));
+
+    let val_r = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"makesnes_validate","arguments":{"rom":"out.sfc","genre":"platformer","strict":true}}}"#,
+    )
+    .unwrap();
+    assert!(val_r.contains("\\\"passed\\\":true"), "{val_r}");
+
+    let pt_r = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"makesnes_playtest","arguments":{"rom":"out.sfc","replay":{"frames":60,"inputs":[{"start":22,"end":26,"buttons":["start"]}],"sample_every":20,"assertions":[{"metric":"lag_total","eq":0}]}}}}"#,
+    )
+    .unwrap();
+    assert!(pt_r.contains("samples"));
+
+    let pr_r = mcp::handle_message(
+        &root,
+        r#"{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"makesnes_preview","arguments":{"rom":"out.sfc","output":"prev.png","format":"png","frames":1}}}"#,
+    )
+    .unwrap();
+    assert!(root.join("prev.png").is_file(), "{pr_r}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn showcase_games_build_and_campaign_regression() {
+    let tmp = makesnes::make_private_temp_dir("ms_showcase").unwrap();
+    for (dir, genre) in [("games/chrono_blade", "platformer"), ("games/aether_crown", "action-rpg")] {
+        let base = Path::new(dir);
+        let sp: spec::GameSpec = serde_json::from_str(&fs::read_to_string(base.join("spec.json")).unwrap()).unwrap();
+        let lvls = level::parse_ascii_levels(&fs::read_to_string(base.join("levels.txt")).unwrap(), genre).unwrap();
+        let mus: music::MusicSpec = serde_json::from_str(&fs::read_to_string(base.join("music.json")).unwrap()).unwrap();
+        let built = build::build_rom(&sp, Some(&lvls), Some(&mus), None, None).unwrap();
+        let rom_p = tmp.join(format!("{genre}.sfc"));
+        fs::write(&rom_p, &built.rom).unwrap();
+        let camp: makesnes::validate::ReplaySpec =
+            serde_json::from_str(&fs::read_to_string(base.join("campaign.json")).unwrap()).unwrap();
+        let rep = makesnes::validate::validate_rom(&rom_p, Some(&built.dbg), Some(&sp), genre, true, None, Some(&camp), None).unwrap();
+        assert!(rep.passed, "{dir} failed campaign validation: {:?}", rep.checks);
+    }
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+fn write_test_png(path: &Path, w: u32, h: u32) {
+    let f = fs::File::create(path).unwrap();
+    let mut enc = png::Encoder::new(f, w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().unwrap();
+    writer.write_image_data(&vec![200u8; (w * h * 4) as usize]).unwrap();
+}
+
+#[cfg(unix)]
+fn write_exec_script(path: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(path, body).unwrap();
+    let mut perm = fs::metadata(path).unwrap().permissions();
+    perm.set_mode(0o755);
+    fs::set_permissions(path, perm).unwrap();
+}
+
+#[test]
+fn cli_mcp_stdio_and_error_branch_coverage() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let dir = makesnes::make_private_temp_dir("ms_cov_it").unwrap();
+    let png_p = dir.join("sprite.png");
+    write_test_png(&png_p, 16, 16);
+    let music_p = dir.join("music.json");
+    fs::write(&music_p, serde_json::to_string(&music::default_music_spec("platformer")).unwrap()).unwrap();
+    let rom_p = dir.join("idea.sfc");
+    let shot_p = dir.join("prev_arpg.png");
+    let gif_p = dir.join("prev_rp.gif");
+    let replay_p = dir.join("replay.json");
+
+    let replay_json = serde_json::json!({
+        "frames": 50,
+        "inputs": [{"start": 20, "end": 26, "buttons": ["start", "bogus"]}],
+        "inputs_p2": [{"start": 20, "end": 30, "buttons": ["a"]}],
+        "sample_every": 25,
+        "assertions": [
+            {"metric": "final_level", "eq": 0},
+            {"metric": "final_score", "eq": 0},
+            {"metric": "bg_mode", "min": 1},
+            {"metric": "max_scanline_sprites", "max": 32},
+            {"metric": "unknown_metric", "eq": 0}
+        ]
+    });
+    fs::write(&replay_p, replay_json.to_string()).unwrap();
+
+    // Build via --idea, --assets, --music without --validate (covers cli.rs L169,178,186,190-191,222).
+    assert!(bin()
+        .args(["build", "--idea", "cat platformer", "--assets"])
+        .arg(&png_p)
+        .args(["--music"])
+        .arg(&music_p)
+        .args(["-o"])
+        .arg(&rom_p)
+        .status()
+        .unwrap()
+        .success());
+
+    // Build via --idea with --validate --replay (without --report, covers cli.rs L217, load_replay, L221).
+    let rom_v = dir.join("idea_val.sfc");
+    assert!(bin()
+        .args(["build", "--idea", "cat platformer", "-o"])
+        .arg(&rom_v)
+        .args(["--validate", "--replay"])
+        .arg(&replay_p)
+        .status()
+        .unwrap()
+        .success());
+
+    // Validate ROM without sibling .dbg file + replay exercising inputs_p2, bogus button, and all metric arms.
+    // Without .dbg, main_loop address is unknown so emu_boot fails (exit != 0) while emu_replay still runs.
+    let nodbg_dir = dir.join("nodbg");
+    fs::create_dir_all(&nodbg_dir).unwrap();
+    let nodbg_rom = nodbg_dir.join("game.sfc");
+    fs::copy(&rom_p, &nodbg_rom).unwrap();
+    assert!(!bin()
+        .args(["validate"])
+        .arg(&nodbg_rom)
+        .args(["--replay"])
+        .arg(&replay_p)
+        .status()
+        .unwrap()
+        .success());
+
+    // Preview remaining branches: action-rpg default inputs and replay-driven GIF.
+    assert!(bin()
+        .args(["preview"])
+        .arg(&rom_p)
+        .args(["--genre", "action-rpg", "--format", "png", "-o"])
+        .arg(&shot_p)
+        .status()
+        .unwrap()
+        .success());
+    let short_rp = dir.join("short_rp.json");
+    fs::write(&short_rp, r#"{"frames":60,"inputs":[{"start":22,"end":26,"buttons":["start"]}]}"#).unwrap();
+    assert!(bin()
+        .args(["preview"])
+        .arg(&rom_p)
+        .args(["--replay"])
+        .arg(&short_rp)
+        .args(["--format", "gif", "--frames", "2", "-o"])
+        .arg(&gif_p)
+        .status()
+        .unwrap()
+        .success());
+
+    // Art without --audit-only and without --preview (covers cli.rs L272 false branch).
+    assert!(bin().args(["art"]).arg(&png_p).status().unwrap().success());
+
+    // MCP stdio server (covers cli.rs L305-306 and mcp::serve_stdio including >1MB line).
+    let mut child = bin()
+        .args(["mcp", "--root"])
+        .arg(&dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        stdin.write_all(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#).unwrap();
+        stdin.write_all(b"\n").unwrap();
+        stdin.write_all(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).unwrap();
+        stdin.write_all(b"\n").unwrap();
+        let big = "a".repeat(1_048_600);
+        stdin.write_all(big.as_bytes()).unwrap();
+        stdin.write_all(b"\n").unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("makesnes"), "{stdout}");
+    assert!(stdout.contains("line too long"), "{stdout}");
+
+    #[cfg(unix)]
+    {
+        // Fake failing Mesen via MESEN_BIN: hits find_mesen MESEN_BIN, missing shot, smoke no-metrics, replay no-metrics.
+        let fake_mesen = dir.join("fake_mesen");
+        write_exec_script(&fake_mesen, "#!/bin/sh\nexit 1\n");
+        let missing_shot = dir.join("never_written.png");
+        let st_fail = bin()
+            .env("MESEN_BIN", &fake_mesen)
+            .args(["validate"])
+            .arg(&rom_p)
+            .args(["--screenshot"])
+            .arg(&missing_shot)
+            .args(["--replay"])
+            .arg(&replay_p)
+            .status()
+            .unwrap();
+        assert!(!st_fail.success());
+
+        // Missing Mesen everywhere: --strict fails, non-strict warns and passes (also covers unset PATH/HOME).
+        let empty_bin = dir.join("empty_bin");
+        let empty_home = dir.join("empty_home");
+        fs::create_dir_all(&empty_bin).unwrap();
+        fs::create_dir_all(&empty_home).unwrap();
+        let st_missing_strict = bin()
+            .env("MESEN_BIN", "/nonexistent/mesen")
+            .env("PATH", &empty_bin)
+            .env("HOME", &empty_home)
+            .args(["validate"])
+            .arg(&rom_p)
+            .arg("--strict")
+            .status()
+            .unwrap();
+        assert!(!st_missing_strict.success());
+        let st_missing_warn = bin()
+            .env("MESEN_BIN", "/nonexistent/mesen")
+            .env_remove("PATH")
+            .env_remove("HOME")
+            .args(["validate"])
+            .arg(&rom_p)
+            .status()
+            .unwrap();
+        assert!(st_missing_warn.success());
+
+        // Find Mesen via PATH + LD_PRELOAD already set.
+        if let Some(real_mesen) = makesnes::validate::find_mesen() {
+            let path_bin = dir.join("path_bin");
+            fs::create_dir_all(&path_bin).unwrap();
+            std::os::unix::fs::symlink(&real_mesen, path_bin.join("Mesen")).unwrap();
+            let st_path = bin()
+                .env("MESEN_BIN", "/nonexistent/mesen")
+                .env("PATH", &path_bin)
+                .env("HOME", &empty_home)
+                .env("LD_PRELOAD", "/lib/x86_64-linux-gnu/libstdc++.so.6")
+                .args(["validate"])
+                .arg(&rom_p)
+                .status()
+                .unwrap();
+            assert!(st_path.success());
+        }
+
+        // Fake failing ca65 and fake failing ld65 on PATH (covers build.rs L385-387 and L401-403).
+        let ca_fail_dir = dir.join("ca_fail");
+        fs::create_dir_all(&ca_fail_dir).unwrap();
+        write_exec_script(&ca_fail_dir.join("ca65"), "#!/bin/sh\necho bad_ca65 >&2\nexit 1\n");
+        let st_ca = bin()
+            .env("PATH", &ca_fail_dir)
+            .args(["build", "--idea", "cat", "-o"])
+            .arg(dir.join("fail1.sfc"))
+            .status()
+            .unwrap();
+        assert!(!st_ca.success());
+
+        let ld_fail_dir = dir.join("ld_fail");
+        fs::create_dir_all(&ld_fail_dir).unwrap();
+        std::os::unix::fs::symlink("/usr/bin/ca65", ld_fail_dir.join("ca65")).unwrap();
+        write_exec_script(&ld_fail_dir.join("ld65"), "#!/bin/sh\necho bad_ld65 >&2\nexit 1\n");
+        let st_ld = bin()
+            .env("PATH", &ld_fail_dir)
+            .args(["build", "--idea", "cat", "-o"])
+            .arg(dir.join("fail2.sfc"))
+            .status()
+            .unwrap();
+        assert!(!st_ld.success());
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "makeSNES GameRules",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "difficulty": { "enum": ["easy", "normal", "hard"] },
+    "lives": { "type": "integer", "minimum": 1, "maximum": 9 },
+    "player_hp": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "player_mp": { "type": "integer", "minimum": 0, "maximum": 12 },
+    "win_score_thousands": { "type": "integer", "minimum": 1, "maximum": 9 },
+    "gravity": { "type": "integer", "minimum": 40, "maximum": 120 },
+    "jump_power": { "enum": ["low", "normal", "high", "moon"] },
+    "coyote_frames": { "type": "integer", "minimum": 0, "maximum": 12 },
+    "jump_buffer_frames": { "type": "integer", "minimum": 0, "maximum": 12 },
+    "dash_speed": { "type": "integer", "minimum": 2, "maximum": 6 },
+    "speed_preset": { "enum": ["slow", "normal", "fast"] },
+    "magic_cost": { "type": "integer", "minimum": 1, "maximum": 4 }
+  }
+}

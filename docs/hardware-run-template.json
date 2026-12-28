@@ -1,0 +1,29 @@
+{
+  "rom_sha256": "",
+  "source_commit": "",
+  "date": "",
+  "console": {
+    "model": "",
+    "region": "",
+    "revision": ""
+  },
+  "cartridge": {
+    "model": "",
+    "board_revision": "",
+    "firmware": ""
+  },
+  "display": "",
+  "checks": {
+    "cold_boot": "not_tested",
+    "reset": "not_tested",
+    "controller_12btn": "not_tested",
+    "spc700_audio_echo": "not_tested",
+    "mode1_hdma_palette": "not_tested",
+    "stage_transition": "not_tested",
+    "ending": "not_tested",
+    "sram_power_cycle": "not_tested"
+  },
+  "result": "not_tested",
+  "notes": "",
+  "evidence": []
+}

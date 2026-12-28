@@ -1,0 +1,20 @@
+[package]
+name = "makesnes"
+version = "0.1.0"
+edition = "2021"
+description = "makeSNES — deterministic Rust CLI, 65C816/SPC700 engine suite & MCP server that generates playable SNES ROMs"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/medlabib/makeSNES"
+keywords = ["snes", "super-nintendo", "homebrew", "65816", "mcp"]
+categories = ["command-line-utilities", "games"]
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+gif = "0.13"
+png = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"

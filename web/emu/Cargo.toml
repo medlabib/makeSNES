@@ -1,0 +1,20 @@
+[package]
+name = "makesnes-web-emu"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Minimal WebAssembly SNES emulator wrapper over snes-rs for the makeSNES browser player"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+snes-rs = { version = "0.2.0", default-features = false }
+wasm-bindgen = "=0.2.131"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

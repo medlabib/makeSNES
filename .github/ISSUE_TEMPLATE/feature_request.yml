@@ -1,0 +1,30 @@
+name: Feature Request
+description: Propose a new engine genre, Mode 7 effect, SPC700 feature, mechanic, theme, or tooling improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature summary
+      description: Describe what you would like makeSNES to support and why it helps SNES game makers.
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Area
+      options:
+        - Platformer / Action-RPG 65C816 engines
+        - New SNES genre (Mode 7 racer, JRPG, Shmup, Fighting, Tactics, Sports)
+        - SPC700 / S-DSP audio / BRR / echo
+        - 4bpp / 2bpp / HDMA / color-math art pipeline
+        - LoROM / HiROM / SRAM or hardware flash-cart target
+        - CLI / GameSpec / Level format
+        - MCP server / AI agent workflow
+        - WASM Browser Player (web/)
+        - Documentation / Wiki / Showcase game
+  - type: textarea
+    id: details
+    attributes:
+      label: Proposed design or constraints (optional)
+      description: Note SNES hardware budgets (64 KB VRAM, 64 KB SPC RAM, 32 sprites & 34 tiles/scanline, NTSC master cycles, BGR555 safety).
