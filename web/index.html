@@ -391,6 +391,8 @@
 
     const pressedSources = new Map(Object.keys(BTN_ID).map((n) => [n, new Set()]));
     const activeBtnPointers = new Map();
+    const tapFrames = new Map();
+    const appliedButtons = new Set();
 
     function setStatus(text, kind = 'ok') {
       statusEl.textContent = text;
@@ -400,6 +402,8 @@
     function clearInputs() {
       for (const s of pressedSources.values()) s.clear();
       activeBtnPointers.clear();
+      tapFrames.clear();
+      appliedButtons.clear();
       document.querySelectorAll('[data-btn].active').forEach(btn => btn.classList.remove('active'));
       emu?.clear_buttons();
     }
@@ -418,8 +422,23 @@
       const before = set.size > 0;
       if (down) set.add(source);
       else set.delete(source);
-      const after = set.size > 0;
-      if (emu && romLoaded && before !== after) emu.set_button(0, BTN_ID[name], after);
+      // A touch or key tap can start and end between two requestAnimationFrame
+      // callbacks. Preserve its rising edge through at least two SNES frames.
+      if (!before && set.size > 0 && romLoaded && !paused) tapFrames.set(name, 2);
+    }
+
+    function applyControllerFrame() {
+      for (const [name, sources] of pressedSources) {
+        const remaining = tapFrames.get(name) || 0;
+        const down = sources.size > 0 || remaining > 0;
+        if (down !== appliedButtons.has(name)) {
+          emu.set_button(0, BTN_ID[name], down);
+          if (down) appliedButtons.add(name);
+          else appliedButtons.delete(name);
+        }
+        if (remaining > 1) tapFrames.set(name, remaining - 1);
+        else if (remaining === 1) tapFrames.delete(name);
+      }
     }
 
     const AUDIO_WORKLET_SOURCE = `
@@ -557,6 +576,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       while (accMs >= NTSC_FRAME_MS) {
         accMs -= NTSC_FRAME_MS;
         try {
+          applyControllerFrame();
           emu.step_frame();
           stepped = true;
           if (booting) bootFrames++;

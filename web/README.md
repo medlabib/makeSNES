@@ -28,7 +28,7 @@ python3 -m http.server 8000 --directory _site
 
 ## Regression tests
 
-After building the local site, run `node scripts/test_browser_core.mjs _site` to check each packaged ROM's manifest hash, video and audio using the exact production JavaScript/WASM pair. CI also runs `scripts/test_browser_ui.mjs` in Chromium (mobile viewport, direct links, pause/reset, invalid URLs/files and hash mismatch). Pages cartridge URLs are content-addressed by SHA-256 so a cached old ROM cannot conflict with a newly deployed manifest.
+After building the local site, run `node scripts/test_browser_core.mjs _site` to check each packaged ROM's manifest hash, video and audio using the exact production JavaScript/WASM pair. CI also runs `scripts/test_browser_ui.mjs` in Chromium (mobile viewport, keyboard/touch gameplay input, direct links, pause/reset, invalid URLs/files and hash mismatch). Pages cartridge URLs are content-addressed by SHA-256 so a cached old ROM cannot conflict with a newly deployed manifest.
 
 A black screen during initial SPC700/VRAM setup may be normal for a short time. The player shows a booting status until non-black video arrives. Reset restarts the cartridge; browser RAM is not a substitute for a physical battery-backed SRAM checkpoint.
 

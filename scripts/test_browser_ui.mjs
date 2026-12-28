@@ -7,7 +7,8 @@ import { chromium } from 'playwright';
 
 const root = resolve(process.argv[2] || '_site');
 const manifest = JSON.parse(await readFile(resolve(root, 'roms/manifest.json'), 'utf8'));
-const rom = manifest.games[0];
+const rom = manifest.games.find(game => game.genre === 'action-rpg' && game.mapper === 'lorom');
+assert.ok(rom, 'Missing LoROM action-RPG showcase');
 const files = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.sfc': 'application/octet-stream' };
 const server = createServer(async (req, res) => {
   try {
@@ -40,6 +41,25 @@ try {
   await page.locator('#play-btn').click();
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Playing '), undefined, { timeout: 30000 });
   assert.match(await status.innerText(), /SHA-256 verified/);
+  // Verify actual in-game input, not just an emulator boot or button CSS.
+  // Aether Crown's stationary title uses bright lettering in BG3 row 7,
+  // while its gameplay HUD uses row 0. Read the rendered canvas pixels.
+  const brightPixels = ({ y, height, threshold, comparison }) => {
+    const canvas = document.querySelector('#snes_canvas');
+    const pixels = canvas.getContext('2d').getImageData(16, y, 224, height).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] >= 180 && pixels[i + 1] >= 170) count++;
+    }
+    return comparison === 'above' ? count > threshold : count < threshold;
+  };
+  await page.waitForFunction(brightPixels, { y: 56, height: 8, threshold: 40, comparison: 'above' });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(brightPixels, { y: 56, height: 8, threshold: 40, comparison: 'below' });
+  // The SNES runtime intentionally debounces a new dialogue for 12 frames.
+  await page.waitForTimeout(500);
+  await page.locator('[data-btn="a"]').tap();
+  await page.waitForFunction(brightPixels, { y: 0, height: 8, threshold: 40, comparison: 'above' });
   await page.locator('#pause').click();
   assert.equal(await page.locator('#pause').innerText(), 'Resume');
   await page.locator('#reset').click();
@@ -60,7 +80,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('SHA-256 mismatch'));
   assert.ok(!(await page.locator('#play-btn').isVisible()));
   assert.deepEqual(errors, []);
-  console.log('PASS Chromium: mobile layout, real ROM boot, deep-link verification, pause/reset, mute, scanlines, invalid file and URL');
+  console.log('PASS Chromium: mobile layout, real ROM boot, keyboard Start, touch dialogue, deep-link verification, pause/reset, mute, scanlines, invalid file and URL');
 } finally {
   await browser?.close();
   server.close();
