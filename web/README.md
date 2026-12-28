@@ -17,9 +17,20 @@ Static WebAssembly SNES player deployed to GitHub Pages via [`.github/workflows/
 ## Local Preview
 
 ```bash
-python3 -m http.server 8000 --directory web
+cargo build --locked --release
+mkdir -p _site/roms
+cp web/index.html web/showcase.html web/gemini.html web/favicon.svg web/snes-emulator.js web/snes-emulator_bg.wasm _site/
+python3 scripts/build_showcases.py --output _site/roms
+python3 scripts/build_showcase_page.py --site _site
+python3 -m http.server 8000 --directory _site
 # Open http://localhost:8000/ (or ?rom=roms/chrono_blade.sfc)
 ```
+
+## Regression tests
+
+After building the local site, run `node scripts/test_browser_core.mjs _site` to check each packaged ROM's manifest hash, video and audio using the exact production JavaScript/WASM pair. CI also runs `scripts/test_browser_ui.mjs` in Chromium (mobile viewport, direct links, pause/reset, invalid URLs/files and hash mismatch).
+
+A black screen during initial SPC700/VRAM setup may be normal for a short time. The player shows a booting status until non-black video arrives. Reset restarts the cartridge; browser RAM is not a substitute for a physical battery-backed SRAM checkpoint.
 
 ## Rebuilding the WASM Core
 

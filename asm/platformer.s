@@ -139,10 +139,12 @@ do_title:
 ; --- Cutscene State ---
 do_cutscene:
     jsr render_sprites
-    inc dlg_timer
     lda dlg_timer
     cmp #12
-    bcc @wait
+    bcs @ready
+    inc dlg_timer
+    bra @wait
+@ready:
     rep #$20
     .a16
     lda joy1_new
@@ -150,6 +152,8 @@ do_cutscene:
     sep #$20
     .a8
     beq @wait
+    jsr advance_dialog_page
+    bne @wait
     stz dialog_open
     stz dlg_timer
     lda cs_after_win
@@ -172,6 +176,8 @@ do_win:
     sep #$20
     .a8
     beq @stay
+    jsr advance_dialog_page
+    bne @stay
     lda #ST_TITLE
     sta state
     jsr draw_title_hud
@@ -210,7 +216,7 @@ show_win_screen:
     sta ptr_bank
     ldx #.loword(STR_TITLE)
     stx ptr_lo
-    jsr bg3_puts
+    jsr bg3_puts_centered
     lda #10
     sta tmp0
     lda #10
@@ -240,7 +246,7 @@ show_win_screen:
 @picked:
     txa
     asl a
-    tax
+    tax8
     rep #$20
     .a16
     lda f:END_PTR, x
@@ -257,6 +263,9 @@ show_win_screen:
     rts
 
 draw_title_hud:
+    stz dialog_open
+    stz dlg_page_ptr
+    stz dlg_page_ptr+1
     jsr bg3_clear
     lda #8
     sta tmp0
@@ -350,7 +359,11 @@ do_play:
     jsr update_entities
     jsr update_camera
     jsr check_pickups_and_exit
+    lda state
+    cmp #ST_PLAY
+    bne @render
     jsr update_play_hud_dynamic
+@render:
     jsr render_sprites
     jmp main_loop
 

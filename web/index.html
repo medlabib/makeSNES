@@ -99,6 +99,7 @@
     }
     .btn:hover:not(:disabled) { border-color: var(--accent); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn[hidden] { display: none; }
     .btn.primary { background: linear-gradient(180deg, #7c3aed, #5b21b6); border-color: #a78bfa; color: #fff; }
     .btn[aria-pressed="true"] { border-color: var(--ok); color: var(--ok); }
     .controller {
@@ -173,6 +174,18 @@
     .face-btn.y-btn { top: 36px; left: 0; background: #16a34a; }
     .face-btn.a-btn { top: 36px; right: 0; background: #dc2626; }
     .face-btn.b-btn { bottom: 0; left: 39px; background: #ca8a04; }
+    @media (max-width: 430px) {
+      .controller { padding: 10px 12px 14px; border-radius: 25px; touch-action: auto; }
+      .controller button { touch-action: none; }
+      .pad-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 4px; }
+      .dpad { justify-self: start; }
+      .abxy { justify-self: end; grid-column: 2; grid-row: 1; }
+      .center-btns { grid-column: 1 / -1; justify-content: center; }
+      .pill-btn { min-block-size: 40px; transform: none; }
+      .shoulder-btn { min-block-size: 40px; }
+      .shoulders { padding: 0; }
+      .screen-wrap { width: 100%; max-width: min(544px, calc(58dvh * 256 / 224)); }
+    }
     .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .panel[hidden] { display: none; }
     .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -223,10 +236,12 @@
       z-index: 20;
     }
     .drag-overlay[hidden] { display: none; }
+    .drag-overlay { pointer-events: none; }
   </style>
 </head>
 <body>
   <div class="drag-overlay" id="drag-overlay" hidden>Drop a .sfc or .smc ROM to play</div>
+  <noscript>JavaScript is required to run the SNES emulator.</noscript>
   <div class="app">
     <header>
       <h1>makeSNES</h1>
@@ -309,8 +324,6 @@
   </div>
 
   <script type="module">
-    import init, { SnesEmulator } from './snes-emulator.js';
-
     const NTSC_FRAME_MS = 1000 / 60.0988;
     const MAX_ROM_BYTES = 8 * 1024 * 1024;
     const BTN_ID = { b: 0, y: 1, select: 2, start: 3, up: 4, down: 5, left: 6, right: 7, a: 8, x: 9, l: 10, r: 11 };
@@ -362,7 +375,13 @@
     let activeRomFile = '';
     let activeRomBytes = null;
     let activeLabel = '';
-    let rafId = 0;
+    let loadGeneration = 0;
+    let fetchController = null;
+    let coreFailed = false;
+    let bootFrames = 0;
+    let booting = false;
+    let activeVerified = false;
+    let activeGeneration = 0;
     let lastTs = 0;
     let accMs = 0;
     let audioCtx = null;
@@ -378,6 +397,21 @@
       statusEl.className = 'status' + (kind === 'ok' ? '' : ' ' + kind);
     }
 
+    function clearInputs() {
+      for (const s of pressedSources.values()) s.clear();
+      activeBtnPointers.clear();
+      document.querySelectorAll('[data-btn].active').forEach(btn => btn.classList.remove('active'));
+      emu?.clear_buttons();
+    }
+
+    function beginLoad() {
+      fetchController?.abort();
+      fetchController = null;
+      pendingRom = null;
+      playBtn.hidden = true;
+      return ++loadGeneration;
+    }
+
     function setButtonState(name, source, down) {
       const set = pressedSources.get(name);
       if (!set) return;
@@ -385,7 +419,7 @@
       if (down) set.add(source);
       else set.delete(source);
       const after = set.size > 0;
-      if (emu && before !== after) emu.set_button(0, BTN_ID[name], after);
+      if (emu && romLoaded && before !== after) emu.set_button(0, BTN_ID[name], after);
     }
 
     const AUDIO_WORKLET_SOURCE = `
@@ -435,13 +469,13 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
 `;
 
     async function ensureAudio() {
+      if (audioInitPromise) return audioInitPromise;
       if (audioCtx) {
         if (audioCtx.state === 'suspended') {
           try { await audioCtx.resume(); } catch { /* ignore */ }
         }
         return;
       }
-      if (audioInitPromise) return audioInitPromise;
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtor) return;
       audioInitPromise = (async () => {
@@ -465,15 +499,19 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
           console.warn('WebAudio init skipped:', err);
         }
       })();
-      return audioInitPromise;
+      try { await audioInitPromise; } finally { audioInitPromise = null; }
     }
 
     function clearAudioBuffer() { audioNode?.port.postMessage('clear'); }
 
     function pollGamepad() {
-      const pads = navigator.getGamepads?.();
-      const gp = pads && pads[0];
-      if (!gp) return;
+      let pads;
+      try { pads = navigator.getGamepads?.(); } catch { /* blocked by browser policy */ }
+      const gp = Array.from(pads || []).find(pad => pad?.connected);
+      if (!gp) {
+        for (const name of Object.keys(BTN_ID)) setButtonState(name, 'gp:0', false);
+        return;
+      }
       const map = [
         ['b', gp.buttons[0]?.pressed],
         ['a', gp.buttons[1]?.pressed],
@@ -508,28 +546,57 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
     }
 
     function tick(ts) {
-      rafId = requestAnimationFrame(tick);
+      requestAnimationFrame(tick);
       if (!romLoaded || paused || !emu) { lastTs = ts; return; }
       if (!lastTs) lastTs = ts;
       const dt = Math.min(100, ts - lastTs);
       lastTs = ts;
-      accMs += dt;
+      accMs = Math.min(accMs + dt, NTSC_FRAME_MS * 3);
       pollGamepad();
+      let stepped = false;
       while (accMs >= NTSC_FRAME_MS) {
         accMs -= NTSC_FRAME_MS;
         try {
           emu.step_frame();
+          stepped = true;
+          if (booting) bootFrames++;
           const audio = emu.drain_audio();
           if (audioNode && audio.length > 0 && !muted) {
             audioNode.port.postMessage(audio, [audio.buffer]);
           }
         } catch (err) {
           paused = true;
-          setStatus('Emulation error: ' + err.message, 'error');
+          booting = false;
+          pauseBtn.setAttribute('aria-pressed', 'true');
+          pauseBtn.textContent = 'Resume';
+          clearAudioBuffer();
+          clearInputs();
+          setStatus('Emulation error: ' + (err.message || err), 'error');
           return;
         }
       }
-      renderFrame();
+      if (stepped) {
+        renderFrame();
+        if (booting) {
+          // A cartridge may spend several seconds initializing its SPC700 and VRAM.
+          // Do not report playback until frames have actually started appearing.
+          const pixels = imageData.data;
+          let visible = false;
+          for (let i = 0; i < pixels.length; i += 64) {
+            if (pixels[i] || pixels[i + 1] || pixels[i + 2]) { visible = true; break; }
+          }
+          if (visible) {
+            booting = false;
+            if (activeGeneration === loadGeneration) setStatus(playbackStatus());
+          } else if (bootFrames === 240 && activeGeneration === loadGeneration) {
+            setStatus(`Still waiting for video from ${activeLabel}. Try Reset if the screen stays blank.`, 'warn');
+          }
+        }
+      }
+    }
+
+    function playbackStatus() {
+      return `Playing ${activeLabel}${activeVerified ? ' (SHA-256 verified)' : ''}`;
     }
 
     function updateInsertedCart() {
@@ -543,6 +610,10 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
 
     function startRom(bytes, fileName, expectedSha = '') {
       if (!emu) {
+        if (coreFailed) {
+          setStatus('WASM core unavailable. Reload the page to retry.', 'error');
+          return;
+        }
         pendingRom = { bytes, fileName, expectedSha };
         playTitle.textContent = fileName;
         playDesc.textContent = 'WASM core is still loading…';
@@ -554,10 +625,18 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         const meta = emu.load_rom(bytes);
         const [title, layout] = String(meta).split('|');
         activeLabel = `${title || fileName} · ${layout || 'SNES'}`;
+        clearInputs();
+        pendingRom = null;
+        activeVerified = Boolean(expectedSha);
+        activeGeneration = loadGeneration;
         activeRomFile = fileName;
         activeRomBytes = bytes;
         romLoaded = true;
         paused = false;
+        booting = true;
+        bootFrames = 0;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         accMs = 0;
         lastTs = 0;
         clearAudioBuffer();
@@ -568,10 +647,13 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         resetBtn.disabled = false;
         downloadRomBtn.disabled = false;
         updateInsertedCart();
-        setStatus(`Playing ${activeLabel}${expectedSha ? ' (SHA-256 verified)' : ''}`);
+        setStatus(`Booting ${activeLabel}…`, 'warn');
         canvas.focus();
       } catch (err) {
-        setStatus('Failed to load ROM: ' + err.message, 'error');
+        pendingRom = null;
+        playBtn.hidden = true;
+        playOverlay.hidden = romLoaded;
+        setStatus('Failed to load ROM: ' + (err.message || err), 'error');
       }
     }
 
@@ -581,21 +663,54 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
     }
 
-    async function fetchAndLoadRom(url, label, startNow, fileName, expectedSha = '') {
-      setStatus(`Loading ${label}…`, 'warn');
-      try {
-        const resp = await fetch(url);
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    async function readRomResponse(resp) {
+      const declared = Number(resp.headers.get('Content-Length'));
+      if (declared > MAX_ROM_BYTES) throw new Error('ROM exceeds 8 MiB browser limit');
+      if (!resp.body) {
         const bytes = new Uint8Array(await resp.arrayBuffer());
         if (bytes.length > MAX_ROM_BYTES) throw new Error('ROM exceeds 8 MiB browser limit');
+        return bytes;
+      }
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let length = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          length += value.length;
+          if (length > MAX_ROM_BYTES) {
+            await reader.cancel();
+            throw new Error('ROM exceeds 8 MiB browser limit');
+          }
+          chunks.push(value);
+        }
+      } finally { reader.releaseLock(); }
+      const bytes = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+      return bytes;
+    }
+
+    async function fetchAndLoadRom(url, label, startNow, fileName, expectedSha = '') {
+      const generation = beginLoad();
+      const controller = new AbortController();
+      fetchController = controller;
+      setStatus(`Loading ${label}…`, 'warn');
+      try {
+        const resp = await fetch(url, { signal: controller.signal });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const bytes = await readRomResponse(resp);
+        if (!bytes.length) throw new Error('ROM is empty');
         let verified = false;
         if (expectedSha && globalThis.crypto?.subtle) {
           const actual = await sha256Hex(bytes);
           if (actual !== expectedSha) throw new Error('SHA-256 mismatch');
           verified = true;
         }
+        if (generation !== loadGeneration) return;
         if (startNow) {
-          await ensureAudio();
+          void ensureAudio();
           startRom(bytes, fileName, verified ? expectedSha : '');
         } else {
           pendingRom = { bytes, fileName, expectedSha: verified ? expectedSha : '' };
@@ -606,29 +721,42 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
           setStatus(`Ready: ${label}`);
         }
       } catch (err) {
-        setStatus(`Could not load ${label}: ${err.message}`, 'error');
+        if (generation === loadGeneration) setStatus(`Could not load ${label}: ${err.message || err}`, 'error');
+      } finally {
+        if (fetchController === controller) fetchController = null;
       }
     }
 
-    function openLocalFile(file) {
+    async function openLocalFile(file) {
       if (!file) return;
-      if (file.size > MAX_ROM_BYTES) { setStatus('ROM exceeds 8 MiB browser limit.', 'error'); return; }
-      file.arrayBuffer().then(async (buf) => {
-        await ensureAudio();
-        startRom(new Uint8Array(buf), file.name);
-      });
+      const generation = beginLoad();
+      if (file.size > MAX_ROM_BYTES || !file.size) {
+        setStatus(file.size ? 'ROM exceeds 8 MiB browser limit.' : 'ROM is empty.', 'error');
+        return;
+      }
+      void ensureAudio();
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (generation === loadGeneration) startRom(bytes, file.name);
+      } catch (err) {
+        if (generation === loadGeneration) setStatus('Could not read ROM: ' + (err.message || err), 'error');
+      }
     }
 
-    playBtn.addEventListener('click', async () => {
+    playBtn.addEventListener('click', () => {
       if (!pendingRom) return;
-      await ensureAudio();
+      void ensureAudio();
       const { bytes, fileName, expectedSha } = pendingRom;
       pendingRom = null;
       startRom(bytes, fileName, expectedSha);
     });
     pickBtn.addEventListener('click', () => fileInput.click());
     overlayPickBtn.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', () => openLocalFile(fileInput.files?.[0]));
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+      void openLocalFile(file);
+    });
     downloadRomBtn.addEventListener('click', () => {
       if (!activeRomBytes) return;
       const a = document.createElement('a');
@@ -640,20 +768,41 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
     pauseBtn.addEventListener('click', () => {
       if (!romLoaded) return;
       paused = !paused;
+      accMs = 0;
+      lastTs = 0;
+      clearAudioBuffer();
+      clearInputs();
+      if (!paused) { void ensureAudio(); canvas.focus(); }
       pauseBtn.setAttribute('aria-pressed', String(paused));
       pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-      setStatus(paused ? `Paused — ${activeLabel}` : `Playing ${activeLabel}`, paused ? 'warn' : 'ok');
+      setStatus(paused ? `Paused — ${activeLabel}` : playbackStatus(), paused ? 'warn' : 'ok');
     });
     resetBtn.addEventListener('click', () => {
       if (!emu || !romLoaded) return;
-      emu.reset();
-      clearAudioBuffer();
-      setStatus(`Reset — ${activeLabel}`);
+      try {
+        beginLoad();
+        activeGeneration = loadGeneration;
+        emu.reset();
+        clearAudioBuffer();
+        clearInputs();
+        paused = false;
+        booting = true;
+        bootFrames = accMs = lastTs = 0;
+        pauseBtn.setAttribute('aria-pressed', 'false');
+        pauseBtn.textContent = 'Pause';
+        setStatus(`Booting ${activeLabel}…`, 'warn');
+        canvas.focus();
+        void ensureAudio();
+      } catch (err) {
+        setStatus('Reset failed: ' + (err.message || err), 'error');
+      }
     });
     muteBtn.addEventListener('click', () => {
       muted = !muted;
       muteBtn.setAttribute('aria-pressed', String(muted));
       muteBtn.textContent = muted ? 'Unmute' : 'Mute';
+      clearAudioBuffer();
+      if (!muted) void ensureAudio();
       if (gainNode) gainNode.gain.value = muted ? 0 : 0.75;
     });
     scanToggle.addEventListener('click', () => {
@@ -661,13 +810,17 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       scanlines.hidden = !show;
       scanToggle.setAttribute('aria-pressed', String(show));
     });
-    fullBtn.addEventListener('click', () => {
-      if (document.fullscreenElement) document.exitFullscreen?.();
-      else playDeck.requestFullscreen?.();
+    fullBtn.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else if (playDeck.requestFullscreen) await playDeck.requestFullscreen();
+        else setStatus('Fullscreen is unavailable in this browser.', 'warn');
+      } catch (err) { setStatus('Fullscreen unavailable: ' + (err.message || err), 'warn'); }
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyP' && romLoaded) { pauseBtn.click(); return; }
+      if (!romLoaded || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('button, a, input, textarea, select, [contenteditable]')) return;
+      if (e.code === 'KeyP') { if (!e.repeat) pauseBtn.click(); return; }
       const btn = CODE_TO_BTN[e.code];
       if (!btn) return;
       e.preventDefault();
@@ -679,9 +832,13 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       if (!btn) return;
       setButtonState(btn, `key:${e.code}`, false);
     });
-    window.addEventListener('blur', () => {
-      for (const s of pressedSources.values()) s.clear();
-      emu?.clear_buttons();
+    window.addEventListener('blur', clearInputs);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        clearInputs();
+        clearAudioBuffer();
+        lastTs = accMs = 0;
+      }
     });
 
     document.querySelectorAll('[data-btn]').forEach((btn) => {
@@ -690,15 +847,16 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         e.preventDefault();
         ensureAudio();
         btn.setPointerCapture?.(e.pointerId);
-        activeBtnPointers.set(btn, e.pointerId);
+        if (!romLoaded || paused) return;
+        activeBtnPointers.set(e.pointerId, btn);
         btn.classList.add('active');
         setButtonState(name, `ptr:${e.pointerId}`, true);
       };
       const release = (e) => {
-        const pid = activeBtnPointers.get(btn);
-        if (pid === undefined || (e.pointerId !== undefined && e.pointerId !== pid)) return;
-        activeBtnPointers.delete(btn);
-        btn.classList.remove('active');
+        const pid = e.pointerId;
+        if (activeBtnPointers.get(pid) !== btn) return;
+        activeBtnPointers.delete(pid);
+        if (![...activeBtnPointers.values()].includes(btn)) btn.classList.remove('active');
         setButtonState(name, `ptr:${pid}`, false);
       };
       btn.addEventListener('pointerdown', press);
@@ -745,13 +903,14 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       label.append(codeEl, titleEl, meta);
       btn.appendChild(label);
       btn.addEventListener('click', () => {
-        ensureAudio();
+        void ensureAudio();
         const hash = typeof game.sha256 === 'string' && /^[a-f0-9]{64}$/.test(game.sha256) ? game.sha256 : '';
         fetchAndLoadRom(`./roms/${encodeURIComponent(game.file)}`, titleText, true, game.file, hash);
       });
       return btn;
     }
 
+    const catalog = new Map();
     async function loadManifest() {
       try {
         const resp = await fetch('./roms/manifest.json');
@@ -761,7 +920,8 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         gamesGrid.textContent = '';
         let idx = 0;
         for (const g of data.games) {
-          if (typeof g.file !== 'string' || !/^[\w.-]+\.sfc$/i.test(g.file)) continue;
+          if (!g || typeof g.file !== 'string' || !/^[\w.-]+\.sfc$/i.test(g.file)) continue;
+          catalog.set(g.file, g);
           gamesGrid.appendChild(buildCartridgeButton(g, idx++));
         }
         if (gamesGrid.children.length === 0) return;
@@ -786,24 +946,34 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
     }
 
     try {
+      const { default: init, SnesEmulator } = await import('./snes-emulator.js');
       wasmExports = await init();
-      emu = new SnesEmulator(44100);
+      emu = new SnesEmulator(audioCtx?.sampleRate || 44100);
       setStatus('WASM ready — pick a cartridge or open any .sfc / .smc ROM');
-      rafId = requestAnimationFrame(tick);
+      requestAnimationFrame(tick);
       if (pendingRom) {
         playBtn.hidden = false;
         playDesc.textContent = 'Press Start Game to enable audio and boot the cartridge.';
       }
     } catch (err) {
-      setStatus('WASM failed to load: ' + err.message, 'error');
+      coreFailed = true;
+      setStatus('WASM failed to load: ' + (err.message || err), 'error');
       console.error(err);
     }
 
-    loadManifest();
+    const initialGeneration = loadGeneration;
+    await loadManifest();
     const romUrl = new URLSearchParams(location.search).get('rom');
-    if (romUrl) {
-      const name = decodeURIComponent(romUrl.split('?')[0].split('/').pop() || 'game.sfc');
-      fetchAndLoadRom(romUrl, name, false, name);
+    if (romUrl && !coreFailed && loadGeneration === initialGeneration) {
+      try {
+        const url = new URL(romUrl, location.href);
+        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('ROM URL must use HTTP(S)');
+        const name = decodeURIComponent(url.pathname.split('/').pop() || 'game.sfc');
+        const game = catalog.get(name);
+        const hosted = url.href === new URL('./roms/' + encodeURIComponent(name), location.href).href;
+        const hash = hosted && typeof game?.sha256 === 'string' && /^[a-f0-9]{64}$/.test(game.sha256) ? game.sha256 : '';
+        void fetchAndLoadRom(url.href, hosted && game ? game.title || name : name, false, name, hash);
+      } catch (err) { setStatus('Invalid ROM URL: ' + (err.message || err), 'error'); }
     }
   </script>
 </body>

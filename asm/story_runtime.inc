@@ -59,6 +59,9 @@ bg3_putc:
 bg3_puts:
     ldy #$0000
 @loop:
+    lda tmp0
+    cmp #32
+    bcs @done           ; Never wrap text into the next BG3 row.
     lda [ptr_lo], y
     beq @done
     jsr bg3_putc
@@ -79,11 +82,11 @@ bg3_puts_centered:
     bcc @len
 @calc:
     tya
-    lsr a
     sta tmp0
-    lda #16
+    lda #32
     sec
     sbc tmp0
+    lsr a
     sta tmp0
     jmp bg3_puts
 
@@ -141,6 +144,9 @@ bg3_put_hex4:
 
 ; Draw a bordered 28x4 BG3 dialog box at rows 21..26 cols 1..30 and render wrapped text from ptr_lo/ptr_hi/ptr_bank.
 draw_dialog_box:
+    stz dlg_page_ptr
+    stz dlg_page_ptr+1
+    stz dlg_timer
     lda #1
     sta dialog_open
     ; Fill panel rows 21..26, cols 1..30 with box border tiles 101..109 and solid fill tile 109.
@@ -243,7 +249,7 @@ draw_dialog_box:
     lda [ptr_lo], y
     beq @done
     cmp #$FD
-    beq @done
+    beq @page
     cmp #$FE
     bne @ch
     lda #2
@@ -256,15 +262,46 @@ draw_dialog_box:
     inc tmp0
     iny
     bra @txt
+@page:
+    ; Save a pointer to the next encoded page; all story data resides in ROM0.
+    iny
+    rep #$20
+    .a16
+    tya
+    clc
+    adc ptr_lo
+    sta dlg_page_ptr
+    sep #$20
+    .a8
+    lda ptr_bank
+    sta dlg_page_bnk
 @done:
     lda #1
     sta bg3_dirty
     rts
 
-; Set story flag A (0..127).
+; Show the next dialog page, if present. A=1 if advanced, A=0 at end.
+advance_dialog_page:
+    lda dlg_page_ptr
+    ora dlg_page_ptr+1
+    beq @done
+    ldx dlg_page_ptr
+    stx ptr_lo
+    lda dlg_page_bnk
+    sta ptr_bank
+    jsr draw_dialog_box
+    lda #1
+    rts
+@done:
+    lda #0
+    rts
+
+; Set story flag A (0..127), preserving table indices in X/Y.
 story_set_flag:
     cmp #$80
     bcs @done
+    phx
+    phy
     pha
     lsr a
     lsr a
@@ -283,6 +320,8 @@ story_set_flag:
 @s:
     ora story_flags, x
     sta story_flags, x
+    ply
+    plx
 @done:
     rts
 
@@ -290,6 +329,8 @@ story_set_flag:
 story_check_flag:
     cmp #$80
     bcs @set
+    phx
+    phy
     pha
     lsr a
     lsr a
@@ -307,6 +348,9 @@ story_check_flag:
     bne @sh
 @s:
     and story_flags, x
+    ply
+    plx
+    cmp #0              ; Restore result flags after restoring the indices.
     rts
 @set:
     lda #1
@@ -348,6 +392,7 @@ try_start_cutscene:
     .a8
     lda #.bankbyte(STR_TITLE)
     sta ptr_bank
+    jsr bg3_clear       ; Remove title/HUD from the new cutscene screen.
     jsr draw_dialog_box
     lda #ST_CUTSCENE
     sta state

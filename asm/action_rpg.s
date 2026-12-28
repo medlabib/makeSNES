@@ -115,10 +115,12 @@ do_title:
 
 do_cutscene:
     jsr render_sprites
-    inc dlg_timer
     lda dlg_timer
     cmp #12
-    bcc @wait
+    bcs @ready
+    inc dlg_timer
+    bra @wait
+@ready:
     rep #$20
     .a16
     lda joy1_new
@@ -126,6 +128,8 @@ do_cutscene:
     sep #$20
     .a8
     beq @wait
+    jsr advance_dialog_page
+    bne @wait
     stz dialog_open
     stz dlg_timer
     lda cs_after_win
@@ -147,6 +151,8 @@ do_win:
     sep #$20
     .a8
     beq @done
+    jsr advance_dialog_page
+    bne @done
     lda #ST_TITLE
     sta state
     jsr draw_title_hud
@@ -182,7 +188,7 @@ show_win_screen:
     sta ptr_bank
     ldx #.loword(STR_TITLE)
     stx ptr_lo
-    jsr bg3_puts
+    jsr bg3_puts_centered
     lda #10
     sta tmp0
     lda #10
@@ -209,7 +215,7 @@ show_win_screen:
 @pk:
     txa
     asl a
-    tax
+    tax8
     rep #$20
     .a16
     lda f:END_PTR, x
@@ -226,6 +232,9 @@ show_win_screen:
     rts
 
 draw_title_hud:
+    stz dialog_open
+    stz dlg_page_ptr
+    stz dlg_page_ptr+1
     jsr bg3_clear
     lda #8
     sta tmp0
@@ -306,10 +315,12 @@ do_play:
     ; If dialog open, dismiss on A/B/Y/Start.
     lda dialog_open
     beq @active
-    inc dlg_timer
     lda dlg_timer
     cmp #10
-    bcc @r
+    bcs @dialog_ready
+    inc dlg_timer
+    bra @r
+@dialog_ready:
     rep #$20
     .a16
     lda joy1_new
@@ -317,6 +328,8 @@ do_play:
     sep #$20
     .a8
     beq @r
+    jsr advance_dialog_page
+    bne @r
     stz dialog_open
     stz dlg_timer
     jsr draw_play_hud
@@ -329,7 +342,11 @@ do_play:
     jsr update_projectiles
     jsr update_entities_rpg
     jsr check_room_tiles
+    lda state
+    cmp #ST_PLAY
+    bne @render
     jsr update_play_hud_dynamic
+@render:
     jsr render_sprites
     jmp main_loop
 
@@ -728,13 +745,17 @@ open_npc_dialog:
     lda f:DLG_FREQ, x
     jsr story_check_flag
     beq @dn
-    stx tmp_w1
+    lda f:DLG_FSET, x
+    cmp #$FF
+    beq @selected
+    jsr story_check_flag
+    bne @dn
+@selected:
     lda f:DLG_FSET, x
     jsr story_set_flag
-    ldx tmp_w1
     txa
     asl a
-    tax
+    tax8
     rep #$20
     .a16
     lda f:DLG_PTR, x
@@ -982,7 +1003,7 @@ update_entities_rpg:
     ldx #.loword(STR_GAMEOVER)
     stx ptr_lo
     jsr bg3_puts
-    bra @next
+    rts
 @chk_key:
     lda ent_x_lo, x
     sec

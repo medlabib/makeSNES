@@ -449,7 +449,7 @@ end, emu.eventType.endFrame)
     lua
 }
 
-fn btn_table_lua(buttons: &[String]) -> String {
+pub(crate) fn btn_table_lua(buttons: &[String]) -> String {
     let mut parts = Vec::new();
     for b in buttons {
         let k = b.to_ascii_lowercase();

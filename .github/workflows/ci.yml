@@ -28,6 +28,18 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test suite
         run: cargo test --locked
+      - name: Build and test browser cartridges
+        run: |
+          cargo build --locked --release
+          mkdir -p _site/roms
+          cp web/index.html web/favicon.svg web/snes-emulator.js web/snes-emulator_bg.wasm _site/
+          python3 scripts/build_showcases.py --output _site/roms
+          node scripts/test_browser_core.mjs _site
+      - name: Browser UI regression tests
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node scripts/test_browser_ui.mjs _site
       - name: Coverage (100% line & function gate)
         run: |
           set -euo pipefail

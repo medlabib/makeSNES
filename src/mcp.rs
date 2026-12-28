@@ -2,7 +2,7 @@
 use crate::{build, iteration, level, music, png_import, preview, spec, story, validate};
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 
 pub const MAX_MCP_LINE_BYTES: usize = 1024 * 1024;
@@ -42,6 +42,14 @@ pub fn resolve_in_root(root: &Path, raw: &str, must_exist: bool) -> Result<PathB
     Ok(resolved)
 }
 
+/// Sidecar symbol maps are separate filesystem paths and require the same sandbox checks.
+fn read_dbg_path(root: &Path, rom: &Path) -> Result<Option<PathBuf>, String> {
+    crate::dbg_path_for(rom)
+        .filter(|p| p.is_file())
+        .map(|p| resolve_in_root(root, &p.to_string_lossy(), true))
+        .transpose()
+}
+
 pub fn tool_definitions() -> Value {
     json!({
         "tools": [
@@ -75,8 +83,24 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
             };
             let out_rel = args["output"].as_str().ok_or("missing 'output'")?;
             let out_path = resolve_in_root(root, out_rel, false)?;
+            let dbg_p = crate::dbg_path_for(&out_path).ok_or("invalid output path")?;
+            let dbg_p = resolve_in_root(root, &dbg_p.to_string_lossy(), false)?;
+            if out_path == dbg_p {
+                return Err("ROM output must not be its own debug sidecar".into());
+            }
             let assets_ov = match args["assets"].as_str() {
-                Some(p) => Some(png_import::load_overrides(&resolve_in_root(root, p, true)?)?),
+                Some(p) => {
+                    let assets = resolve_in_root(root, p, true)?;
+                    if assets.is_dir() {
+                        for name in ["player.png", "enemy.png", "flyer.png", "item.png", "boss.png", "tiles.png"] {
+                            let path = assets.join(name);
+                            if path.is_file() {
+                                resolve_in_root(root, &path.to_string_lossy(), true)?;
+                            }
+                        }
+                    }
+                    Some(png_import::load_overrides(&assets)?)
+                },
                 None => None,
             };
             let levels_ov = match args["levels"].as_str() {
@@ -96,7 +120,6 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
             let built = build::build_rom(&sp, levels_ov.as_deref(), music_ov.as_ref(), assets_ov.as_ref(), None)?;
             crate::ensure_parent(&out_path)?;
             fs::write(&out_path, &built.rom).map_err(crate::io_err)?;
-            let dbg_p = crate::dbg_path_for(&out_path).ok_or("invalid output path")?;
             fs::write(&dbg_p, &built.dbg).map_err(crate::io_err)?;
             Ok(json!({
                 "output": out_rel,
@@ -115,7 +138,7 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
         }
         "makesnes_validate" => {
             let rom_p = resolve_in_root(root, args["rom"].as_str().ok_or("missing 'rom'")?, true)?;
-            let dbg_txt = crate::dbg_path_for(&rom_p).filter(|p| p.is_file()).map(|p| crate::read_text_bounded(&p, crate::MAX_TEXT_FILE_BYTES)).transpose()?;
+            let dbg_txt = read_dbg_path(root, &rom_p)?.map(|p| crate::read_text_bounded(&p, crate::MAX_TEXT_FILE_BYTES)).transpose()?;
             let genre = args["genre"].as_str().unwrap_or("platformer");
             let strict = args["strict"].as_bool().unwrap_or(false);
             let rep = validate::validate_rom(&rom_p, dbg_txt.as_deref(), None, genre, strict, None, None, None)?;
@@ -156,13 +179,13 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
         }
         "makesnes_inspect" => {
             let rom_p = resolve_in_root(root, args["rom"].as_str().ok_or("missing 'rom'")?, true)?;
-            let dbg_p = crate::dbg_path_for(&rom_p);
+            let dbg_p = read_dbg_path(root, &rom_p)?;
             iteration::inspect_rom(&rom_p, dbg_p.as_deref())
         }
         "makesnes_playtest" => {
             let rom_p = resolve_in_root(root, args["rom"].as_str().ok_or("missing 'rom'")?, true)?;
             let rp: validate::ReplaySpec = serde_json::from_value(args["replay"].clone()).map_err(crate::err_str)?;
-            let dbg_txt = crate::dbg_path_for(&rom_p).filter(|p| p.is_file()).map(|p| crate::read_text_bounded(&p, crate::MAX_TEXT_FILE_BYTES)).transpose()?;
+            let dbg_txt = read_dbg_path(root, &rom_p)?.map(|p| crate::read_text_bounded(&p, crate::MAX_TEXT_FILE_BYTES)).transpose()?;
             let (m, s, a) = validate::run_replay(&rom_p, dbg_txt.as_deref(), &rp, None)?;
             Ok(json!({ "metrics": m, "samples": s, "assertions": a }))
         }
@@ -209,20 +232,23 @@ pub fn serve_stdio(root: &Path) -> Result<(), String> {
     let stdout = std::io::stdout();
     let mut reader = stdin.lock();
     let mut writer = stdout.lock();
-    let mut buf = String::new();
+    let mut buf = Vec::new();
     loop {
         buf.clear();
-        let n = reader.read_line(&mut buf).map_err(crate::io_err)?;
+        let n = (&mut reader).take((MAX_MCP_LINE_BYTES + 1) as u64).read_until(b'\n', &mut buf).map_err(crate::io_err)?;
         if n == 0 {
             break;
         }
         if buf.len() > MAX_MCP_LINE_BYTES {
+            if !buf.ends_with(b"\n") {
+                reader.skip_until(b'\n').map_err(crate::io_err)?;
+            }
             let err = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "line too long" } });
             writeln!(writer, "{err}").map_err(crate::io_err)?;
             writer.flush().map_err(crate::io_err)?;
             continue;
         }
-        if let Some(reply) = handle_message(root, buf.trim()) {
+        if let Some(reply) = handle_message(root, String::from_utf8_lossy(&buf).trim()) {
             writeln!(writer, "{reply}").map_err(crate::io_err)?;
             writer.flush().map_err(crate::io_err)?;
         }

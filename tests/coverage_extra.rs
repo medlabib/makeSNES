@@ -597,3 +597,56 @@ fn remaining_branch_coverage() {
     let _ = fs::remove_dir_all(&d);
 }
 
+
+#[test]
+fn invalid_build_inputs_fail_before_assembly() {
+    let sp = spec::plan_from_idea("platformer", Some(1));
+    let valid = level::generate_campaign_level("platformer", 0, 1, 2, 1, 2);
+    assert!(matches!(build::build_rom(&sp, Some(&[]), None, None, None), Err(e) if e.contains("level count")));
+    let too_many = vec![valid.clone(); 17];
+    assert!(matches!(build::build_rom(&sp, Some(&too_many), None, None, None), Err(e) if e.contains("level count")));
+    let mut bad = valid.clone();
+    bad.grid.clear();
+    assert!(matches!(build::build_rom(&sp, Some(&[bad]), None, None, None), Err(e) if e.contains("invalid dimensions")));
+    let mut bad = valid.clone();
+    bad.grid[0] = 255;
+    assert!(build::build_rom(&sp, Some(&[bad]), None, None, None).is_err());
+    let mut bad = valid;
+    bad.entities.push(level::EntitySpawn { kind: 255, x: 1, y: 1 });
+    assert!(build::build_rom(&sp, Some(&[bad]), None, None, None).is_err());
+    let dir = makesnes::make_private_temp_dir("ms_small_tiles").unwrap();
+    make_png(&dir.join("tiles.png"), 16, 1, png::ColorType::Rgba, &[128; 64]);
+    assert!(matches!(png_import::load_overrides(&dir), Err(e) if e.contains("16x16")));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn mcp_rejects_unsafe_sidecars_and_asset_children() {
+    let root = makesnes::make_private_temp_dir("ms_sidecar_root").unwrap();
+    let outside = makesnes::make_private_temp_dir("ms_sidecar_outside").unwrap();
+    let call = |name: &str, args: serde_json::Value| {
+        let req = serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":args}});
+        mcp::handle_message(&root, &req.to_string()).unwrap()
+    };
+    assert!(call("makesnes_build", serde_json::json!({"idea":"platformer","output":"same.dbg"})).contains("own debug"));
+    fs::create_dir(root.join("assets")).unwrap();
+    let _ = call("makesnes_build", serde_json::json!({"idea":"platformer","assets":"assets","output":"inside.sfc"}));
+    #[cfg(unix)]
+    {
+        let sentinel = outside.join("sentinel.dbg");
+        fs::write(&sentinel, b"unchanged").unwrap();
+        std::os::unix::fs::symlink(&sentinel, root.join("escape.dbg")).unwrap();
+        assert!(call("makesnes_build", serde_json::json!({"idea":"platformer","output":"escape.sfc"})).contains("symlink"));
+        assert!(!root.join("escape.sfc").exists());
+        fs::write(root.join("escape.sfc"), b"test").unwrap();
+        assert!(call("makesnes_inspect", serde_json::json!({"rom":"escape.sfc"})).contains("escapes sandbox"));
+        assert!(call("makesnes_validate", serde_json::json!({"rom":"escape.sfc"})).contains("escapes sandbox"));
+        assert_eq!(fs::read(&sentinel).unwrap().as_slice(), b"unchanged");
+        let img = outside.join("player.png");
+        make_png(&img, 16, 16, png::ColorType::Rgba, &[128; 1024]);
+        std::os::unix::fs::symlink(&img, root.join("assets/player.png")).unwrap();
+        assert!(call("makesnes_build", serde_json::json!({"idea":"platformer","assets":"assets","output":"bad.sfc"})).contains("escapes sandbox"));
+    }
+    fs::remove_dir_all(root).unwrap();
+    fs::remove_dir_all(outside).unwrap();
+}

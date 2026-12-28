@@ -146,6 +146,9 @@ pub fn load_overrides(path: &Path) -> Result<AssetOverrides, String> {
     let tiles_p = path.join("tiles.png");
     if tiles_p.is_file() {
         let img = load_png(&tiles_p)?;
+        if img.height < 16 || img.width < 16 {
+            return Err("tiles.png must be at least 16x16 pixels".into());
+        }
         let cols = (img.width / 16) as usize;
         let (idx, _) = quantize_4bpp(&img, None, false);
         for c in 0..cols.min(crate::art::MT_COUNT) {

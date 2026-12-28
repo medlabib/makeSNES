@@ -23,7 +23,7 @@ pub fn capture_preview(
     let inputs_lua = if let Some(rp) = replay {
         let mut s = String::new();
         for ri in &rp.inputs {
-            let btns = ri.buttons.iter().map(|b| format!("inp.{}=true", b.to_ascii_lowercase())).collect::<Vec<_>>().join("; ");
+            let btns = crate::validate::btn_table_lua(&ri.buttons);
             s.push_str(&format!("  if f >= {} and f <= {} then {btns} end\n", ri.start, ri.end));
         }
         s

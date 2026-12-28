@@ -211,6 +211,25 @@ pub fn build_rom(
             })
             .collect()
     };
+    // Overrides determine the campaign length, but must still fit the mapper and WRAM layout.
+    let max_levels = if spec.mapper == "hirom" { 32 } else { 16 };
+    if levels.is_empty() || levels.len() > max_levels {
+        return Err(format!("level count must be 1..={max_levels} for mapper '{}'", spec.mapper));
+    }
+    for (i, lvl) in levels.iter().enumerate() {
+        if !(16..=level::MAX_LEVEL_WIDTH).contains(&lvl.width)
+            || lvl.height != level::LEVEL_HEIGHT
+            || lvl.grid.len() != lvl.width * lvl.height
+            || lvl.grid.iter().any(|&tile| tile as usize >= art::MT_COUNT)
+            || lvl.start.0 as usize >= lvl.width || lvl.start.1 as usize >= lvl.height
+            || lvl.exit.0 as usize >= lvl.width || lvl.exit.1 as usize >= lvl.height
+            || lvl.entities.iter().any(|e| e.x as usize >= lvl.width || e.y as usize >= lvl.height
+                || !(level::ENT_WALKER..=level::ENT_MOVING).contains(&e.kind))
+            || (spec.genre == "action-rpg" && !lvl.width.is_multiple_of(16))
+        {
+            return Err(format!("level {} has invalid dimensions, tile IDs, or spawn coordinates", i + 1));
+        }
+    }
     let level_issues = level::lint_levels(&levels, &spec.genre);
     let story_issues = story::analyze_story_graph(spec);
     let level_widths: Vec<usize> = levels.iter().map(|l| l.width).collect();
