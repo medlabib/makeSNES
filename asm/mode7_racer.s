@@ -36,6 +36,9 @@ race_finish = $9B          ; 16-bit distance
 race_center = $9D
 race_flag = $9E
 race_surface = $9F
+race_nmi_x = $A0           ; NMI-private 16-bit scratch
+race_nmi_hofs = $A2
+race_nmi_y = $A4
 
 .segment "CODE"
 .include "spc_boot.inc"
@@ -342,31 +345,31 @@ race_nmi:
     rep #$20
     .a16
     lda px_lo
-    sta tmp_w0
+    sta race_nmi_x
     sec
     sbc #128
-    sta tmp_w1
+    sta race_nmi_hofs
     lda #1020
     sec
     sbc cam_x_lo
-    sta tmp_w2
+    sta race_nmi_y
     sep #$20
     .a8
-    lda tmp_w0
+    lda race_nmi_x
     sta M7X
-    lda tmp_w0+1
+    lda race_nmi_x+1
     sta M7X
-    lda tmp_w1
+    lda race_nmi_hofs
     sta BG1HOFS
-    lda tmp_w1+1
+    lda race_nmi_hofs+1
     sta BG1HOFS
-    lda tmp_w2
+    lda race_nmi_y
     sta M7Y
-    lda tmp_w2+1
+    lda race_nmi_y+1
     sta M7Y
     rep #$20
     .a16
-    lda tmp_w2
+    lda race_nmi_y
     sec
     sbc #192
     sep #$20
@@ -449,6 +452,7 @@ race_update:
     dec px_lo
     bra @steer_done
 @right:
+    .a8                      ; branch from 8-bit steering test, not the 16-bit left path
     lda joy1_cur+1
     and #.hibyte(BTN_RIGHT)
     beq @contact
@@ -544,6 +548,7 @@ race_update:
     jsr spc_play_sfx
     rts
 @finish:
+    .a16                     ; branch from the 16-bit distance comparison
     lda race_finish
     sta cam_x_lo
     lda race_time
@@ -718,12 +723,13 @@ race_render:
 :
     race_label STR_TITLE, 16, 8
     race_label STR_STORY, 16, 20
-    race_label RACE_START, 16, 44
+    race_label RACE_CONTROLS, 16, 44
+    race_label RACE_START, 16, 54
     lda sram_valid
     bne :+
     jmp @done
 :
-    race_label RACE_CONTINUE, 16, 54
+    race_label RACE_CONTINUE, 16, 64
     jmp @done
 @lost:
     race_label RACE_LOST, 16, 12
@@ -776,6 +782,7 @@ race_render:
     rts
 
 .segment "RODATA"
+RACE_CONTROLS: .byte "A/B GAS  Y BRAKE", 0
 RACE_START: .byte "START: RACE", 0
 RACE_CONTINUE: .byte "B: CONTINUE", 0
 RACE_LOST: .byte "TIME OUT", 0
