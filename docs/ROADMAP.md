@@ -21,3 +21,12 @@
 
 Further native genre expansion, enemy AI, generated level variety, detailed
 PPU timing deadlines, and physical-hardware verification remain separate work.
+
+
+### P9 — Native enemies and deterministic level diversity
+
+- Stage/global enemy defaults now drive generic enemy markers; authored special entities retain their type.
+- Platformer jumpers hop, turrets fire real enemy projectiles, and player shots use full world coordinates and stop at the first target.
+- RPG guards pursue without entering walls, water, or closed doors; ordinary patrols respect room collision.
+- Seeded RPG layouts and progressive safe platformer pit spacing; one-room RPGs include a final boss.
+- Mesen records native first-enemy coordinates and enemy shots, plus campaign update and timing evidence in validation reports.

@@ -45,6 +45,10 @@ pub struct ReplaySample {
     pub stage_visual: u8,
     pub cutscene_index: u8,
     pub enemy_hp: u8,
+    pub first_enemy_kind: u8,
+    pub first_enemy_x: u16,
+    pub first_enemy_y: u8,
+    pub enemy_projectiles: u8,
 }
 
 #[derive(Serialize, Clone, Debug, Default, Deserialize)]
@@ -535,7 +539,11 @@ emu.addEventCallback(function()
   local lag = emu.read({lag_a}, emu.memType.snesWorkRam)
   if lag ~= prev_lag then lag_total = lag_total + ((lag - prev_lag) % 256); prev_lag = lag end
   if {sample_ev} > 0 and (f % {sample_ev} == 0 or f == {target_f}) then
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d}}',
+    local enemy_shots = 0
+    for j=0,3 do
+      if emu.read(0x0DA0+j, emu.memType.snesWorkRam) ~= 0 and emu.read(0x0DBC+j, emu.memType.snesWorkRam) ~= 0 then enemy_shots=enemy_shots+1 end
+    end
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"enemy_projectiles":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -546,7 +554,9 @@ emu.addEventCallback(function()
       emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
       emu.read(0x83, emu.memType.snesWorkRam), emu.read(0x84, emu.memType.snesWorkRam),
       emu.read(0x87, emu.memType.snesWorkRam), emu.read(0x3B, emu.memType.snesWorkRam),
-      emu.read(0x85, emu.memType.snesWorkRam)))
+      emu.read(0x85, emu.memType.snesWorkRam), emu.read(0x0D00, emu.memType.snesWorkRam),
+      emu.read(0x0D10, emu.memType.snesWorkRam) + emu.read(0x0D20, emu.memType.snesWorkRam)*256,
+      emu.read(0x0D30, emu.memType.snesWorkRam), enemy_shots))
   end
   if f == {shot_f} and shot_file then
     local fh = io.open(shot_file, "wb")
@@ -757,6 +767,17 @@ pub fn format_report_md(report: &ValidationReport) -> String {
     out.push_str("\n| Check | Status | Detail |\n| --- | --- | --- |\n");
     for c in &report.checks {
         let _ = writeln!(out, "| `{}` | `{}` | {} |", c.name, c.status, c.detail);
+    }
+    for c in &report.checks {
+        if let Some(ref m) = c.replay_metrics {
+            out.push_str("\n## Campaign evidence\n\n");
+            let _ = writeln!(out, "- Replay timing: logic peak {} master clocks, NMI peak {} master clocks (includes transition work in logic peak).", m.max_logic_cycles, m.max_nmi_cycles);
+            let _ = writeln!(out, "- Completed stage gameplay updates: {:?}", m.stage_updates.iter().enumerate().filter(|(_, n)| **n > 0).map(|(i, n)| (i + 1, *n)).collect::<Vec<_>>());
+            out.push_str("\n| Assertion | Passed | Evidence |\n| --- | --- | --- |\n");
+            for a in &c.assertion_results {
+                let _ = writeln!(out, "| `{}` | `{}` | {} |", a.metric, a.passed, a.detail);
+            }
+        }
     }
     out
 }

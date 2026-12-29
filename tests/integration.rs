@@ -198,6 +198,8 @@ fn showcase_games_build_and_campaign_regression() {
         assert!(replay.samples.iter().any(|s| s.stage_goal == 1 && s.stage_items >= 1), "{dir}: no collected goal observed");
         assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1), "{dir}: second-stage theme never loaded");
         assert!(replay.replay_metrics.as_ref().unwrap().stage_updates[..3].iter().all(|&n| n > 0));
+        let md = makesnes::validate::format_report_md(&rep);
+        assert!(md.contains("Completed stage gameplay updates:") && md.contains("stage_1_updates"));
         println!("{dir} pacing: {:?}", &replay.replay_metrics.as_ref().unwrap().stage_updates[..3]);
     }
     let _ = fs::remove_dir_all(&tmp);
@@ -497,6 +499,57 @@ fn stage_pickup_gates_and_conditional_cutscenes_are_native() {
                 assert_eq!(m.reached_state, 1);
                 assert!(samples.iter().all(|s| s.stage_items == 0));
             }
+        }
+    }
+    fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
+fn native_enemy_behavior_and_collision() {
+    use makesnes::{art, mechanics::EnemyBehavior, stage, validate};
+    let tmp = makesnes::make_private_temp_dir("ms_native_enemies").unwrap();
+    for genre in ["action-rpg", "platformer"] {
+        let rpg = genre == "action-rpg";
+        let mut sp = spec::plan_from_idea(genre, Some(7));
+        sp.genre = genre.into();
+        sp.levels = 1;
+        sp.cutscenes.clear();
+        sp.stage_overrides = vec![stage::StageOverride { stage: 1,
+            enemy_behavior: Some(if rpg { EnemyBehavior::Guard } else { EnemyBehavior::Jumper }),
+            ..Default::default() }];
+        let y = if rpg { 7 } else { 10 };
+        let mut lv = level::Level {
+            width: 32, height: 14, grid: vec![art::MT_EMPTY; 32*14],
+            start: (3, y), exit: (28, y),
+            entities: vec![level::EntitySpawn { kind: level::ENT_WALKER, x: 9, y }],
+            has_boss: false,
+        };
+        if rpg {
+            for row in 1..13 { lv.set(6, row, art::MT_TREE); }
+        } else {
+            for x in 0..32 { lv.set(x, 11, art::MT_GROUND_TOP); }
+            lv.entities.push(level::EntitySpawn { kind: level::ENT_TURRET, x: 11, y });
+        }
+        lv.set(28, y as usize, art::MT_EXIT);
+        let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+        let rom = tmp.join(format!("{genre}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let replay: validate::ReplaySpec = serde_json::from_value(serde_json::json!({
+            "frames":260, "sample_every":2, "inputs":[{"start":22,"end":26,"buttons":["start"]}]})).unwrap();
+        let (m, samples, _) = validate::run_replay(&rom, Some(&built.dbg), &replay, None).unwrap();
+        assert_eq!(m.lag_total, 0);
+        let play: Vec<_> = samples.iter().filter(|s| s.state == 1).collect();
+        assert!(!play.is_empty());
+        assert!(play.iter().all(|s| s.first_enemy_kind == level::ENT_JUMPER));
+        if rpg {
+            let min_x = play.iter().map(|s| s.first_enemy_x).min().unwrap();
+            assert!((104..=110).contains(&min_x), "guard should approach but not pass wall: {min_x}");
+            assert!(play.iter().all(|s| s.first_enemy_y == 112));
+        } else {
+            assert!(play.iter().any(|s| s.first_enemy_y < 154), "jumper never hopped");
+            assert!(play.iter().all(|s| s.first_enemy_x == 144 && s.first_enemy_y <= 160));
+            assert!(play.iter().any(|s| s.enemy_projectiles > 0), "turret never fired");
+            assert!(play.iter().any(|s| s.hp < play[0].hp), "enemy projectile never hit player");
         }
     }
     fs::remove_dir_all(tmp).unwrap();

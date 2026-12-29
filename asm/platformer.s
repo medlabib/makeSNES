@@ -1122,9 +1122,14 @@ update_projectiles:
     beq @kill
     dec proj_x_hi, x
 @chk_e:
-    ; Check projectile vs enemies.
     phx
+    lda proj_from_e, x
+    beq @player_shot
+    jsr hit_player_with_proj
+    bra @checked
+@player_shot:
     jsr hit_enemies_with_proj
+@checked:
     plx
     bra @next
 @kill:
@@ -1138,7 +1143,9 @@ update_projectiles:
 hit_enemies_with_proj:
     stx tmp_w2
     lda proj_x_lo, x
-    sta tmp0
+    sta tmp_w0
+    lda proj_x_hi, x
+    sta tmp_w0+1
     lda proj_y, x
     sta tmp1
     ldx #$0000
@@ -1146,11 +1153,19 @@ hit_enemies_with_proj:
     lda ent_kind, x
     beq @en
     lda ent_x_lo, x
+    sta tmp_w1
+    lda ent_x_hi, x
+    sta tmp_w1+1
+    rep #$20
+    .a16
+    lda tmp_w1
     sec
-    sbc tmp0
+    sbc tmp_w0
     clc
     adc #12
     cmp #24
+    sep #$20
+    .a8
     bcs @en
     lda ent_y, x
     sec
@@ -1172,24 +1187,114 @@ hit_enemies_with_proj:
     lda #4
     jsr spc_play_sfx
     lda boss_hp
-    bne @en
+    bne @hit_done
     stz ent_kind, x
     jsr add_score_50
-    bra @en
+    bra @hit_done
 @normal_hit:
     dec ent_hp, x
-    bne @en
+    bne @hit_done
     stz ent_kind, x
     jsr add_score_10
     lda #4
     jsr spc_play_sfx
+@hit_done:
+    rts                  ; one projectile can hit exactly one enemy
 @en:
     inx
     cpx #MAX_ENTS
     bne @el
     rts
 
-; --- Entities (Walkers, Flyers, 32x32 Boss) ---
+; Enemy bullets cannot damage their own side. Use full world coordinates.
+hit_player_with_proj:
+    lda proj_x_lo, x
+    sta tmp_w0
+    lda proj_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    lda tmp_w0
+    sec
+    sbc px_lo
+    clc
+    adc #10
+    cmp #20
+    sep #$20
+    .a8
+    bcs @done
+    lda proj_y, x
+    sec
+    sbc py_lo
+    clc
+    adc #10
+    cmp #20
+    bcs @done
+    stz proj_act, x
+    jsr hurt_player
+@done:
+    rts
+
+; A turret fires only within 192 world pixels, every 64 gameplay updates,
+; using the existing bounded projectile pool. Reserve at least one player slot.
+turret_fire:
+    lda ent_timer, x
+    and #$3F
+    bne @done
+    lda ent_x_lo, x
+    sta tmp_w0
+    lda ent_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    lda px_lo
+    sec
+    sbc tmp_w0
+    clc
+    adc #192
+    cmp #384
+    sep #$20
+    .a8
+    bcs @done
+    ldy #1
+@slot:
+    lda proj_act, y
+    beq @fire
+    iny
+    cpy #MAX_PROJ
+    bne @slot
+    rts
+@fire:
+    lda #1
+    sta proj_act, y
+    sta proj_from_e, y
+    lda ent_x_lo, x
+    sta proj_x_lo, y
+    lda ent_x_hi, x
+    sta proj_x_hi, y
+    lda ent_y, x
+    sta proj_y, y
+    rep #$20
+    .a16
+    lda px_lo
+    cmp tmp_w0
+    sep #$20
+    .a8
+    bcc @left
+    lda #3
+    bra @speed
+@left:
+    lda #$FD
+@speed:
+    sta proj_vx, y
+    lda #0
+    sta proj_vy, y
+    lda #64
+    sta proj_ttl, y
+@done:
+    rts
+
+; --- Entities (Walkers, Flyers, Jumpers, Turrets, 32x32 Boss) ---
 update_entities:
     ldx #$0000
 @loop:
@@ -1199,9 +1304,37 @@ update_entities:
 :
     inc ent_timer, x
     cmp #ENT_FLYER
-    beq @flyer
+    bne :+
+    jmp @flyer
+:
     cmp #ENT_BOSS
-    beq @boss
+    bne :+
+    jmp @boss
+:
+    cmp #ENT_TURRET
+    bne :+
+    jsr turret_fire
+    jmp @col_p
+:
+    cmp #ENT_JUMPER
+    bne @walker
+    ; Triangle hop anchored at the authored spawn; never accumulates Y drift.
+    lda ent_timer, x
+    and #$1F
+    cmp #16
+    bcc @hop
+    eor #$1F
+@hop:
+    sta tmp0
+    lda ent_state, x
+    sec
+    sbc tmp0
+    bcs :+
+    lda #0
+:
+    sta ent_y, x
+    jmp @col_p
+@walker:
     ; Walker patrols horizontally.
     lda ent_timer, x
     and #$01
@@ -1395,6 +1528,7 @@ load_level:
     asl a
     asl a
     sta ent_y, x
+    sta ent_state, x
     iny
     lda ent_kind, x
     cmp #ENT_BOSS

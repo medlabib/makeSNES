@@ -364,7 +364,7 @@ pub fn build_rom(
         format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), &lvl.grid);
         let mut eb = Vec::new();
         for e in lvl.entities.iter().take(16) {
-            eb.push(e.kind);
+            eb.push(if e.kind == level::ENT_WALKER { stage::resolve_enemy_kind(spec, i) } else { e.kind });
             eb.push(e.x);
             eb.push(e.y);
         }

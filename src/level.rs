@@ -274,8 +274,8 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
     let is_final = stage_idx + 1 == total_stages;
     let rng = seed.wrapping_add((stage_idx as u64 + 1).wrapping_mul(0x9E3779B97F4A7C15));
     if genre == "action-rpg" {
-        // 2x1 or 2x2 rooms (16 cols per room). Here 16*room_cols wide x 14 rows tall.
-        let rcols = (room_cols.clamp(2, 4)) as usize;
+        // One to four horizontally connected 16x14 rooms.
+        let rcols = room_cols.clamp(1, 4) as usize;
         let width = rcols * 16;
         let mut lvl = Level {
             width,
@@ -314,12 +314,28 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
             lvl.set(x0 + 4, 11, art::MT_DECOR_BUSH);
             lvl.set(x0 + 11, 11, art::MT_WATER);
             lvl.set(x0 + 12, 11, art::MT_WATER);
+            // Bounded seeded layouts leave the central three-row corridor, spawns,
+            // and all pickups clear; variety is meaningful without random softlocks.
+            match rng.wrapping_add(r as u64) % 3 {
+                0 => {
+                    for x in 5..9 { lvl.set(x0 + x, 3, art::MT_TREE); }
+                }
+                1 => {
+                    for x in 7..10 { lvl.set(x0 + x, 12, art::MT_WATER); }
+                }
+                _ => {
+                    for y in 2..5 { lvl.set(x0 + 13, y, art::MT_GROUND_TOP); }
+                }
+            }
             if r == 0 {
                 lvl.entities.push(EntitySpawn { kind: ENT_NPC, x: (x0 + 6) as u8, y: 4 });
                 lvl.entities.push(EntitySpawn { kind: ENT_KEY, x: (x0 + 11) as u8, y: 5 });
                 lvl.set(x0 + 9, 9, art::MT_ITEM);
                 lvl.set(x0 + 5, 10, art::MT_CHEST);
                 lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x0 + 10) as u8, y: 7 });
+                if is_final && rcols == 1 {
+                    lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: 11, y: 8 });
+                }
             } else {
                 lvl.set(x0 + 8, 5, art::MT_ITEM);
                 lvl.set(x0 + 7, 10, art::MT_ITEM);
@@ -345,8 +361,11 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
             entities: Vec::new(),
             has_boss: is_final,
         };
+        // Two-tile pits, progressively closer together; starts and exits stay solid.
+        let spacing = 23 - stage_idx.min(3) * 2;
+        let offset = (rng % 7) as usize;
         for x in 0..width {
-            let pit = x > 14 && x < width - 14 && ((x + (rng as usize % 5)).is_multiple_of(19) || (x + (rng as usize % 5)) % 19 == 1);
+            let pit = x > 14 && x < width - 14 && (x + offset) % spacing < 2;
             if !pit {
                 lvl.set(x, 11, art::MT_GROUND_TOP);
                 lvl.set(x, 12, art::MT_GROUND_FILL);

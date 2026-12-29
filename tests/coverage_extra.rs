@@ -705,3 +705,35 @@ fn native_stage_contracts_and_story_variants() {
     st.dialogues = serde_json::from_value(serde_json::json!([{"flag_set":9,"text":"Source"}])).unwrap();
     assert!(!story::analyze_story_graph(&st).iter().any(|i| i.message.contains("no earlier source")));
 }
+
+#[test]
+fn enemy_precedence_and_deterministic_layouts() {
+    use mechanics::EnemyBehavior::*;
+    let mut sp = spec::plan_from_idea("platformer", Some(5));
+    for (behavior, kind) in [(Walker, level::ENT_WALKER), (Flyer, level::ENT_FLYER),
+        (Jumper, level::ENT_JUMPER), (Turret, level::ENT_TURRET),
+        (Patrol, level::ENT_WALKER), (Wisp, level::ENT_FLYER), (Guard, level::ENT_JUMPER)] {
+        sp.mechanics = Some(mechanics::Mechanics { enemy_behavior: Some(behavior), ..Default::default() });
+        assert_eq!(stage::resolve_enemy_kind(&sp, 0), kind);
+    }
+    sp.stage_overrides = vec![stage::StageOverride { stage: 1, enemy_behavior: Some(Flyer), ..Default::default() }];
+    assert_eq!(stage::resolve_enemy_kind(&sp, 0), level::ENT_FLYER);
+    for rooms in 1..=4 {
+        for seed in 0..6 {
+            let a = level::generate_campaign_level("action-rpg", 2, 3, 2, seed, rooms);
+            assert_eq!(a, level::generate_campaign_level("action-rpg", 2, 3, 2, seed, rooms));
+            assert_eq!(a.width, rooms as usize * 16);
+            assert_eq!(a.entities.iter().filter(|e| e.kind == level::ENT_BOSS).count(), 1);
+            assert!(level::lint_levels(std::slice::from_ref(&a), "action-rpg").is_empty());
+            assert_ne!(a.grid, level::generate_campaign_level("action-rpg", 2, 3, 2, seed+1, rooms).grid);
+            assert!(a.entities.iter().all(|e| a.get(e.x as usize, e.y as usize) == art::MT_EMPTY));
+        }
+    }
+    for stage in 0..4 {
+        let a = level::generate_campaign_level("platformer", stage, 4, 8, 1, 2);
+        assert_eq!(a, level::generate_campaign_level("platformer", stage, 4, 8, 1, 2));
+        for x in 0..a.width-2 {
+            assert!((x..x+3).any(|col| a.get(col, 11) != art::MT_EMPTY));
+        }
+    }
+}

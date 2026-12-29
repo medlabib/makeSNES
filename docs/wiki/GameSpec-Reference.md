@@ -22,7 +22,7 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | `video` | `{ hdma_gradient, parallax, color_math, mosaic_transitions }` | all `true` | S-PPU Mode 1 feature flags |
 | `audio` | `{ echo_reverb, stereo_pan }` | all `true` | SPC700 stereo echo & pan flags |
 | `level_themes` | `string[]` | `[]` | Optional per-stage theme list |
-| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, and platformer `drop_through`; `enemy_behavior` currently remains a compatibility hint |
+| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, and native `enemy_behavior` (generic E markers) |
 | `room_cols` | `1..=4` | `None` | Multi-room dungeon columns (`action-rpg`) |
 | `rules` | `GameRules` | `None` | `difficulty`, `lives`, `player_hp`, `player_mp`, `win_score_thousands`, `gravity`, `jump_power`, `coyote_frames`, `jump_buffer_frames`, `dash_speed`, `speed_preset`, `magic_cost` |
 | `mechanics` | `Mechanics` | `None` | Genre-checked `ability`, `enemy_behavior`, `interaction`, `objective`, `animation`, `boss_phases` |
@@ -51,3 +51,14 @@ Multiple cutscene beats may share `after_level`. The engine selects the first
 entry whose optional `flag_req` is already set; put unconditional fallbacks
 last. The story linter reports missing earlier flag sources and shadowed
 variants. This selection does not execute arbitrary scripts.
+
+
+### Enemy behavior and authored markers
+
+`mechanics.enemy_behavior` selects the runtime kind for generic `E` spawns.
+A stage override takes precedence; explicit `F`, `J`, `T`, and boss/NPC/key
+markers are never replaced. Platformers support walking patrols, flying bobbing
+enemies, anchored hopping jumpers, and stationary turrets shooting bounded
+horizontal projectiles. RPG patrols and wisps respect room tiles; guards pursue
+the player on a free horizontal or vertical axis without opening locked doors
+or crossing room boundaries. This is local pursuit, not full pathfinding.

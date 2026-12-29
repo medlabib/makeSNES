@@ -1,5 +1,5 @@
 //! Per-stage creative direction overrides (theme, soundtrack cue, enemy behavior, HDMA sky).
-use crate::art;
+use crate::{art, level};
 use crate::mechanics::{EnemyBehavior, Objective};
 use std::collections::BTreeSet;
 use crate::spec::GameSpec;
@@ -110,4 +110,17 @@ pub fn resolve_enemy_hp(spec: &GameSpec, stage_idx: usize) -> u8 {
 pub fn resolve_drop_through(spec: &GameSpec, stage_idx: usize) -> bool {
     spec.stage_overrides.iter().find(|o| o.stage as usize == stage_idx + 1)
         .and_then(|o| o.drop_through).unwrap_or(false)
+}
+
+/// Resolve generic E markers. Explicit F/J/T and special entities stay authored.
+pub fn resolve_enemy_kind(spec: &GameSpec, stage_idx: usize) -> u8 {
+    let behavior = spec.stage_overrides.iter().find(|o| o.stage as usize == stage_idx + 1)
+        .and_then(|o| o.enemy_behavior)
+        .or_else(|| spec.mechanics.as_ref().and_then(|m| m.enemy_behavior));
+    match behavior {
+        Some(EnemyBehavior::Flyer | EnemyBehavior::Wisp) => level::ENT_FLYER,
+        Some(EnemyBehavior::Jumper | EnemyBehavior::Guard) => level::ENT_JUMPER,
+        Some(EnemyBehavior::Turret) => level::ENT_TURRET,
+        _ => level::ENT_WALKER,
+    }
 }

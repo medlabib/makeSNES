@@ -958,13 +958,7 @@ update_entities_rpg:
     lda ent_timer, x
     and #$03
     bne @chk_hit
-    lda ent_timer, x
-    and #$40
-    beq @md
-    dec ent_x_lo, x
-    bra @chk_hit
-@md:
-    inc ent_x_lo, x
+    jsr move_rpg_enemy
 @chk_hit:
     lda ent_x_lo, x
     sec
@@ -1035,6 +1029,151 @@ update_entities_rpg:
     beq :+
     jmp @loop
 :
+    rts
+
+; Patrols use a bounded horizontal rhythm, wisps move vertically, and guards
+; pursue along a free axis. All ordinary enemy moves test the room's solid tile
+; map independently of player movement (never open doors or spend keys).
+move_rpg_enemy:
+    lda ent_x_lo, x
+    sta tmp0
+    lda ent_y, x
+    sta tmp1
+    lda ent_kind, x
+    cmp #ENT_JUMPER
+    beq @guard
+    cmp #ENT_FLYER
+    beq @wisp
+    cmp #ENT_BOSS
+    beq @boss
+    lda ent_timer, x
+    and #$40
+    beq @right
+    dec tmp0
+    bra @commit
+@right:
+    inc tmp0
+    bra @commit
+@wisp:
+    lda ent_timer, x
+    and #$40
+    beq @down
+    dec tmp1
+    bra @commit
+@down:
+    inc tmp1
+    bra @commit
+@guard:
+    lda px_lo
+    cmp tmp0
+    beq @vertical
+    bcc @left
+    inc tmp0
+    bra @horizontal_try
+@left:
+    dec tmp0
+@horizontal_try:
+    jsr enemy_room_step
+    bcc @done
+    lda ent_x_lo, x
+    sta tmp0
+@vertical:
+    lda py_lo
+    cmp tmp1
+    beq @done
+    bcc @up
+    inc tmp1
+    bra @commit
+@up:
+    dec tmp1
+@commit:
+    jsr enemy_room_step
+@done:
+    rts
+@boss:
+    ; Preserve the native boss's authored movement rhythm.
+    lda ent_timer, x
+    and #$40
+    beq @boss_right
+    dec ent_x_lo, x
+    rts
+@boss_right:
+    inc ent_x_lo, x
+    rts
+
+; Candidate (tmp0,tmp1), X = entity. C set when blocked. Center-point collision
+; matches the player tile contract; unlike player collision, doors stay closed.
+enemy_room_step:
+    lda tmp0
+    cmp #16
+    bcc @blocked
+    cmp #232
+    bcs @blocked
+    lda tmp1
+    cmp #16
+    bcc @blocked
+    cmp #200
+    bcs @blocked
+    phx
+    lda cur_room
+    asl a
+    asl a
+    asl a
+    asl a
+    sta tmp2
+    lda tmp0
+    clc
+    adc #8
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc tmp2
+    sta tmp_w0
+    stz tmp_w0+1
+    lda tmp1
+    clc
+    adc #8
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta WRMPYA
+    lda lvl_width
+    sta WRMPYB
+    nop
+    nop
+    nop
+    nop
+    rep #$20
+    .a16
+    lda $4216
+    clc
+    adc tmp_w0
+    tax
+    sep #$20
+    .a8
+    lda f:LEVEL_GRID, x
+    plx
+    cmp #MT_GROUND_TOP
+    beq @blocked
+    cmp #MT_GROUND_FILL
+    beq @blocked
+    cmp #MT_TREE
+    beq @blocked
+    cmp #MT_WATER
+    beq @blocked
+    cmp #MT_DOOR
+    beq @blocked
+    lda tmp0
+    sta ent_x_lo, x
+    lda tmp1
+    sta ent_y, x
+    clc
+    rts
+@blocked:
+    sec
     rts
 
 add_score_25:
