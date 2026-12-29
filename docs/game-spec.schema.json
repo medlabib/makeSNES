@@ -44,14 +44,41 @@
       }
     },
     "level_themes": { "type": "array", "items": { "type": "string" } },
-    "stage_overrides": { "type": "array" },
+    "stage_overrides": {
+      "type": "array", "maxItems": 32,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["stage"],
+        "properties": {
+          "stage": {"type": "integer", "minimum": 1, "maximum": 32},
+          "theme": {"$ref": "#/properties/theme"},
+          "song": {"type": "integer", "minimum": 0, "maximum": 2},
+          "enemy_behavior": {"enum": ["walker", "flyer", "jumper", "turret", "patrol", "wisp", "guard"]},
+          "pickup_goal": {"type": "integer", "minimum": 0, "maximum": 99},
+          "enemy_hp": {"type": "integer", "minimum": 1, "maximum": 8},
+          "drop_through": {"type": "boolean"}
+        }
+      }
+    },
     "music": { "$ref": "music.schema.json" },
     "npc_text": { "type": "string", "maxLength": 200 },
     "story_line": { "type": "string", "maxLength": 64 },
     "ending_text": { "type": "string", "maxLength": 200 },
     "room_cols": { "type": "integer", "minimum": 1, "maximum": 4 },
     "dialogues": { "type": "array" },
-    "cutscenes": { "type": "array" },
+    "cutscenes": {
+      "type": "array", "maxItems": 16,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["after_level", "text"],
+        "properties": {
+          "after_level": {"type": "integer", "minimum": 0, "maximum": 32},
+          "flag_req": {"type": "integer", "minimum": 0, "maximum": 127},
+          "flag_set": {"type": "integer", "minimum": 0, "maximum": 127},
+          "song": {"type": "integer", "minimum": 0, "maximum": 2},
+          "speaker": {"type": "string"},
+          "text": {"type": "string", "minLength": 1, "maxLength": 240}
+        }
+      }
+    },
     "endings": { "type": "array" },
     "rules": { "$ref": "rules.schema.json" },
     "mechanics": { "$ref": "mechanics.schema.json" },

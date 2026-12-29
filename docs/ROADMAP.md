@@ -8,3 +8,16 @@
 - **P5 — Classic 16-bit JRPG & Tactics**: Turn-based party combat, overworld Mode 7 map, shop/equipment state in SRAM, and isometric grid tactics (`jrpg`, `tactics`).
 - **P6 — Arcade Action & Sports**: `fighting` (1v1 with large 32×48 metasprites & frame data), `beatemup` (2.5D belt scroller), `football`, and `basketball` (2P + CPU AI).
 - **P7 — Browser WASM Player & Release Automation**: Static WebAssembly SNES player (`web/`) powered by a pure-Rust/MIT SNES WASM core, cartridge gallery, and automated release collections with SHA-256 manifests.
+
+## Native gameplay and authoring improvements (P8)
+
+- Stage-local pickup goals, HUD progress, stage-specific ordinary enemy HP,
+  opt-in one-way platform drop-through, and actual per-stage CGRAM/HDMA theme
+  uploads. No change to the native LoROM/HiROM or SPC700 pipeline.
+- Flag-dependent intermission variants reuse the 128 story flags.
+- Controller replay measurements record stage-local gameplay update counts
+  and reject unknown/unavailable metric assertions. Both original showcase
+  campaigns use stage-specific objectives and conditional intermissions.
+
+Further native genre expansion, enemy AI, generated level variety, detailed
+PPU timing deadlines, and physical-hardware verification remain separate work.

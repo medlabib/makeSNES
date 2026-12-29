@@ -4,10 +4,20 @@
   "theme": "twilight",
   "player": {
     "sprite": "knight",
-    "abilities": ["run", "jump", "air_dash", "shoot"]
+    "abilities": [
+      "run",
+      "jump",
+      "air_dash",
+      "shoot"
+    ]
   },
-  "enemies": ["slime", "drake"],
-  "collectibles": ["gem"],
+  "enemies": [
+    "slime",
+    "drake"
+  ],
+  "collectibles": [
+    "gem"
+  ],
   "levels": 3,
   "screens": 2,
   "mapper": "lorom",
@@ -33,14 +43,22 @@
       "speaker": "Guide",
       "song": 0,
       "flag_set": 0,
-      "text": "Cross the twilight spires and reclaim the Chrono Blade."
+      "text": "Cross the twilight spires. Gather a gem to unlock each spire gate."
     },
     {
       "after_level": 1,
       "speaker": "Guide",
       "song": 1,
       "flag_set": 1,
-      "text": "The citadel bastion lies ahead. Press onward!"
+      "text": "Your first gem wakes the citadel beacon. Gather the next!",
+      "flag_req": 0
+    },
+    {
+      "after_level": 1,
+      "speaker": "Guide",
+      "song": 1,
+      "flag_set": 1,
+      "text": "The citadel beacon awaits. Recover the lost light!"
     }
   ],
   "endings": [
@@ -55,9 +73,26 @@
     }
   ],
   "stage_overrides": [
-    { "stage": 1, "theme": "twilight", "song": 0 },
-    { "stage": 2, "theme": "emerald", "song": 1 },
-    { "stage": 3, "theme": "citadel", "song": 2 }
+    {
+      "stage": 1,
+      "theme": "twilight",
+      "song": 0,
+      "pickup_goal": 1,
+      "drop_through": true
+    },
+    {
+      "stage": 2,
+      "theme": "emerald",
+      "song": 1,
+      "pickup_goal": 1,
+      "drop_through": true
+    },
+    {
+      "stage": 3,
+      "theme": "citadel",
+      "song": 2,
+      "pickup_goal": 0
+    }
   ],
   "rules": {
     "difficulty": "normal",
@@ -69,7 +104,10 @@
     "ability": "air_dash",
     "interaction": "heal_on_pickup",
     "boss_phases": [
-      { "hp": 2, "attack_ticks": 60 }
+      {
+        "hp": 2,
+        "attack_ticks": 60
+      }
     ]
   }
 }

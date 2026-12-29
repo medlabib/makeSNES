@@ -39,6 +39,8 @@ pub struct CutsceneBeat {
     /// `0` = opening intro before Stage 1, `1..=levels` = after clearing stage.
     pub after_level: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag_req: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speaker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub song: Option<u8>,
@@ -123,6 +125,9 @@ pub fn validate_story(spec: &GameSpec) -> Result<(), String> {
         if c.after_level > spec.levels {
             return Err(format!("cutscene after_level {} exceeds levels {}", c.after_level, spec.levels));
         }
+        if let Some(f) = c.flag_req.filter(|&f| f > 127) {
+            return Err(format!("cutscene flag_req {f} exceeds 0..=127"));
+        }
         if let Some(s) = c.song.filter(|&s| s > 2) {
             return Err(format!("cutscene song {s} must be 0..=2"));
         }
@@ -162,6 +167,18 @@ pub fn analyze_story_graph(spec: &GameSpec) -> Vec<StoryIssue> {
                     message: format!("dialogue[{i}] requires flag {f}, which is never set"),
                 });
             }
+        }
+    }
+    for (i, c) in spec.cutscenes.iter().enumerate() {
+        if let Some(f) = c.flag_req {
+            let earlier = spec.cutscenes.iter().any(|b| b.after_level < c.after_level && b.flag_set == Some(f));
+            let npc = c.after_level > 0 && spec.genre == "action-rpg" && spec.dialogues.iter().any(|d| d.flag_set == Some(f));
+            if !earlier && !npc {
+                issues.push(StoryIssue { severity: "warn".into(), message: format!("cutscene[{i}] requires flag {f} with no earlier source") });
+            }
+        }
+        if spec.cutscenes[..i].iter().any(|b| b.after_level == c.after_level && (b.flag_req.is_none() || b.flag_req == c.flag_req)) {
+            issues.push(StoryIssue { severity: "warn".into(), message: format!("cutscene[{i}] is shadowed by an earlier variant") });
         }
     }
     for (i, e) in spec.endings.iter().enumerate() {
@@ -211,6 +228,7 @@ pub fn template_story(genre: &str, levels: u8) -> StoryTemplate {
             cutscenes: vec![
                 CutsceneBeat {
                     after_level: 0,
+                    flag_req: None,
                     speaker: Some("Chronicle".into()),
                     song: Some(0),
                     flag_set: Some(1),
@@ -218,6 +236,7 @@ pub fn template_story(genre: &str, levels: u8) -> StoryTemplate {
                 },
                 CutsceneBeat {
                     after_level: levels.min(1),
+                    flag_req: None,
                     speaker: Some("Spirit".into()),
                     song: Some(1),
                     flag_set: Some(2),
@@ -246,6 +265,7 @@ pub fn template_story(genre: &str, levels: u8) -> StoryTemplate {
             cutscenes: vec![
                 CutsceneBeat {
                     after_level: 0,
+                    flag_req: None,
                     speaker: Some("Guide".into()),
                     song: Some(0),
                     flag_set: Some(0),
@@ -253,6 +273,7 @@ pub fn template_story(genre: &str, levels: u8) -> StoryTemplate {
                 },
                 CutsceneBeat {
                     after_level: levels.min(1),
+                    flag_req: None,
                     speaker: Some("Guide".into()),
                     song: Some(1),
                     flag_set: Some(1),
@@ -350,6 +371,12 @@ pub fn emit_story_asm(out: &mut String, spec: &GameSpec) -> Result<(), String> {
         for (i, c) in spec.cutscenes.iter().enumerate() {
             if i > 0 { out.push_str(", "); }
             let _ = write!(out, "${:02X}", c.after_level);
+        }
+        out.push('\n');
+        let _ = write!(out, "CS_FREQ: .byte ");
+        for (i, c) in spec.cutscenes.iter().enumerate() {
+            if i > 0 { out.push_str(", "); }
+            let _ = write!(out, "${:02X}", c.flag_req.unwrap_or(0xFF));
         }
         out.push('\n');
         let _ = write!(out, "CS_FSET: .byte ");

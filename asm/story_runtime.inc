@@ -142,6 +142,41 @@ bg3_put_hex4:
     inc tmp0
     rts
 
+; Draw stage-local progress on HUD row 2. The counter saturates at 99.
+draw_stage_goal:
+    lda stage_goal
+    beq @done
+    lda #1
+    sta tmp1
+    inc tmp1
+    lda #1
+    sta tmp0
+    lda #4
+    sta tmp2
+    lda #'G'
+    jsr bg3_putc
+    inc tmp0
+    lda #':'
+    jsr bg3_putc
+    inc tmp0
+    lda stage_items
+    jsr bg3_put_u8_2d
+    lda #'/'
+    jsr bg3_putc
+    inc tmp0
+    lda stage_goal
+    jsr bg3_put_u8_2d
+@done:
+    rts
+
+count_stage_pickup:
+    lda stage_items
+    cmp #99
+    bcs @done
+    inc stage_items
+@done:
+    rts
+
 ; Draw a bordered 28x4 BG3 dialog box at rows 21..26 cols 1..30 and render wrapped text from ptr_lo/ptr_hi/ptr_bank.
 draw_dialog_box:
     stz dlg_page_ptr
@@ -364,7 +399,11 @@ try_start_cutscene:
 @scan:
     lda f:CS_AFTER, x
     cmp cs_after_win
-    beq @found
+    bne @next
+    lda f:CS_FREQ, x
+    jsr story_check_flag
+    bne @found
+@next:
     inx
     cpx #CUTSCENE_COUNT
     bne @scan

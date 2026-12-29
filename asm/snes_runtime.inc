@@ -183,6 +183,59 @@ fast_reset:
     stz frame_ready
     jmp game_boot
 
+; Resolve per-stage rules at the stage boundary, never on room re-entry.
+load_stage_rules:
+    lda cur_level
+    tax8
+    stz stage_items
+    lda f:STAGE_GOAL, x
+    sta stage_goal
+    lda f:STAGE_ENEMY_HP, x
+    sta stage_enemy_hp
+    lda f:STAGE_DROP, x
+    sta stage_drop
+    rts
+
+; Called only with NMI/HDMA disabled and INIDISP forced blank.
+; Stage 0 colors are already loaded by reset. Later stages may select another theme.
+apply_stage_visuals:
+    lda cur_level
+    tax8
+    lda f:STAGE_VISUAL, x
+    cmp stage_visual
+    beq @done
+    sta stage_visual
+    asl a
+    tax8
+    rep #$20
+    .a16
+    lda f:STAGE_CGRAM_PTR, x
+    sta A1T0L
+    sep #$20
+    .a8
+    stz CGADD
+    stz DMAP0
+    lda #$22
+    sta BBAD0
+    lda #.bankbyte(CGRAM_DATA)
+    sta A1B0
+    ldy #$0200
+    sty DAS0L
+    lda #1
+    sta MDMAEN
+.if CFG_HDMA_GRADIENT
+    rep #$20
+    .a16
+    lda f:STAGE_HDMA_PTR, x
+    sta A1T7L
+    sep #$20
+    .a8
+    lda #.bankbyte(HDMA_SKY_DATA)
+    sta A1B7
+.endif
+@done:
+    rts
+
 ; DMA helper: A = bank, X = addr, Y = len. VMADDL/H must already be set.
 dma_vram:
     sta A1B0

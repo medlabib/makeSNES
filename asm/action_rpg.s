@@ -722,6 +722,7 @@ try_interact_rpg:
     lda #MT_CHEST_OPEN
     sta f:LEVEL_GRID, x
     inc items_got
+    jsr count_stage_pickup
     inc keys
     jsr add_score_25
     jsr upload_active_room
@@ -782,6 +783,7 @@ check_room_tiles:
     lda #MT_EMPTY
     sta f:LEVEL_GRID, x
     inc items_got
+    jsr count_stage_pickup
     jsr add_score_25
     jsr upload_active_room
     lda #2
@@ -790,6 +792,9 @@ check_room_tiles:
 @chk_exit:
     cmp #MT_EXIT
     bne @done
+    lda stage_items
+    cmp stage_goal
+    bcc @done
     lda lvl_has_boss
     beq @adv
     lda boss_hp
@@ -1044,6 +1049,7 @@ add_score_25:
     rts
 
 load_stage:
+    jsr load_stage_rules
     ldx #$0000
 @ce:
     stz ent_kind, x
@@ -1164,7 +1170,7 @@ load_stage:
     sta boss_hp
     bra @en
 @n1:
-    lda #1
+    lda stage_enemy_hp
     sta ent_hp, x
 @en:
     stz ent_timer, x
@@ -1183,6 +1189,7 @@ upload_active_room:
     stz HDMAEN
     lda #$80
     sta INIDISP
+    jsr apply_stage_visuals
     lda #$80
     sta VMAIN
     lda cur_room
@@ -1374,6 +1381,7 @@ update_play_hud_dynamic:
     lda score_hi
     sta tmp_w1+1
     jsr bg3_put_hex4
+    jsr draw_stage_goal
     rts
 
 render_sprites:

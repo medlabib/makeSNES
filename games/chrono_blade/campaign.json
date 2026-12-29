@@ -2,25 +2,28 @@
   "frames": 950,
   "sample_every": 100,
   "inputs": [
-    { "start": 22, "end": 26, "buttons": ["start"] },
-    { "start": 42, "end": 46, "buttons": ["a"] },
-    { "start": 60, "end": 260, "buttons": ["right", "y"] },
-    { "start": 265, "end": 270, "buttons": ["a"] },
-    { "start": 290, "end": 300, "buttons": ["a"] },
-    { "start": 310, "end": 520, "buttons": ["right", "y"] },
-    { "start": 525, "end": 530, "buttons": ["a"] },
-    { "start": 545, "end": 552, "buttons": ["a"] },
-    { "start": 565, "end": 572, "buttons": ["a"] },
-    { "start": 590, "end": 600, "buttons": ["a"] },
-    { "start": 615, "end": 625, "buttons": ["a"] },
-    { "start": 635, "end": 645, "buttons": ["a"] },
-    { "start": 655, "end": 665, "buttons": ["a"] },
-    { "start": 670, "end": 900, "buttons": ["right", "y"] }
+    {"start": 22, "end": 26, "buttons": ["start"]},
+    {"start": 42, "end": 46, "buttons": ["a"]},
+    {"start": 60, "end": 260, "buttons": ["right", "y"]},
+    {"start": 265, "end": 270, "buttons": ["a"]},
+    {"start": 290, "end": 300, "buttons": ["a"]},
+    {"start": 310, "end": 520, "buttons": ["right", "y"]},
+    {"start": 525, "end": 530, "buttons": ["a"]},
+    {"start": 545, "end": 552, "buttons": ["a"]},
+    {"start": 565, "end": 572, "buttons": ["a"]},
+    {"start": 590, "end": 600, "buttons": ["a"]},
+    {"start": 615, "end": 625, "buttons": ["a"]},
+    {"start": 635, "end": 645, "buttons": ["a"]},
+    {"start": 655, "end": 665, "buttons": ["a"]},
+    {"start": 670, "end": 900, "buttons": ["right", "y"]}
   ],
   "assertions": [
-    { "metric": "reached_state", "eq": 3 },
-    { "metric": "lag_total", "eq": 0 },
-    { "metric": "spc_heartbeat", "min": 1 },
-    { "metric": "spc_kon_count", "min": 1 }
+    {"metric": "reached_state", "eq": 3},
+    {"metric": "lag_total", "eq": 0},
+    {"metric": "spc_heartbeat", "min": 1},
+    {"metric": "spc_kon_count", "min": 1},
+    {"metric": "stage_1_updates", "min": 1},
+    {"metric": "stage_2_updates", "min": 1},
+    {"metric": "stage_3_updates", "min": 1}
   ]
 }

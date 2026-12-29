@@ -783,10 +783,17 @@ check_solid_feet:
 @hit:
     rts
 @oneway:
+    lda stage_drop
+    beq @land
+    lda joy1_cur+1
+    and #>(BTN_DOWN)
+    bne @pass
+@land:
     lda py_lo
     and #$0F
     cmp #1
     beq @ohit
+@pass:
     lda #0
     rts
 @ohit:
@@ -945,6 +952,7 @@ check_pickups_and_exit:
     lda #MT_EMPTY
     sta f:LEVEL_GRID, x
     inc items_got
+    jsr count_stage_pickup
     jsr add_score_10
     lda #2
     jsr spc_play_sfx
@@ -973,6 +981,9 @@ check_pickups_and_exit:
 @chk_exit:
     cmp #MT_EXIT
     bne @done
+    lda stage_items
+    cmp stage_goal
+    bcc @done
     lda lvl_has_boss
     beq @win_stage
     lda boss_hp
@@ -1269,6 +1280,7 @@ update_entities:
 
 ; --- Load Level into WRAM and stream initial 32 columns into VRAM ---
 load_level:
+    jsr load_stage_rules
     ; Clear entities & projectiles.
     ldx #$0000
 @ce:
@@ -1392,7 +1404,7 @@ load_level:
     sta boss_hp
     bra @ent_n
 @nhp:
-    lda #1
+    lda stage_enemy_hp
     sta ent_hp, x
 @ent_n:
     stz ent_dir, x
@@ -1409,6 +1421,7 @@ load_level:
     stz HDMAEN
     lda #$80
     sta INIDISP
+    jsr apply_stage_visuals
     stz tmp3
 @init_col:
     lda tmp3
@@ -1665,6 +1678,7 @@ update_play_hud_dynamic:
     lda score_hi
     sta tmp_w1+1
     jsr bg3_put_hex4
+    jsr draw_stage_goal
     rts
 
 ; --- Render all sprites via OAM shadow buffer ---

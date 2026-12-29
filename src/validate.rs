@@ -40,6 +40,11 @@ pub struct ReplaySample {
     pub keys: u8,
     pub spc_hb: u8,
     pub spc_kon: u8,
+    pub stage_items: u8,
+    pub stage_goal: u8,
+    pub stage_visual: u8,
+    pub cutscene_index: u8,
+    pub enemy_hp: u8,
 }
 
 #[derive(Serialize, Clone, Debug, Default, Deserialize)]
@@ -57,6 +62,8 @@ pub struct ReplayMetrics {
     pub reached_state: u8,
     pub final_level: u8,
     pub final_score: u16,
+    /// One-based stage slots, counts of completed non-dialogue gameplay updates.
+    pub stage_updates: Vec<u32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -495,10 +502,11 @@ pub fn run_replay(
     let _ = writeln!(lua, "local shot_file = {}", match screenshot { Some(p) => format!("\"{}\"", crate::lua_escape(&p.to_string_lossy())), None => "nil".into() });
     let _ = writeln!(lua, "local f, max_spr, max_tiles, lag_total, prev_lag, bg_mode, hdma_seen = 0, 0, 0, 0, 0, 0, false");
     let _ = writeln!(lua, "local logic_peak, nmi_peak, logic_s, nmi_s = 0, 0, nil, nil");
-    let _ = writeln!(lua, "local samples = {{}}");
+    let _ = writeln!(lua, "local samples, stage_updates, logic_stage = {{}}, {{}}, nil");
+    let _ = writeln!(lua, "for i=1,32 do stage_updates[i]=0 end");
     if logic_a > 0 && wait_a > 0 {
-        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = (emu.read({st_a}, emu.memType.snesWorkRam) == 1) and emu.getState().masterClock or nil end, emu.callbackType.exec, 0x{logic_a:06X})");
-        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if d > logic_peak then logic_peak = d end; logic_s = nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = (emu.read({st_a}, emu.memType.snesWorkRam) == 1) and emu.getState().masterClock or nil; logic_stage = logic_s and emu.read({lv_a}, emu.memType.snesWorkRam)+1 or nil; if emu.read(0x33, emu.memType.snesWorkRam) ~= 0 then logic_stage=nil end end, emu.callbackType.exec, 0x{logic_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if d > logic_peak then logic_peak = d end; logic_s = nil; if logic_stage and logic_stage <= 32 and emu.read({lv_a}, emu.memType.snesWorkRam)+1 == logic_stage and emu.read({st_a}, emu.memType.snesWorkRam) == 1 and emu.read(0x33, emu.memType.snesWorkRam) == 0 then stage_updates[logic_stage] = stage_updates[logic_stage]+1 end; logic_stage=nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
     }
     if nmi_a > 0 && nret_a > 0 {
         let nmi_vec = nmi_a & 0xFFFF;
@@ -527,7 +535,7 @@ emu.addEventCallback(function()
   local lag = emu.read({lag_a}, emu.memType.snesWorkRam)
   if lag ~= prev_lag then lag_total = lag_total + ((lag - prev_lag) % 256); prev_lag = lag end
   if {sample_ev} > 0 and (f % {sample_ev} == 0 or f == {target_f}) then
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d}}',
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -535,7 +543,10 @@ emu.addEventCallback(function()
       emu.read({cx_a}, emu.memType.snesWorkRam) + emu.read({cx_a}+1, emu.memType.snesWorkRam)*256,
       emu.read({sc_a}, emu.memType.snesWorkRam) + emu.read({sc_a}+1, emu.memType.snesWorkRam)*256,
       emu.read({hp_a}, emu.memType.snesWorkRam), emu.read({ky_a}, emu.memType.snesWorkRam),
-      emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam)))
+      emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
+      emu.read(0x83, emu.memType.snesWorkRam), emu.read(0x84, emu.memType.snesWorkRam),
+      emu.read(0x87, emu.memType.snesWorkRam), emu.read(0x3B, emu.memType.snesWorkRam),
+      emu.read(0x85, emu.memType.snesWorkRam)))
   end
   if f == {shot_f} and shot_file then
     local fh = io.open(shot_file, "wb")
@@ -558,13 +569,13 @@ emu.addEventCallback(function()
   if f >= {target_f} then
     local fh = io.open(out_file, "w")
     fh:write(string.format(
-      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d}},"samples":[%s]}}\n',
+      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"stage_updates":[%s]}},"samples":[%s]}}\n',
       f, lag_total, max_spr, max_tiles, logic_peak, nmi_peak,
       emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
       bg_mode, tostring(hdma_seen),
       emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({sc_a}, emu.memType.snesWorkRam) + emu.read({sc_a}+1, emu.memType.snesWorkRam)*256,
-      table.concat(samples, ",")
+      table.concat(stage_updates, ","), table.concat(samples, ",")
     ))
     fh:close()
     emu.stop(0)
@@ -585,16 +596,25 @@ end, emu.eventType.endFrame)
 
     let mut assertion_results = Vec::new();
     for a in &replay.assertions {
-        let actual: u32 = match a.metric.as_str() {
-            "reached_state" => metrics.reached_state as u32,
-            "final_level" => metrics.final_level as u32,
-            "final_score" => metrics.final_score as u32,
-            "spc_heartbeat" => metrics.spc_heartbeat as u32,
-            "spc_kon_count" => metrics.spc_kon_count as u32,
-            "lag_total" => metrics.lag_total,
-            "bg_mode" => metrics.bg_mode as u32,
-            "max_scanline_sprites" => metrics.max_scanline_sprites as u32,
-            _ => 0,
+        let actual = match a.metric.as_str() {
+            "reached_state" => Some(metrics.reached_state as u32),
+            "final_level" => Some(metrics.final_level as u32),
+            "final_score" => Some(metrics.final_score as u32),
+            "spc_heartbeat" => Some(metrics.spc_heartbeat as u32),
+            "spc_kon_count" => Some(metrics.spc_kon_count as u32),
+            "lag_total" => Some(metrics.lag_total),
+            "bg_mode" => Some(metrics.bg_mode as u32),
+            "max_scanline_sprites" => Some(metrics.max_scanline_sprites as u32),
+            "max_logic_cycles" => Some(metrics.max_logic_cycles),
+            "max_nmi_cycles" => Some(metrics.max_nmi_cycles),
+            "max_scanline_tiles" => Some(metrics.max_scanline_tiles as u32),
+            metric => metric.strip_prefix("stage_").and_then(|s| s.strip_suffix("_updates"))
+                .and_then(|s| s.parse::<usize>().ok()).and_then(|n| n.checked_sub(1))
+                .and_then(|n| metrics.stage_updates.get(n).copied()).filter(|&n| n > 0),
+        };
+        let Some(actual) = actual else {
+            assertion_results.push(AssertionResult { metric: a.metric.clone(), passed: false, detail: "unknown metric or unavailable stage evidence".into() });
+            continue;
         };
         let mut ok = true;
         if let Some(m) = a.min { ok &= actual >= m; }
@@ -694,6 +714,7 @@ pub fn validate_rom(
         if let Some(rp) = replay {
             let (rm, samples, asserts) = run_replay(rom_path, dbg_text, rp, None)?;
             let all_ok = asserts.iter().all(|a| a.passed)
+                && rm.frames_run == rp.frames.clamp(1, 7200)
                 && rm.lag_total == 0
                 && rm.max_scanline_sprites <= 32
                 && rm.max_scanline_tiles <= 34

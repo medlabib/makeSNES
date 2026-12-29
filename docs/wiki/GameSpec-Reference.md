@@ -22,13 +22,32 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | `video` | `{ hdma_gradient, parallax, color_math, mosaic_transitions }` | all `true` | S-PPU Mode 1 feature flags |
 | `audio` | `{ echo_reverb, stereo_pan }` | all `true` | SPC700 stereo echo & pan flags |
 | `level_themes` | `string[]` | `[]` | Optional per-stage theme list |
-| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), and `enemy_behavior` |
+| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, and platformer `drop_through`; `enemy_behavior` currently remains a compatibility hint |
 | `room_cols` | `1..=4` | `None` | Multi-room dungeon columns (`action-rpg`) |
 | `rules` | `GameRules` | `None` | `difficulty`, `lives`, `player_hp`, `player_mp`, `win_score_thousands`, `gravity`, `jump_power`, `coyote_frames`, `jump_buffer_frames`, `dash_speed`, `speed_preset`, `magic_cost` |
 | `mechanics` | `Mechanics` | `None` | Genre-checked `ability`, `enemy_behavior`, `interaction`, `objective`, `animation`, `boss_phases` |
 | `music` | `MusicSpec` | `None` | 8/16/32/64-step 6-channel SPC700 songs (`main`, `alt`, `boss`) + `echo` / `echo_feedback` |
 | `dialogues` | `DialogueEntry[]` | `[]` | Up to 16 entries with `room`, `flag_req`, `flag_set`, `speaker`, `text` |
-| `cutscenes` | `CutsceneBeat[]` | `[]` | Up to 16 inter-stage beats with `after_level`, `speaker`, `song`, `flag_set`, `text` |
+| `cutscenes` | `CutsceneBeat[]` | `[]` | Up to 16 inter-stage beats with `after_level`, optional `flag_req`, `speaker`, `song`, `flag_set`, `text` |
 | `endings` | `EndingVariant[]` | `[]` | Up to 8 conditional endings gated by `min_score_thousands` and `flag_req` |
 
 > **Keyword note**: `spec::plan_from_idea` matches substrings deterministically (for example, `"knight"` contains `"night"`, selecting the `"twilight"` palette theme unless overridden explicitly in JSON).
+
+### Native stage goals, creative direction and difficulty
+
+Stage overrides use one-based stage numbers. A stage theme uploads its own
+CGRAM palette and HDMA sky at the stage boundary, retaining identical tile
+indices and imported player colors. Soundtrack cues retain their existing
+three-slot policy. `pickup_goal` (0–99) gates the exit until enough stage-local
+items have been collected; an action-RPG chest also counts, keys do not. The
+HUD shows progress only for a nonzero quota. An explicit zero overrides a
+global `mechanics.objective.collect`; boss gates still apply. The compiler
+rejects quotas exceeding the authored pickups, but this is not proof of
+reachability. `enemy_hp` (1–8) sets ordinary enemy health without changing the
+boss health table; `drop_through: true` enables holding Down to descend
+through one-way platforms (platformer only).
+
+Multiple cutscene beats may share `after_level`. The engine selects the first
+entry whose optional `flag_req` is already set; put unconditional fallbacks
+last. The story linter reports missing earlier flag sources and shadowed
+variants. This selection does not execute arbitrary scripts.

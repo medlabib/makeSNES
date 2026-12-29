@@ -1,10 +1,11 @@
 //! Per-stage creative direction overrides (theme, soundtrack cue, enemy behavior, HDMA sky).
 use crate::art;
-use crate::mechanics::EnemyBehavior;
+use crate::mechanics::{EnemyBehavior, Objective};
+use std::collections::BTreeSet;
 use crate::spec::GameSpec;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct StageOverride {
     /// 1-based stage index (`1..=spec.levels`).
@@ -16,12 +17,34 @@ pub struct StageOverride {
     pub song: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemy_behavior: Option<EnemyBehavior>,
+    /// Required stage-local pickups; zero explicitly disables a global collect objective.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pickup_goal: Option<u8>,
+    /// Ordinary enemy hit points; bosses and noncombat entities are unaffected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_hp: Option<u8>,
+    /// Opt-in Down-through traversal on one-way platforms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop_through: Option<bool>,
 }
 
 pub fn validate_stage_overrides(spec: &GameSpec) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
     for ov in &spec.stage_overrides {
         if ov.stage == 0 || ov.stage > spec.levels {
             return Err(format!("stage_override stage {} out of range 1..={}", ov.stage, spec.levels));
+        }
+        if !seen.insert(ov.stage) {
+            return Err(format!("duplicate stage_override for stage {}", ov.stage));
+        }
+        if ov.pickup_goal.is_some_and(|goal| goal > 99) {
+            return Err(format!("stage {} pickup_goal must be 0..=99", ov.stage));
+        }
+        if ov.enemy_hp.is_some_and(|hp| !(1..=8).contains(&hp)) {
+            return Err(format!("stage {} enemy_hp must be 1..=8", ov.stage));
+        }
+        if ov.drop_through == Some(true) && spec.genre != "platformer" {
+            return Err("drop_through requires platformer".into());
         }
         if let Some(ref th) = ov.theme {
             if !art::THEMES.iter().any(|t| t.name == th) {
@@ -67,4 +90,24 @@ pub fn resolve_stage_theme(spec: &GameSpec, stage_idx: usize) -> &str {
         return th.as_str();
     }
     spec.theme.as_str()
+}
+
+/// Resolve native stage rules from authored overrides, retaining the old default campaign.
+pub fn resolve_stage_goal(spec: &GameSpec, stage_idx: usize) -> u8 {
+    spec.stage_overrides.iter().find(|o| o.stage as usize == stage_idx + 1)
+        .and_then(|o| o.pickup_goal)
+        .unwrap_or(match spec.mechanics.as_ref().and_then(|m| m.objective) {
+            Some(Objective::Collect(n)) => n,
+            _ => 0,
+        })
+}
+
+pub fn resolve_enemy_hp(spec: &GameSpec, stage_idx: usize) -> u8 {
+    spec.stage_overrides.iter().find(|o| o.stage as usize == stage_idx + 1)
+        .and_then(|o| o.enemy_hp).unwrap_or(1)
+}
+
+pub fn resolve_drop_through(spec: &GameSpec, stage_idx: usize) -> bool {
+    spec.stage_overrides.iter().find(|o| o.stage as usize == stage_idx + 1)
+        .and_then(|o| o.drop_through).unwrap_or(false)
 }

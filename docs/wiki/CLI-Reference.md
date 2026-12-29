@@ -87,3 +87,13 @@ Start the sandboxed JSON-RPC 2.0 stdio MCP server rooted at `--root`.
 ```bash
 makesnes mcp [--root <DIR>]
 ```
+
+### Stage pacing evidence
+
+Replay metrics include 32 one-based `stage_updates` slots (zero means no
+completed non-dialogue update measured). For example
+`{"metric":"stage_2_updates","min":90,"max":300}` checks a measured stage pacing
+window. Unknown metrics and absent stage evidence fail assertions rather than
+passing as zero. Per-frame samples include the stage pickup counter, goal,
+theme index, selected cutscene index and ordinary enemy health configuration.
+Pacing is measured from native debug execution labels, not elapsed wall time.

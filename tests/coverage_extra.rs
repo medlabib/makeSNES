@@ -314,7 +314,7 @@ fn spec_rules_mechanics_stage_story_level_coverage() {
     // Stage overrides coverage
     let mut ss = base.clone();
     ss.level_themes = vec!["glacier".into()];
-    ss.stage_overrides = vec![stage::StageOverride { stage: 1, theme: Some("volcano".into()), song: Some(2), enemy_behavior: Some(mechanics::EnemyBehavior::Flyer) }];
+    ss.stage_overrides = vec![stage::StageOverride { stage: 1, theme: Some("volcano".into()), song: Some(2), enemy_behavior: Some(mechanics::EnemyBehavior::Flyer), ..Default::default() }];
     stage::validate_stage_overrides(&ss).unwrap();
     assert_eq!(stage::resolve_stage_theme(&ss, 0), "volcano");
     assert_eq!(stage::resolve_stage_song(&ss, 0), 2);
@@ -339,10 +339,10 @@ fn spec_rules_mechanics_stage_story_level_coverage() {
     st.dialogues[0].flag_req = Some(200); assert!(story::validate_story(&st).is_err());
     st.dialogues[0].flag_req = None; st.dialogues[0].flag_set = Some(200); assert!(story::validate_story(&st).is_err());
     st.dialogues = vec![story::DialogueEntry { room: 0, flag_req: None, flag_set: None, speaker: None, text: "hi".into() }; 17]; assert!(story::validate_story(&st).is_err());
-    st.dialogues = vec![]; st.cutscenes = vec![story::CutsceneBeat { after_level: 9, speaker: None, song: None, flag_set: None, text: "x".into() }]; assert!(story::validate_story(&st).is_err());
+    st.dialogues = vec![]; st.cutscenes = vec![story::CutsceneBeat { after_level: 9, flag_req: None, speaker: None, song: None, flag_set: None, text: "x".into() }]; assert!(story::validate_story(&st).is_err());
     st.cutscenes[0].after_level = 0; st.cutscenes[0].song = Some(9); assert!(story::validate_story(&st).is_err());
     st.cutscenes[0].song = None; st.cutscenes[0].flag_set = Some(200); assert!(story::validate_story(&st).is_err());
-    st.cutscenes = vec![story::CutsceneBeat { after_level: 0, speaker: None, song: None, flag_set: None, text: "x".into() }; 17]; assert!(story::validate_story(&st).is_err());
+    st.cutscenes = vec![story::CutsceneBeat { after_level: 0, flag_req: None, speaker: None, song: None, flag_set: None, text: "x".into() }; 17]; assert!(story::validate_story(&st).is_err());
     st.cutscenes = vec![]; st.endings = vec![story::EndingVariant { min_score_thousands: 0, flag_req: Some(200), text: "x".into() }]; assert!(story::validate_story(&st).is_err());
     st.endings = vec![story::EndingVariant { min_score_thousands: 0, flag_req: None, text: "x".into() }; 9]; assert!(story::validate_story(&st).is_err());
 
@@ -530,7 +530,7 @@ fn remaining_branch_coverage() {
     let de: story::DialogueEntry = serde_json::from_str(r#"{"text":"hi"}"#).unwrap();
     assert_eq!(de.room, 0xFF);
     let mut st_sp = cit.clone();
-    st_sp.cutscenes = vec![story::CutsceneBeat { after_level: 0, speaker: None, song: None, flag_set: None, text: "x".into() }];
+    st_sp.cutscenes = vec![story::CutsceneBeat { after_level: 0, flag_req: None, speaker: None, song: None, flag_set: None, text: "x".into() }];
     let _ = story::analyze_story_graph(&st_sp);
     st_sp.cutscenes.clear();
     st_sp.endings.clear();
@@ -649,4 +649,59 @@ fn mcp_rejects_unsafe_sidecars_and_asset_children() {
     }
     fs::remove_dir_all(root).unwrap();
     fs::remove_dir_all(outside).unwrap();
+}
+
+#[test]
+fn native_stage_contracts_and_story_variants() {
+    let mut sp = spec::plan_from_idea("platformer", Some(12));
+    sp.levels = 3;
+    sp.stage_overrides = vec![
+        stage::StageOverride { stage: 1, pickup_goal: Some(0), drop_through: Some(true), enemy_hp: Some(3), ..Default::default() },
+        stage::StageOverride { stage: 2, theme: Some("glacier".into()), pickup_goal: Some(1), ..Default::default() },
+    ];
+    sp.mechanics = Some(mechanics::Mechanics { objective: Some(mechanics::Objective::Collect(1)), ..Default::default() });
+    assert_eq!(stage::resolve_stage_goal(&sp, 0), 0);
+    assert_eq!(stage::resolve_stage_goal(&sp, 1), 1);
+    assert_eq!(stage::resolve_stage_goal(&sp, 2), 1);
+    assert_eq!(stage::resolve_enemy_hp(&sp, 0), 3);
+    assert!(stage::resolve_drop_through(&sp, 0));
+    sp.validate().unwrap();
+    let mut bad = sp.clone();
+    bad.stage_overrides.push(bad.stage_overrides[0].clone());
+    assert!(bad.validate().unwrap_err().contains("duplicate"));
+    bad = sp.clone(); bad.stage_overrides[0].pickup_goal = Some(100);
+    assert!(bad.validate().unwrap_err().contains("pickup_goal"));
+    bad = sp.clone(); bad.stage_overrides[0].enemy_hp = Some(0);
+    assert!(bad.validate().unwrap_err().contains("enemy_hp"));
+    bad = sp.clone(); bad.genre = "action-rpg".into(); bad.mechanics = None;
+    assert!(bad.validate().unwrap_err().contains("drop_through"));
+    bad = sp.clone(); bad.stage_overrides[1].pickup_goal = Some(99);
+    assert!(matches!(build::build_rom(&bad, None, None, None, None), Err(e) if e.contains("authored pickups")));
+    let one = level::generate_campaign_level("platformer", 0, 3, 2, 12, 2);
+    assert!(matches!(build::build_rom(&sp, Some(&[one]), None, None, None), Err(e) if e.contains("built campaign")));
+    let ov = png_import::AssetOverrides { player_palette: Some([0; 16]), ..Default::default() };
+    let b = build::build_rom(&sp, None, None, Some(&ov), None).unwrap();
+    let symbols = validate::parse_dbg_symbols(&b.dbg);
+    let off = validate::cpu_to_file_offset(symbols["CGRAM_STAGE_1"], "lorom");
+    assert_eq!(&b.rom[off + 256..off + 288], &[0;32]);
+    assert_ne!(&b.rom[off..off + 256], &b.rom[validate::cpu_to_file_offset(symbols["CGRAM_DATA"], "lorom")..][..256]);
+    let mut st = sp.clone();
+    st.cutscenes = serde_json::from_value(serde_json::json!([
+        {"after_level":0,"flag_set":4,"text":"Intro"},
+        {"after_level":1,"flag_req":4,"text":"Branch"},
+        {"after_level":1,"text":"Fallback"},
+        {"after_level":1,"flag_req":9,"text":"Shadowed"},
+        {"after_level":2,"flag_req":9,"text":"Missing"}
+    ])).unwrap();
+    assert!(story::analyze_story_graph(&st).iter().any(|i| i.message.contains("shadowed")));
+    assert!(story::analyze_story_graph(&st).iter().any(|i| i.message.contains("no earlier source")));
+    let mut data = String::new();
+    story::emit_story_asm(&mut data, &st).unwrap();
+    assert!(data.contains("CS_FREQ: .byte $FF, $04, $FF, $09, $09"));
+    st.cutscenes[0].flag_req = Some(128);
+    assert!(story::validate_story(&st).unwrap_err().contains("flag_req"));
+    st.cutscenes[0].flag_req = None;
+    st.genre = "action-rpg".into();
+    st.dialogues = serde_json::from_value(serde_json::json!([{"flag_set":9,"text":"Source"}])).unwrap();
+    assert!(!story::analyze_story_graph(&st).iter().any(|i| i.message.contains("no earlier source")));
 }

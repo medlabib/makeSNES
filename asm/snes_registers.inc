@@ -242,6 +242,11 @@ end_selected = $7F
 nmi_skip_hud = $80
 joy1_seen    = $81
 joy2_seen    = $82
+stage_items  = $83
+stage_goal   = $84
+stage_enemy_hp = $85
+stage_drop   = $86
+stage_visual = $87 ; currently uploaded 0-based palette/sky index
 
 ; Low WRAM buffers ($0200..$1EFF)
 OAM_BUF      = $0200 ; 544 bytes ($0200..$041F)

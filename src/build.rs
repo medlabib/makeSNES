@@ -230,6 +230,18 @@ pub fn build_rom(
             return Err(format!("level {} has invalid dimensions, tile IDs, or spawn coordinates", i + 1));
         }
     }
+    for ov in &spec.stage_overrides {
+        if ov.stage as usize > levels.len() {
+            return Err(format!("stage_override {} exceeds built campaign length {}", ov.stage, levels.len()));
+        }
+    }
+    for (i, lvl) in levels.iter().enumerate() {
+        let goal = stage::resolve_stage_goal(spec, i);
+        let available = lvl.grid.iter().filter(|&&t| t == art::MT_ITEM || (spec.genre == "action-rpg" && t == art::MT_CHEST)).count();
+        if goal as usize > available {
+            return Err(format!("stage {} pickup_goal {goal} exceeds {available} authored pickups", i + 1));
+        }
+    }
     let level_issues = level::lint_levels(&levels, &spec.genre);
     let story_issues = story::analyze_story_graph(spec);
     let level_widths: Vec<usize> = levels.iter().map(|l| l.width).collect();
@@ -284,6 +296,36 @@ pub fn build_rom(
     format_bytes(&mut data_inc, "HDMA_SKY_DATA", &packed.hdma_sky);
     format_bytes(&mut data_inc, "MT_TILES", &mt_bytes);
 
+    // Palette and HDMA tables share the CHR2 bank. Deduplicate themes; tile layouts
+    // and imported OBJ palettes are stable across stage boundaries.
+    let mut themes = Vec::new();
+    let mut visual_indices = Vec::new();
+    for i in 0..levels.len() {
+        let theme = stage::resolve_stage_theme(spec, i);
+        let idx = if let Some(idx) = themes.iter().position(|&t| t == theme) {
+            idx
+        } else {
+            themes.push(theme);
+            themes.len() - 1
+        };
+        visual_indices.push(idx as u8);
+    }
+    for (i, name) in themes.iter().enumerate().skip(1) {
+        let theme = art::find_theme(name);
+        let mut colors = art::build_cgram_palette(theme);
+        if let Some(player_palette) = assets_override.and_then(|ov| ov.player_palette) {
+            colors[128..144].copy_from_slice(&player_palette);
+        }
+        format_bytes(&mut data_inc, &format!("CGRAM_STAGE_{i}"), &crate::palette::encode_cgram(&colors));
+        format_bytes(&mut data_inc, &format!("HDMA_STAGE_{i}"), &crate::palette::build_hdma_sky_gradient(theme.sky_stops));
+    }
+    data_inc.push_str("STAGE_CGRAM_PTR: .addr CGRAM_DATA");
+    for i in 1..themes.len() { let _ = write!(data_inc, ", CGRAM_STAGE_{i}"); }
+    data_inc.push('\n');
+    data_inc.push_str("STAGE_HDMA_PTR: .addr HDMA_SKY_DATA");
+    for i in 1..themes.len() { let _ = write!(data_inc, ", HDMA_STAGE_{i}"); }
+    data_inc.push('\n');
+
     // SPC700 chunk descriptor table in Bank $83 / $C3.
     let mut spc_blob = Vec::new();
     for ch in &compiled_spc.chunks {
@@ -311,6 +353,13 @@ pub fn build_rom(
     format_bytes(&mut data_inc, "STAGE_HAS_BOSS", &hb);
     format_bytes(&mut data_inc, "STAGE_ENT_CNT", &ec);
     format_bytes(&mut data_inc, "STAGE_SONG", &songs);
+    format_bytes(&mut data_inc, "STAGE_VISUAL", &visual_indices);
+    let goals: Vec<u8> = (0..levels.len()).map(|i| stage::resolve_stage_goal(spec, i)).collect();
+    let enemy_hp: Vec<u8> = (0..levels.len()).map(|i| stage::resolve_enemy_hp(spec, i)).collect();
+    let drop_through: Vec<u8> = (0..levels.len()).map(|i| stage::resolve_drop_through(spec, i) as u8).collect();
+    format_bytes(&mut data_inc, "STAGE_GOAL", &goals);
+    format_bytes(&mut data_inc, "STAGE_ENEMY_HP", &enemy_hp);
+    format_bytes(&mut data_inc, "STAGE_DROP", &drop_through);
     for (i, lvl) in levels.iter().enumerate() {
         format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), &lvl.grid);
         let mut eb = Vec::new();

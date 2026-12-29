@@ -194,6 +194,11 @@ fn showcase_games_build_and_campaign_regression() {
             serde_json::from_str(&fs::read_to_string(base.join("campaign.json")).unwrap()).unwrap();
         let rep = makesnes::validate::validate_rom(&rom_p, Some(&built.dbg), Some(&sp), genre, true, None, Some(&camp), None).unwrap();
         assert!(rep.passed, "{dir} failed campaign validation: {:?}", rep.checks);
+        let replay = rep.checks.iter().find(|c| c.name == "emu_replay").unwrap();
+        assert!(replay.samples.iter().any(|s| s.stage_goal == 1 && s.stage_items >= 1), "{dir}: no collected goal observed");
+        assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1), "{dir}: second-stage theme never loaded");
+        assert!(replay.replay_metrics.as_ref().unwrap().stage_updates[..3].iter().all(|&n| n > 0));
+        println!("{dir} pacing: {:?}", &replay.replay_metrics.as_ref().unwrap().stage_updates[..3]);
     }
     let _ = fs::remove_dir_all(&tmp);
 }
@@ -241,7 +246,7 @@ fn cli_mcp_stdio_and_error_branch_coverage() {
             {"metric": "final_score", "eq": 0},
             {"metric": "bg_mode", "min": 1},
             {"metric": "max_scanline_sprites", "max": 32},
-            {"metric": "unknown_metric", "eq": 0}
+            {"metric": "max_scanline_tiles", "max": 34}
         ]
     });
     fs::write(&replay_p, replay_json.to_string()).unwrap();
@@ -430,3 +435,69 @@ fn cli_mcp_stdio_and_error_branch_coverage() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+
+#[test]
+fn stage_pickup_gates_and_conditional_cutscenes_are_native() {
+    use makesnes::{art, stage, validate};
+    let tmp = makesnes::make_private_temp_dir("ms_stage_goal").unwrap();
+    for genre in ["platformer", "action-rpg"] {
+        let rpg = genre == "action-rpg";
+        let mut sp = spec::plan_from_idea(genre, Some(44));
+        sp.genre = genre.into();
+        sp.levels = 1;
+        sp.mechanics = None;
+        sp.rules = None;
+        sp.dialogues.clear();
+        sp.endings.clear();
+        sp.stage_overrides = vec![stage::StageOverride { stage: 1, pickup_goal: Some(1), enemy_hp: Some(3), ..Default::default() }];
+        sp.cutscenes = serde_json::from_value(serde_json::json!([
+            {"after_level":0,"flag_set":4,"text":"Gather the shard."},
+            {"after_level":1,"flag_req":4,"text":"The gate remembers."},
+            {"after_level":1,"text":"The gate opens."}
+        ])).unwrap();
+        let y = if rpg { 7 } else { 10 };
+        let mut lv = level::Level {
+            width: 32, height: 14, grid: vec![art::MT_EMPTY; 32*14],
+            start: (3, y), exit: (10, y), entities: vec![], has_boss: false,
+        };
+        if !rpg {
+            for x in 0..32 {
+                lv.set(x, 11, art::MT_GROUND_TOP);
+                lv.set(x, 12, art::MT_GROUND_FILL);
+                lv.set(x, 13, art::MT_GROUND_FILL);
+            }
+        }
+        lv.set(2, y as usize, art::MT_ITEM);
+        lv.set(10, y as usize, art::MT_EXIT);
+        let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+        let rom = tmp.join(format!("{genre}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        for collect in [false, true] {
+            let mut inputs = vec![
+                serde_json::json!({"start":22,"end":26,"buttons":["start"]}),
+                serde_json::json!({"start":42,"end":46,"buttons":["a"]}),
+            ];
+            if collect {
+                inputs.push(serde_json::json!({"start":55,"end":67,"buttons":["left"]}));
+            }
+            inputs.push(serde_json::json!({"start":75,"end":170,"buttons":["right"]}));
+            let rp: validate::ReplaySpec = serde_json::from_value(serde_json::json!({
+                "frames":180, "sample_every":5, "inputs":inputs,
+                "assertions":[{"metric":"stage_1_updates","min":1},{"metric":"stage_2_updates","eq":0},{"metric":"typo","eq":0},
+                    {"metric":"max_logic_cycles","min":1},{"metric":"max_nmi_cycles","min":1}]
+            })).unwrap();
+            let (m, samples, checks) = validate::run_replay(&rom, Some(&built.dbg), &rp, None).unwrap();
+            assert!(checks[0].passed && !checks[1].passed && !checks[2].passed && checks[3].passed && checks[4].passed);
+            assert_eq!(m.final_level, u8::from(collect), "{genre}: collect={collect}: {m:?}");
+            assert!(samples.iter().any(|s| s.stage_goal == 1 && s.enemy_hp == 3));
+            if collect {
+                assert!(samples.iter().any(|s| s.stage_items == 1));
+                assert!(samples.iter().any(|s| s.state == 2 && s.cutscene_index == 1), "{genre}: conditional ending beat not selected");
+            } else {
+                assert_eq!(m.reached_state, 1);
+                assert!(samples.iter().all(|s| s.stage_items == 0));
+            }
+        }
+    }
+    fs::remove_dir_all(tmp).unwrap();
+}
