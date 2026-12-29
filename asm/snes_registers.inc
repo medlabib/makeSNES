@@ -315,7 +315,7 @@ proj_ttl     = $0DB8 ; 4B
 proj_from_e  = $0DBC ; 4B
 proj_room    = $0DC0 ; 4B (action RPG room ownership)
 
-; Active level metatile grid in WRAM bank $7E (up to 128 x 14 = 1792 bytes)
+; Active level grid in WRAM bank $7E (128x14 for other genres; run-and-gun 192x16 = 3072 bytes, $2000..$2BFF).
 LEVEL_GRID   = $7E2000
 
 ; SRAM address (LoROM: $70:0000, HiROM: $20:6000)

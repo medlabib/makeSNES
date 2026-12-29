@@ -1928,3 +1928,117 @@ fn run_gun_p28_mobile_sentry_veteran() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn run_gun_p28_extended_native_stage() {
+    use makesnes::{campaign, run_gun, stage::StageOverride, validate};
+    let mut sp = spec::plan_from_idea("original relay run-and-gun", Some(28));
+    sp.levels = 1;
+    sp.screens = 12;
+    sp.rules.as_mut().unwrap().player_hp = Some(8);
+    sp.rules.as_mut().unwrap().lives = Some(5);
+    sp.rules.as_mut().unwrap().speed_preset = Some("fast".into());
+    sp.stage_overrides = vec![StageOverride { stage: 1, pickup_goal: Some(3), enemy_hp: Some(2), ..Default::default() }];
+    assert!(sp.validate().is_ok());
+    let mut too_wide = sp.clone();
+    too_wide.screens = 13;
+    assert!(too_wide.validate().is_err());
+    let mut platformer = spec::plan_from_idea("original platformer", Some(1));
+    platformer.screens = 12;
+    assert!(platformer.validate().is_err());
+
+    let (effective, maps) = campaign::generate(&sp).unwrap();
+    let map = &maps[0];
+    assert_eq!(map.width, 192);
+    assert_eq!(map.entities.len(), 12);
+    assert!(map.entities.iter().any(|e| e.x >= 160));
+    assert_eq!(run_gun::compile_map_with_goal(map, 3).unwrap().len(), 3072);
+    let ascii = map.to_ascii("run-and-gun");
+    assert_eq!(level::parse_ascii_levels(&ascii, "run-and-gun").unwrap()[0].width, 192);
+    assert!(level::parse_ascii_levels(&ascii, "platformer").is_err());
+    let json = map.to_json_value().to_string();
+    let imported = level::parse_json_levels(&json).unwrap();
+    assert_eq!(&imported[0], map);
+    platformer.levels = 1;
+    platformer.screens = 8;
+    assert!(build::build_rom(&platformer, Some(&imported), None, None, None).is_err());
+    let dir = makesnes::make_private_temp_dir("ms_iron_long").unwrap();
+    let req = serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"makesnes_level","arguments":{"genre":"run-and-gun","screens":12,"levels":9,"seed":28}}});
+    let response: serde_json::Value = serde_json::from_str(&makesnes::mcp::handle_message(&dir, &req.to_string()).unwrap()).unwrap();
+    let result: serde_json::Value = serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let generated = level::parse_ascii_levels(result["ascii"].as_str().unwrap(), "run-and-gun").unwrap();
+    assert_eq!(generated.len(), 8);
+    assert!(generated.iter().all(|l| l.width == 192));
+    let cli = bin().args(["level","--genre","run-and-gun","--levels","9","--screens","12"]).output().unwrap();
+    assert!(cli.status.success());
+    assert_eq!(level::parse_ascii_levels(&String::from_utf8(cli.stdout).unwrap(), "run-and-gun").unwrap().len(), 8);
+
+    // Eight 3 KiB world maps and their entity/rule tables must fit even LoROM.
+    let mut full = sp.clone();
+    full.levels = 8;
+    assert!(build::build_rom(&full, None, None, None, None).is_ok());
+    let lo = build::build_rom(&effective, Some(&maps), None, None, None).unwrap();
+    let lo_path = dir.join("long-lo.sfc");
+    fs::write(&lo_path, &lo.rom).unwrap();
+    let mut hi_spec = effective.clone();
+    hi_spec.mapper = "hirom".into();
+    let hi = build::build_rom(&hi_spec, Some(&maps), None, None, None).unwrap();
+    let hi_path = dir.join("long-hi.sfc");
+    fs::write(&hi_path, &hi.rom).unwrap();
+
+    let native = validate::run_run_gun_autoplay(&lo_path, &lo.dbg, 3500).unwrap();
+    let (independent, samples, _) = validate::run_replay(&hi_path, Some(&hi.dbg), &native.replay, None).unwrap();
+    for (m, s) in [(&native.metrics, &native.samples), (&independent, &samples)] {
+        assert_eq!(m.reached_state, 3, "long route did not finish: {m:?}");
+        assert!(m.stage_updates[0] >= 900, "long route must require actual northbound movement");
+        assert!(s.iter().any(|s| s.state == 1 && s.vertical_camera >= 2048));
+        assert!(s.iter().any(|s| s.state == 1 && s.vertical_camera < 16 && s.stage_items == 3));
+        assert_eq!(m.lag_total, 0);
+        assert!(m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        assert!(m.max_scanline_sprites <= 32 && m.max_scanline_tiles <= 34);
+        assert!(m.spc_heartbeat_changes > 0 && m.spc_kon_count > 0);
+    }
+    assert_eq!(native.metrics.stage_updates, independent.stage_updates);
+    assert_eq!(native.metrics.final_score, independent.final_score);
+    println!("Extended native 192-row route: {} updates; score {}", native.metrics.stage_updates[0], native.metrics.final_score);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn run_gun_p28_veteran_coop_full_campaign() {
+    use makesnes::validate;
+    let mut spec: spec::GameSpec = serde_json::from_str(include_str!("../games/iron_meridian/spec.json")).unwrap();
+    let maps = level::parse_ascii_levels(include_str!("../games/iron_meridian/levels.txt"), &spec.genre).unwrap();
+    let dir = makesnes::make_private_temp_dir("ms_iron_hard_coop").unwrap();
+    let lo = build::build_rom(&spec, Some(&maps), None, None, None).unwrap();
+    let lo_path = dir.join("coop-lo.sfc");
+    fs::write(&lo_path, &lo.rom).unwrap();
+    spec.mapper = "hirom".into();
+    let hi = build::build_rom(&spec, Some(&maps), None, None, None).unwrap();
+    let hi_path = dir.join("coop-hi.sfc");
+    fs::write(&hi_path, &hi.rom).unwrap();
+    let recorded = validate::run_run_gun_autoplay_veteran_coop(&lo_path, &lo.dbg, 12_000).unwrap();
+    assert_eq!(recorded.metrics.reached_state, 3, "Veteran co-op pilot: {:?}, last {:?}", recorded.metrics, recorded.samples.last());
+    assert!(!recorded.replay.inputs.is_empty() && !recorded.replay.inputs_p2.is_empty());
+    assert!(recorded.replay.inputs.iter().any(|i| i.buttons.iter().any(|b| b == "select")));
+    assert!(recorded.replay.inputs_p2.iter().any(|i| i.buttons.iter().any(|b| b == "start")));
+    let (independent, samples, _) = validate::run_replay(&hi_path, Some(&hi.dbg), &recorded.replay, None).unwrap();
+    for (m, s) in [(&recorded.metrics, &recorded.samples), (&independent, &samples)] {
+        assert_eq!(m.reached_state, 3, "Veteran co-op: {m:?}");
+        assert_eq!(m.final_level, 7);
+        assert!(s.iter().filter(|s| s.state == 1).all(|s| s.run_gun_veteran == 1 && s.coop == 1));
+        assert!(s.iter().filter(|s| s.state == 1 && s.lives > 0 && s.p2_lives > 0).count() >= 100);
+        assert!(s.iter().any(|s| s.state == 1 && s.p1_projectiles > 0 && s.p2_projectiles > 0));
+        assert!(m.stage_updates[..8].iter().all(|&n| n > 100));
+        assert_eq!(m.lag_total, 0);
+        assert!(m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        assert!(m.max_scanline_sprites <= 32 && m.max_scanline_tiles <= 34);
+        assert!(m.spc_heartbeat_changes > 100 && m.spc_kon_count > 0);
+    }
+    assert_eq!(recorded.metrics.stage_updates, independent.stage_updates);
+    assert_eq!(recorded.metrics.final_score, independent.final_score);
+    println!("Veteran co-op native campaign: {} frames, score {}, stage updates {:?}", recorded.metrics.frames_run, recorded.metrics.final_score, recorded.metrics.stage_updates);
+    fs::remove_dir_all(dir).unwrap();
+}

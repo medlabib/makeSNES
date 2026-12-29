@@ -153,8 +153,9 @@ impl GameSpec {
         if !(1..=max_levels).contains(&self.levels) {
             return Err(format!("levels must be 1..={max_levels} for mapper '{}'", self.mapper));
         }
-        if !(2..=8).contains(&self.screens) {
-            return Err("screens must be 2..=8".into());
+        let max_screens = (crate::level::max_width_for_genre(&self.genre) / 16) as u8;
+        if !(2..=max_screens).contains(&self.screens) {
+            return Err(format!("screens must be 2..={max_screens}"));
         }
         if !(1..=512).contains(&self.tile_budget) {
             return Err("tile_budget must be 1..=512".into());

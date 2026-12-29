@@ -4,7 +4,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["title", "genre", "theme"],
-  "allOf": [{ "if": { "properties": { "genre": { "enum": ["mode7-racer", "run-and-gun"] } } }, "else": { "properties": { "enemies": { "minItems": 1 }, "collectibles": { "minItems": 1 } } } }],
+  "allOf": [{ "if": { "properties": { "genre": { "enum": ["mode7-racer", "run-and-gun"] } } }, "else": { "properties": { "enemies": { "minItems": 1 }, "collectibles": { "minItems": 1 } } } }, { "if": { "properties": { "genre": { "const": "run-and-gun" } } }, "else": { "properties": { "screens": { "maximum": 8 } } } }],
   "properties": {
     "title": { "type": "string", "minLength": 1, "maxLength": 28 },
     "genre": { "enum": ["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"] },
@@ -20,7 +20,7 @@
     "enemies": { "type": "array", "minItems": 0, "maxItems": 4, "items": { "enum": ["slime", "golem", "wisp", "drake", "turret", "guard", "drone", "skimmer", "relay_pursuer", "relay_sentry"] } },
     "collectibles": { "type": "array", "minItems": 0, "items": { "enum": ["gem", "coin", "heart", "crystal", "key", "orb"] } },
     "levels": { "type": "integer", "minimum": 1, "maximum": 32 },
-    "screens": { "type": "integer", "minimum": 2, "maximum": 8 },
+    "screens": { "type": "integer", "minimum": 2, "maximum": 12 },
     "mapper": { "enum": ["lorom", "hirom"] },
     "sram": { "type": "boolean" },
     "seed": { "type": "integer", "minimum": 0 },

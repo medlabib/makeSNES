@@ -6,6 +6,8 @@ Build an original two-stage cartridge using the deterministic planner:
 makesnes plan --idea "Iron Meridian run-and-gun" -o iron.json
 makesnes build --spec iron.json -o iron.sfc --validate --strict
 makesnes level --genre run-and-gun --levels 2 --screens 3 -o levels.txt
+# Generate a maximum-length eight-stage map collection:
+makesnes level --genre run-and-gun --levels 8 --screens 12 -o long-levels.txt
 makesnes preview iron.sfc --genre run-and-gun -o iron.png
 ```
 
@@ -25,7 +27,7 @@ A lost health bar costs one life; all lives lost ends the run.
 
 ASCII maps retain the shared 14-row format: **columns are distance from the
 southern entry; rows are lanes from left to right**. The compiler reverses columns
-and transposes into PPU rows with solid side rails. Maps have 32–128 columns,
+and transposes into PPU rows with solid side rails. Maps have 32–192 columns,
 a start in cells 1–12 (zero-based), one exit in the penultimate column, and up to
 12 enemies. Use `.` for open terrain, `#` or `B` for walls, `t` for trees,
 `~` for water, `c` and `b` for decoration, `P` for entry, `X` for extraction,
@@ -34,7 +36,7 @@ unsupported entities and tiles, routes that require retreat behind the camera, a
 
 Native rules: lives, health, movement speed and difficulty-dependent invulnerability;
 stage overrides: theme, song, enemy HP, required relay cores and HUD name. Up to eight stages fit in the LoROM level
-bank. P23 reserves two projectile slots per player and two for hostile shots.
+bank, including eight maximum-length 3 KiB maps. P23 reserves two projectile slots per player and two for hostile shots.
 Pulse fires a single bolt; Twin fires two divergent bolts; Lance is faster and
 deals two damage. The HUD shows the stage caption, core progress, core lock and guardian HP.
 The 12-enemy cap plus two players (14 large sprites) and six 8×8
@@ -123,3 +125,19 @@ from zone 3. The native controller regressions exercise both mapper variants
 and both player ports, including the locked/unlocked weapon cycle and actual
 three-HP hits. Longer authored encounters and human-duration tuning remain
 separate work.
+
+## P28b: twelve-screen route authoring
+
+Run-and-gun now accepts up to 192 longitudinal cells (12 screens); the
+other genres retain their existing eight-screen limits. The extended grid
+uses 3 KiB of dedicated WRAM, with the same native row-streaming, projectile
+and sprite budgets. Generated long routes spread the maximum 12 sentries
+and pursuers along their full length. Short generated routes retain their
+previous placement. ASCII, JSON, the CLI, MCP and GameSpec share the limits.
+
+The regression suite includes a maximum-length native route with three
+cores, a full eight-stage maximum-length cartridge build, and a Veteran
+two-controller campaign recording checked against independent HiROM playback.
+The release runs these alongside the existing Standard replay gates. The
+current authored Iron Meridian routes are not lengthened in this change;
+longer authored encounters and human playtime tuning are next.

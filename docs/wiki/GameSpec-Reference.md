@@ -13,7 +13,7 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | `enemies` | 1–4 enemy names | `["slime", "wisp"]` | Built-in enemy sprites |
 | `collectibles` | >= 1 item name (empty for `mode7-racer`) | `["gem"]` | All entries validated against built-in items; first entry sets stage item sprite |
 | `levels` | `1..=16` (LoROM) / `1..=32` (HiROM) | `3` | Campaign stage count |
-| `screens` | `2..=8` | `4` | Width per stage in 256px screens |
+| `screens` | `2..=8` (run-and-gun: `2..=12`) | `4` | Stage extent in 16-metatile screens; longitudinal for run-and-gun |
 | `mapper` | `"lorom"` \| `"hirom"` | `"lorom"` | FastROM `$30` (256 KB) or `$31` (512 KB) |
 | `sram` | bool | `true` | Enables 8 KB battery SRAM (25-byte CRC-16 `"S2"` stage-entry checkpoint; legacy `"SN"` readable) |
 | `seed` | u64 | `1` | Deterministic level generator seed |

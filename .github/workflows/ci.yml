@@ -32,9 +32,10 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test suite
         run: |
-          cargo test --locked -- --skip iron_full_campaign_record_and_replay
-          # This long, six-replay campaign is deliberately isolated from seed sweeps.
+          cargo test --locked -- --skip iron_full_campaign_record_and_replay --skip run_gun_p28_veteran_coop_full_campaign
+          # Isolate both long campaign recordings from seed sweeps.
           cargo test --locked --test integration iron_full_campaign_record_and_replay -- --exact
+          cargo test --locked --test integration run_gun_p28_veteran_coop_full_campaign -- --exact
       - name: Build and test browser cartridges
         run: |
           cargo build --locked --release
@@ -60,8 +61,9 @@ jobs:
           rm -rf target/cov && mkdir -p target/cov
           export RUSTFLAGS="-C instrument-coverage"
           export LLVM_PROFILE_FILE="${PWD}/target/cov/ms-%p-%m.profraw"
-          cargo test --locked --no-fail-fast --quiet -- --skip iron_full_campaign_record_and_replay
+          cargo test --locked --no-fail-fast --quiet -- --skip iron_full_campaign_record_and_replay --skip run_gun_p28_veteran_coop_full_campaign
           cargo test --locked --test integration --quiet iron_full_campaign_record_and_replay -- --exact
+          cargo test --locked --test integration --quiet run_gun_p28_veteran_coop_full_campaign -- --exact
           "${LLVM_BIN}/llvm-profdata" merge -sparse target/cov/*.profraw -o target/cov/merged.profdata
           OBJS=()
           SEEN=""

@@ -1,6 +1,6 @@
 # Level Format
 
-Levels are 14-row tile grids (`LEVEL_HEIGHT = 14`, width `16..=MAX_LEVEL_WIDTH`) stored as ASCII `.txt` (multiple stages separated by `---`) or `.json` (single object or array). ASCII stages require exactly one `P` and one `X`; missing or duplicate markers are errors. See [`docs/level.schema.json`](../level.schema.json).
+Levels are 14-row tile grids (`LEVEL_HEIGHT = 14`, width 16–128, or 16–192 for run-and-gun; its engine requires at least 32) stored as ASCII `.txt` (multiple stages separated by `---`) or `.json` (single object or array). ASCII stages require exactly one `P` and one `X`; missing or duplicate markers are errors. See [`docs/level.schema.json`](../level.schema.json). JSON has a shared 192-column ceiling; builds enforce the genre-specific limit. For run-and-gun maps, see [the vertical map contract](../RUN-AND-GUN.md#map-contract).
 
 ## ASCII Tile Legend
 

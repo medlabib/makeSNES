@@ -44,7 +44,7 @@ local function decide(f,player)
     if player==2 and rd(0xC3)==0 then return 0 end
     if player==1 and rd(0x06)==0 then return 0 end
     local w,level=rd(0x3D),rd(1)
-    if w<32 or w>128 then return 0 end
+    if w<32 or w>192 then return 0 end
     if level~=stage then
         -- The level index changes before forced-blank map upload finishes.
         -- Wait for the native transition, rather than caching the previous

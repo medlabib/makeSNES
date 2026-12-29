@@ -123,3 +123,12 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
 - Next: purposeful longer encounters and stage objectives, full Veteran
   co-op campaign replay, and human duration tuning; preserve the strict
   Standard playback, mapper and hardware gates.
+
+### P28b — Extended native run-and-gun routes
+
+- Run-and-gun-specific twelve-screen map capacity, CLI/MCP generation and
+  format validation; eight maximum-size stages fit the existing LoROM layout.
+- Extended-route native replay and complete Veteran co-op recording with
+  independent HiROM playback are release regression gates.
+- Next: author longer, varied Iron Meridian routes, record new Standard
+  and Veteran solo/co-op timelines, and measure human playtime.

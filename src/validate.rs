@@ -677,6 +677,12 @@ pub fn run_run_gun_autoplay_veteran(rom: &Path, dbg: &str, frames: u32) -> Resul
     run_autoplay(rom, dbg, frames, pilot)
 }
 
+/// Record a complete Veteran co-op run with independent, ordinary controller input.
+pub fn run_run_gun_autoplay_veteran_coop(rom: &Path, dbg: &str, frames: u32) -> Result<RecordedRun, String> {
+    let pilot = concat!("local rg_auto_veteran=true\nlocal rg_auto_coop=true\n", include_str!("../scripts/run_gun_autoplay.lua"));
+    run_autoplay(rom, dbg, frames, pilot)
+}
+
 fn run_autoplay(rom: &Path, dbg: &str, frames: u32, pilot: &str) -> Result<RecordedRun, String> {
     let replay = ReplaySpec { frames, inputs: vec![], inputs_p2: vec![], sample_every: 4, assertions: vec![] };
     replay_inner(rom, Some(dbg), &replay, None, Some(pilot))

@@ -211,7 +211,7 @@ pub fn build_rom(
         return Err(format!("level count must be 1..={max_levels} for mapper '{}'", spec.mapper));
     }
     for (i, lvl) in levels.iter().enumerate() {
-        if !(16..=level::MAX_LEVEL_WIDTH).contains(&lvl.width)
+        if !(16..=level::max_width_for_genre(&spec.genre)).contains(&lvl.width)
             || lvl.height != level::LEVEL_HEIGHT
             || lvl.grid.len() != lvl.width * lvl.height
             || lvl.grid.iter().any(|&tile| tile as usize >= art::MT_COUNT)

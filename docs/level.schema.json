@@ -4,7 +4,7 @@
   "type": "object",
   "required": ["width", "height", "grid", "start", "exit"],
   "properties": {
-    "width": { "type": "integer", "minimum": 16, "maximum": 128 },
+    "width": { "type": "integer", "minimum": 16, "maximum": 192, "description": "Only run-and-gun may exceed 128 columns; the build validates the genre-specific limit." },
     "height": { "type": "integer", "const": 14 },
     "grid": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
     "start": { "type": "array", "prefixItems": [{ "type": "integer" }, { "type": "integer" }] },

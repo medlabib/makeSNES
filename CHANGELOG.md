@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
+- P28b extends native run-and-gun maps from eight to twelve screens, distributes generated encounter positions across long routes, synchronizes CLI/MCP/schema limits, and adds extended-route and Veteran co-op campaign replay gates.
+
 - P28a native combat progression: the first core (or second zone) unlocks Flux, a slow three-damage fourth weapon shared by the team but independently selectable. Authored interceptors are stationary sentries in Standard and moving ranged threats in Veteran, with a distinct palette and native replay tests.
 
 - Retro player refinement: original molded-plastic console shell, connected directional cross, colored 16-bit face buttons, viewport-fitted game and controls, mobile cartridge drawer, pausing options dialog, and Chromium viewport gates before Pages deployment.

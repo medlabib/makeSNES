@@ -317,9 +317,12 @@ fn execute(cli: Cli) -> Result<i32, String> {
             if !["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"].contains(&genre.as_str()) {
                 return Err(format!("unknown level genre '{genre}'"));
             }
+            let max_stages = if genre == "run-and-gun" { 8 } else { 16 };
+            let n = n.clamp(1, max_stages);
+            let screens = screens.clamp(2, (level::max_width_for_genre(&genre) / 16) as u8);
             let mut chunks = Vec::new();
-            for i in 0..n.clamp(1, 16) {
-                chunks.push(level::generate_campaign_level(&genre, i, n.clamp(1, 16), screens, seed, room_cols).to_ascii(&genre));
+            for i in 0..n {
+                chunks.push(level::generate_campaign_level(&genre, i, n, screens, seed, room_cols).to_ascii(&genre));
             }
             let txt = chunks.join("---\n");
             if let Some(p) = output {

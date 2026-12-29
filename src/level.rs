@@ -1,4 +1,4 @@
-//! SNES 16x16 metatile level representation (14 visible rows x up to 128 cols),
+//! SNES 16x16 metatile level representation (14 visible rows x up to 128 columns (192 for run-and-gun)),
 //! ASCII/JSON parsers, deterministic campaign generator, and static reachability linter.
 use crate::art;
 use serde::{Deserialize, Serialize};
@@ -6,6 +6,12 @@ use std::collections::{BTreeSet, VecDeque};
 
 pub const LEVEL_HEIGHT: usize = 14;
 pub const MAX_LEVEL_WIDTH: usize = 128;
+/// Run-and-gun alone uses a 16-column vertical metatile grid in its own WRAM range.
+pub const MAX_RUN_GUN_WIDTH: usize = 192;
+
+pub fn max_width_for_genre(genre: &str) -> usize {
+    if genre == "run-and-gun" { MAX_RUN_GUN_WIDTH } else { MAX_LEVEL_WIDTH }
+}
 
 // Entity spawn types shared with 65C816 engines.
 pub const ENT_WALKER: u8 = 1;
@@ -152,8 +158,9 @@ pub fn parse_ascii_levels(text: &str, genre: &str) -> Result<Vec<Level>, String>
             return Err(format!("level {} has {} rows, expected {LEVEL_HEIGHT}", idx + 1, lines.len()));
         }
         let width = lines[0].len();
-        if !(16..=MAX_LEVEL_WIDTH).contains(&width) {
-            return Err(format!("level {} width {width} must be 16..={MAX_LEVEL_WIDTH}", idx + 1));
+        let max_width = max_width_for_genre(genre);
+        if !(16..=max_width).contains(&width) {
+            return Err(format!("level {} width {width} must be 16..={max_width}", idx + 1));
         }
         let mut grid = vec![art::MT_EMPTY; width * LEVEL_HEIGHT];
         let mut start = None;
@@ -268,7 +275,7 @@ pub fn parse_json_levels(text: &str) -> Result<Vec<Level>, String> {
     };
     let mut out = Vec::with_capacity(raw.len());
     for (i, lj) in raw.into_iter().enumerate() {
-        if lj.height != LEVEL_HEIGHT || !(16..=MAX_LEVEL_WIDTH).contains(&lj.width) {
+        if lj.height != LEVEL_HEIGHT || !(16..=MAX_RUN_GUN_WIDTH).contains(&lj.width) {
             return Err(format!("json level {} dimensions {}x{} invalid", i + 1, lj.width, lj.height));
         }
         if lj.grid.len() != lj.width * lj.height {
