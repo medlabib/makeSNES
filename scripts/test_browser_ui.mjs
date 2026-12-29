@@ -28,7 +28,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 let browser;
 try {
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
   const page = await browser.newPage({ viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -52,6 +52,16 @@ SnesEmulator.prototype.set_button = function(player, button, pressed) {
   await page.goto(origin + '/?rom=roms/' + encodeURIComponent(rom.file));
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Ready:'), undefined, { timeout: 30000 });
   assert.equal(await page.locator('.cart-btn').count(), manifest.games.length);
+  assert.equal(await page.locator('.cart-btn:visible').count(), manifest.games.filter(g => g.mapper === 'lorom').length);
+  await page.locator('#mapper-filter').selectOption('hirom');
+  assert.equal(await page.locator('.cart-btn:visible').count(), manifest.games.filter(g => g.mapper === 'hirom').length);
+  await page.locator('#library-search').fill('not a cartridge');
+  assert.equal(await page.locator('.cart-btn:visible').count(), 0);
+  assert.ok(await page.locator('#library-empty').isVisible());
+  await page.locator('#library-search').fill('crown');
+  assert.equal(await page.locator('.cart-btn:visible').count(), 1);
+  await page.locator('#library-search').fill('');
+  await page.locator('#mapper-filter').selectOption('lorom');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Mobile layout overflows');
   await page.locator('#play-btn').click();
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Playing '), undefined, { timeout: 30000 });
@@ -73,7 +83,7 @@ SnesEmulator.prototype.set_button = function(player, button, pressed) {
   await page.waitForFunction(brightPixels, { y: 56, height: 8, threshold: 40, comparison: 'below' });
   // The SNES runtime intentionally debounces a new dialogue for 12 frames.
   await page.waitForTimeout(500);
-  await page.locator('[data-btn="a"]').tap();
+  await page.locator('[data-player="0"] [data-btn="a"]').tap();
   await page.waitForFunction(brightPixels, { y: 0, height: 8, threshold: 40, comparison: 'above' });
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#capture-frame').click();
@@ -98,6 +108,8 @@ SnesEmulator.prototype.set_button = function(player, button, pressed) {
   await page.locator('#reset').click();
   assert.equal(await page.locator('#pause').innerText(), 'Pause');
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Playing '), undefined, { timeout: 30000 });
+  await page.locator('#volume').fill('42');
+  assert.equal(await page.locator('#volume-value').innerText(), '42%');
   await page.locator('#mute').click();
   assert.equal(await page.locator('#mute').innerText(), 'Unmute');
   await page.locator('#scan-toggle').click();
@@ -114,8 +126,17 @@ SnesEmulator.prototype.set_button = function(player, button, pressed) {
   await page.locator('#play-btn').click();
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Playing '), undefined, { timeout: 30000 });
   await page.waitForFunction(brightPixels, { y: 56, height: 8, threshold: 40, comparison: 'above' });
-  await page.keyboard.press('NumpadEnter');
+  // A second on-screen controller can start actual native co-op without a keyboard.
+  await page.locator('#p2-toggle').tap();
+  assert.ok(await page.locator('#controller-p2').isVisible());
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Dual-touch mobile layout overflows');
+  await page.locator('#controller-p2 [data-btn="start"]').tap();
   await page.waitForFunction(() => window.testButtonCalls.some(([p,b,on]) => p === 1 && b === 3 && on));
+  await page.waitForFunction(brightPixels, { y: 16, height: 8, threshold: 30, comparison: 'above' });
+  await page.locator('#reset').click();
+  await page.waitForFunction(brightPixels, { y: 56, height: 8, threshold: 40, comparison: 'above' });
+  await page.evaluate(() => { window.testButtonCalls = []; });
+  await page.keyboard.press('NumpadEnter');
   await page.waitForFunction(brightPixels, { y: 16, height: 8, threshold: 30, comparison: 'above' });
   await page.keyboard.down('KeyX');
   await page.keyboard.down('Numpad3');
@@ -129,8 +150,29 @@ SnesEmulator.prototype.set_button = function(player, button, pressed) {
   await page.goto(origin + '/?rom=' + encodeURIComponent('roms/' + rom.file + '?cache=old'));
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('SHA-256 mismatch'));
   assert.ok(!(await page.locator('#play-btn').isVisible()));
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  desktop.on('pageerror', error => errors.push(error.message));
+  await desktop.goto(origin);
+  await desktop.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Ready:'));
+  assert.match(await desktop.locator('#now-title').innerText(), /IRON MERIDIAN/);
+  assert.ok(!(await desktop.locator('#controllers').isVisible()), 'Desktop should prioritize the screen');
+  const screen = await desktop.locator('.screen-wrap').boundingBox();
+  const library = await desktop.locator('#showcase-panel').boundingBox();
+  assert.ok(screen.width >= 600 && library.x > screen.x + screen.width, 'Desktop player must have a large screen beside the library');
+  await desktop.locator('#play-btn').click();
+  await desktop.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Playing '));
+  await desktop.locator('#full').click();
+  await desktop.waitForFunction(() => document.querySelector('#full').textContent === 'Exit fullscreen');
+  await desktop.locator('#full').click();
+  await desktop.waitForFunction(() => document.querySelector('#full').textContent === 'Fullscreen');
+  await desktop.locator('#touch-toggle').click();
+  assert.ok(await desktop.locator('#controllers').isVisible());
+  await desktop.locator('#p2-toggle').click();
+  assert.ok(await desktop.locator('#controller-p2').isVisible());
+  assert.ok(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await desktop.close();
   assert.deepEqual(errors, []);
-  console.log('PASS Chromium: mobile layout, real ROM boot, keyboard Start, touch dialogue, PNG screenshot, independent gamepad ports, deep-link verification, pause/reset, mute, scanlines, invalid file and URL');
+  console.log('PASS Chromium: responsive console, cartridge search/format, real ROM boot, P1/P2 touch and keyboard, native co-op HUD, PNG screenshot, independent gamepads, deep-link verification, pause/reset, volume, mute, scanlines, fullscreen, invalid file and URL');
 } finally {
   await browser?.close();
   server.close();

@@ -10,323 +10,232 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0b0c12;
-      --surface: #141620;
-      --surface-2: #1c1f2e;
-      --border: #2c3146;
-      --text: #e8eaf2;
-      --muted: #a5aec5;
-      --accent: #a78bfa;
-      --accent-dark: #4c1d95;
-      --ok: #3dff9a;
-      --warn: #ffd166;
-      --err: #ff6b7a;
-      --target-size: 34px;
+      --bg: #10141a;
+      --surface: #181e26;
+      --surface-2: #222a34;
+      --border: #343e49;
+      --text: #f2f2e9;
+      --muted: #a7b3bd;
+      --accent: #f4c36e;
+      --accent-dark: #30271b;
+      --ok: #94d7bd;
+      --warn: #f4c36e;
+      --err: #ff9b94;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
     }
-    @media (pointer: coarse) { :root { --target-size: 44px; } }
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    html, body { min-height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
-    body {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
-      gap: 10px;
-    }
-    .app { width: 100%; max-width: 680px; display: flex; flex-direction: column; gap: 10px; }
-    header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px; }
-    h1 { font-size: clamp(1.3rem, 1rem + 1.4vw, 1.7rem); font-weight: 800; letter-spacing: 2px; color: var(--accent); text-shadow: 0 2px 0 var(--accent-dark); }
-    .sub { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.78rem; color: var(--muted); }
-    .sub a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border); }
-    .sub a:hover, .sub a:focus-visible { color: var(--ok); border-color: var(--ok); }
-    button:focus-visible, a:focus-visible, canvas:focus-visible { outline: 2px solid var(--ok); outline-offset: 2px; }
-    main { display: flex; flex-direction: column; gap: 12px; }
-    .play-deck { display: flex; flex-direction: column; gap: 10px; width: 100%; }
-    .screen-wrap {
-      position: relative;
-      width: min(100%, 544px, calc(56dvh * 256 / 224));
-      margin: 0 auto;
-      aspect-ratio: 256 / 224;
-      background: #000;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 8px solid #1d1f2b;
-      box-shadow: inset 0 0 24px #000, 0 10px 30px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--border);
-    }
-    #snes_canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
-    }
-    .scanlines {
-      position: absolute;
-      inset: 0;
-      background: repeating-linear-gradient(to bottom, transparent 0 1px, rgba(0, 0, 0, 0.22) 1px 2px);
-      pointer-events: none;
-    }
-    .scanlines[hidden] { display: none; }
-    .play-overlay {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      background: rgba(11, 12, 18, 0.94);
-      padding: 16px;
-      text-align: center;
-      z-index: 5;
-    }
-    .play-overlay[hidden] { display: none; }
-    .play-title { font-size: 1.05rem; font-weight: 700; color: var(--text); }
-    .play-overlay p { font-size: 0.84rem; color: var(--muted); max-width: 36ch; line-height: 1.45; }
-    .status { text-align: center; font-size: 0.8rem; color: var(--ok); min-block-size: 1.25em; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { min-height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
+    body { padding: 0 max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+    button, input, select { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    button, a, input, select, summary, canvas { outline-offset: 4px; }
+    :focus-visible { outline: 2px solid var(--accent); }
+    a { color: inherit; text-decoration: none; }
+    .app { max-width: 1500px; margin: auto; }
+    .site-header { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--border); }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 35px; height: 35px; }
+    h1 { margin: 0; font-size: 1.4rem; font-weight: 850; letter-spacing: -0.06em; }
+    .brand-sub { color: var(--muted); font-size: .72rem; margin: 2px 0 0; }
+    .sub { display: flex; align-items: center; gap: clamp(10px, 2vw, 26px); font-size: .84rem; font-weight: 600; }
+    .sub a { color: var(--muted); white-space: nowrap; }
+    .sub a:hover, .sub a:focus-visible { color: var(--accent); }
+    .sub [aria-current] { color: var(--text); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(278px, 340px); align-items: start; gap: 20px; padding: 22px 0; }
+    .play-deck { display: flex; flex-direction: column; }
+    .play-deck, .panel { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .deck-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; }
+    .now-playing { min-width: 0; }
+    .kicker { margin: 0 0 4px; color: var(--muted); font: 600 .68rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+    .now-playing h2 { margin: 0; font-size: clamp(1.1rem, 2.4vw, 1.55rem); line-height: 1.18; overflow-wrap: anywhere; letter-spacing: -.035em; }
+    .now-meta { margin: 4px 0 0; color: var(--muted); font-size: .77rem; overflow-wrap: anywhere; }
+    .deck-top .btn { flex-shrink: 0; }
+    .stage { background: #0b0f14; display: flex; justify-content: center; align-items: center; padding: 12px; }
+    .screen-wrap { position: relative; width: min(100%, calc(64dvh * 256 / 224), 880px); aspect-ratio: 256 / 224; background: #050708; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px #35414a, 0 8px 28px #0009; }
+    #snes_canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+    #snes_canvas:focus-visible { outline-offset: -3px; }
+    .scanlines { position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, transparent 0 2px, #0004 2px 3px); pointer-events: none; }
+    .play-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; isolation: isolate; background: #131b24; padding: clamp(12px, 3vw, 30px); text-align: center; }
+    .preview { position: absolute; z-index: -2; width: 100%; height: 100%; inset: 0; object-fit: cover; image-rendering: pixelated; opacity: .40; }
+    .play-overlay::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, #0b10169c, #0b1016e8); }
+    .play-title { font-size: clamp(1.25rem, 3.3vw, 2.25rem); line-height: 1.05; font-weight: 800; letter-spacing: -.05em; text-wrap: balance; }
+    .play-overlay p { margin: 0; font-size: .89rem; color: #d3dce2; max-width: 34ch; line-height: 1.45; }
+    .status { margin: 0; font-size: .76rem; color: var(--ok); min-height: 1.3em; overflow-wrap: anywhere; }
     .status.warn { color: var(--warn); }
     .status.error { color: var(--err); }
-    .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-    .btn {
-      background: linear-gradient(180deg, #32374a, #212534);
-      color: var(--text);
-      border: 1px solid #3c4258;
-      border-radius: 7px;
-      padding: 6px 11px;
-      min-block-size: var(--target-size);
-      font: 600 0.78rem/1 system-ui, -apple-system, sans-serif;
-      cursor: pointer;
-    }
-    .btn:hover:not(:disabled) { border-color: var(--accent); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn[hidden] { display: none; }
-    .btn.primary { background: linear-gradient(180deg, #7c3aed, #5b21b6); border-color: #a78bfa; color: #fff; }
-    .btn[aria-pressed="true"] { border-color: var(--ok); color: var(--ok); }
-    .controller {
-      background: linear-gradient(180deg, #272a38, #1a1d28);
-      border: 1px solid var(--border);
-      border-radius: 44px;
-      padding: 12px 18px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      user-select: none;
-      touch-action: none;
-    }
-    .shoulders { display: flex; justify-content: space-between; padding: 0 12px; }
-    .shoulder-btn {
-      width: 84px;
-      min-block-size: 28px;
-      border-radius: 10px 10px 4px 4px;
-      background: #363a4d;
-      border: 1px solid #525874;
-      color: var(--text);
-      font: 700 0.72rem/1 ui-monospace, monospace;
-      cursor: pointer;
-    }
-    .shoulder-btn.active { background: var(--accent); color: #0b0c12; }
-    .pad-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .dpad { position: relative; width: 108px; height: 108px; flex: 0 0 auto; }
-    .pad-btn {
-      position: absolute;
-      width: 36px;
-      height: 36px;
-      border: 1px solid #444a62;
-      background: #2f3344;
-      color: var(--text);
-      font-size: 0.78rem;
-      cursor: pointer;
-      border-radius: 6px;
-    }
-    .pad-btn.active { background: var(--accent); color: #0b0c12; }
-    .pad-btn.up { top: 0; left: 36px; }
-    .pad-btn.down { bottom: 0; left: 36px; }
-    .pad-btn.left { top: 36px; left: 0; }
-    .pad-btn.right { top: 36px; right: 0; }
-    .center-btns { display: flex; gap: 10px; align-items: center; }
-    .pill-btn {
-      min-block-size: 28px;
-      padding: 6px 10px;
-      border-radius: 999px;
-      border: 1px solid #4a5068;
-      background: #2c3040;
-      color: var(--muted);
-      font: 700 0.65rem/1 system-ui, sans-serif;
-      letter-spacing: 0.06em;
-      transform: rotate(-18deg);
-      cursor: pointer;
-    }
-    .pill-btn.active { background: var(--ok); color: #0b0c12; border-color: var(--ok); }
-    .abxy { position: relative; width: 114px; height: 108px; flex: 0 0 auto; }
-    .face-btn {
-      position: absolute;
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      color: #fff;
-      font: 800 0.76rem/1 system-ui, sans-serif;
-      cursor: pointer;
-      text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
-    }
-    .face-btn.active { filter: brightness(1.3); transform: scale(0.95); }
-    .face-btn.x-btn { top: 0; left: 39px; background: #2563eb; }
-    .face-btn.y-btn { top: 36px; left: 0; background: #16a34a; }
-    .face-btn.a-btn { top: 36px; right: 0; background: #dc2626; }
-    .face-btn.b-btn { bottom: 0; left: 39px; background: #ca8a04; }
-    @media (max-width: 430px) {
-      .controller { padding: 10px 12px 14px; border-radius: 25px; touch-action: auto; }
-      .controller button { touch-action: none; }
-      .pad-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 4px; }
-      .dpad { justify-self: start; }
-      .abxy { justify-self: end; grid-column: 2; grid-row: 1; }
-      .center-btns { grid-column: 1 / -1; justify-content: center; }
-      .pill-btn { min-block-size: 40px; transform: none; }
-      .shoulder-btn { min-block-size: 40px; }
-      .shoulders { padding: 0; }
-      .screen-wrap { width: 100%; max-width: min(544px, calc(58dvh * 256 / 224)); }
-    }
-    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .panel[hidden] { display: none; }
-    .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-    .panel-head h2 { font-size: 0.96rem; letter-spacing: 0.03em; }
-    .panel-hint { font-size: 0.74rem; color: var(--muted); }
-    .games-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; }
-    .cart-btn {
-      display: flex;
-      flex-direction: column;
-      text-align: left;
-      border-radius: 8px;
-      padding: 8px;
-      background: linear-gradient(180deg, #2b2f40, #1f2230);
-      border: 1px solid #3d435a;
-      color: var(--text);
-      cursor: pointer;
-      gap: 6px;
-    }
-    .cart-btn:hover { border-color: var(--accent); }
-    .cart-btn.inserted { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
-    .cart-label {
-      border-radius: 4px;
-      padding: 8px;
-      min-block-size: 86px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      background: linear-gradient(160deg, var(--lbl-a, #3b1d7a), var(--lbl-b, #1d1538));
-      border: 1px solid rgba(255, 255, 255, 0.16);
-    }
-    .cart-btn[data-genre="action-rpg"] { --lbl-a: #14532d; --lbl-b: #0d2b24; }
-    .cart-btn[data-genre="shmup"] { --lbl-a: #483476; --lbl-b: #1c234b; }
-    .cart-btn[data-genre="mode7-racer"] { --lbl-a: #985022; --lbl-b: #382525; }
-    .cart-btn[data-genre="run-and-gun"] { --lbl-a: #116675; --lbl-b: #172c3c; }
-    .cart-code { font: 700 0.62rem/1 ui-monospace, monospace; color: rgba(255, 255, 255, 0.75); }
-    .cart-title { font: 800 0.78rem/1.15 system-ui, sans-serif; text-transform: uppercase; color: #fff; }
-    .cart-meta { display: flex; justify-content: space-between; font: 700 0.62rem/1 ui-monospace, monospace; text-transform: uppercase; color: rgba(255, 255, 255, 0.85); }
-    .compat-note { font-size: 0.74rem; color: var(--muted); line-height: 1.45; }
-    .compat-note a { color: var(--text); }
-    footer { font-size: 0.72rem; color: var(--muted); text-align: center; line-height: 1.5; max-width: 680px; }
-    footer a { color: var(--text); }
-    .drag-overlay {
-      position: fixed;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      background: rgba(11, 12, 18, 0.86);
-      border: 4px dashed var(--accent);
-      font-size: 1.25rem;
-      font-weight: 700;
-      z-index: 20;
-    }
-    .drag-overlay[hidden] { display: none; }
-    .drag-overlay { pointer-events: none; }
+    .status-line { min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: #10151b; }
+    .resolution { color: var(--muted); font: .69rem var(--mono); white-space: nowrap; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .action-bar { padding: 10px 14px; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: .78rem; font-weight: 650; line-height: 1.1; cursor: pointer; white-space: nowrap; }
+    .btn:hover:not(:disabled) { background: #303b46; border-color: #647381; }
+    .btn:disabled { opacity: .38; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); color: #231a0d; border-color: var(--accent); font-weight: 800; }
+    .btn.primary:hover:not(:disabled) { background: #ffda94; }
+    .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-dark); }
+    .secondary-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 14px; }
+    .audio-controls { display: flex; align-items: center; gap: 9px; }
+    .audio-controls label { color: var(--muted); font-size: .73rem; }
+    #volume { width: 82px; accent-color: var(--accent); }
+    .volume-value { min-width: 3ch; font: .72rem var(--mono); color: var(--muted); }
+    .pad-settings { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    #gamepad-status { color: var(--muted); font-size: .73rem; }
+    .controllers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 14px 14px; }
+    .controllers.dual { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .controller { --pad-color: #8bd5ca; --pad-size: 44px; min-width: 0; background: #131920; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px 10px; user-select: none; -webkit-user-select: none; }
+    .controller[data-player="1"] { --pad-color: var(--accent); }
+    .controller-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font: .68rem var(--mono); gap: 5px; margin-bottom: 6px; }
+    .controller-head strong { color: var(--pad-color); }
+    .shoulders { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+    .shoulder-btn { min-width: 68px; min-height: 34px; border-radius: 7px; background: #29333e; border: 1px solid #455462; color: var(--text); font: 700 .76rem var(--mono); cursor: pointer; }
+    .controller button { touch-action: none; -webkit-user-select: none; user-select: none; }
+    .pad-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; justify-content: space-between; gap: 6px; }
+    .dpad, .abxy { width: calc(var(--pad-size) * 3); height: calc(var(--pad-size) * 3); position: relative; flex-shrink: 0; }
+    .dpad { touch-action: none; }
+    .dpad::before { content: ''; position: absolute; inset: var(--pad-size) 0; background: #2b3640; border: 1px solid #455462; border-radius: 8px; }
+    .pad-btn, .face-btn { position: absolute; width: var(--pad-size); height: var(--pad-size); color: var(--text); font: 800 .89rem var(--mono); cursor: pointer; }
+    .pad-btn { background: #2b3640; border: 1px solid #455462; border-radius: 7px; }
+    .up { top: 0; left: var(--pad-size); }
+    .down { bottom: 0; left: var(--pad-size); }
+    .left { top: var(--pad-size); left: 0; }
+    .right { top: var(--pad-size); right: 0; }
+    .controller button.active { background: var(--pad-color); color: #10151b; border-color: var(--pad-color); box-shadow: inset 0 0 0 2px #10151b55; }
+    .center-btns { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; }
+    .pill-btn { background: #2b3640; border: 1px solid #455462; border-radius: 99px; color: var(--text); font: 700 .65rem var(--mono); padding: 8px 10px; min-height: 34px; cursor: pointer; }
+    .face-btn { border-radius: 50%; border: 1px solid #ffffff42; box-shadow: inset 0 -3px 0 #0004; }
+    .x-btn { top: 0; left: var(--pad-size); background: #536a9c; }
+    .y-btn { top: var(--pad-size); left: 0; background: #30755f; }
+    .a-btn { top: var(--pad-size); right: 0; background: #9d4c51; }
+    .b-btn { bottom: 0; left: var(--pad-size); background: #9c743c; }
+    .panel { padding: 16px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .panel-head h2 { font-size: 1.12rem; margin: 0; letter-spacing: -.025em; }
+    .library-count { color: var(--muted); font: .72rem var(--mono); white-space: nowrap; }
+    .library-tools { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+    .library-tools input, .library-tools select { width: 100%; min-height: 39px; background: #11181f; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; color: var(--text); font-size: .83rem; }
+    .library-tools input::placeholder { color: var(--muted); }
+    .games-grid { display: grid; gap: 7px; }
+    .cart-btn { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; text-align: left; gap: 11px; min-height: 83px; padding: 7px; background: #131a22; border: 1px solid var(--border); color: var(--text); border-radius: 10px; cursor: pointer; }
+    .cart-btn:hover { background: #27323a; border-color: #657583; }
+    .cart-btn.inserted { border-color: var(--accent); background: #30281e; }
+    .cart-picture { position: relative; overflow: hidden; aspect-ratio: 256 / 224; border-radius: 6px; background: #283543; display: grid; place-items: center; }
+    .cart-picture::before { content: 'SFC'; color: #c3cad0; font: 700 .72rem var(--mono); }
+    .cart-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+    .cart-label { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    .cart-title { font-size: .9rem; line-height: 1.17; font-weight: 760; letter-spacing: -.015em; overflow-wrap: anywhere; }
+    .cart-meta { color: var(--muted); font-size: .71rem; line-height: 1.3; overflow-wrap: anywhere; }
+    .cart-mapper { font: .65rem var(--mono); color: #c2c8d0; }
+    .cart-btn.inserted .cart-mapper { color: var(--accent); }
+    .library-empty { color: var(--muted); font-size: .83rem; }
+    .archive { padding-top: 14px; margin: 14px 0 0; border-top: 1px solid var(--border); }
+    .compat-note { font-size: .75rem; color: var(--muted); line-height: 1.6; margin: 8px 0 0; }
+    .archive a, footer a { color: var(--accent); text-underline-offset: 3px; text-decoration: underline; }
+    .help { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .help summary { cursor: pointer; padding: 13px 16px; font-size: .85rem; font-weight: 700; }
+    .help-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 0 16px 16px; }
+    .help-content h3 { margin: 0 0 8px; font-size: .88rem; }
+    .help-content dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 5px 13px; font-size: .79rem; color: var(--muted); }
+    .help-content dd { margin: 0; color: var(--text); }
+    kbd { font-family: var(--mono); font-size: .75rem; }
+    footer { color: var(--muted); font-size: .72rem; line-height: 1.55; display: flex; flex-wrap: wrap; gap: 5px 18px; justify-content: space-between; padding: 0 0 12px; }
+    .drag-overlay { position: fixed; inset: 0; display: grid; place-items: center; background: #11181fef; border: 4px dashed var(--accent); font-size: 1.25rem; font-weight: 700; z-index: 20; pointer-events: none; }
+    .play-deck:fullscreen, .play-deck.focus-mode { display: flex; flex-direction: column; border: 0; border-radius: 0; width: 100%; height: 100%; background: #0b0f14; overflow: auto; }
+    .play-deck.focus-mode { position: fixed; inset: 0; z-index: 10; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    .play-deck:fullscreen .stage, .play-deck.focus-mode .stage { min-height: 0; flex: 1 0 auto; padding: 6px; }
+    .play-deck:fullscreen .screen-wrap, .play-deck.focus-mode .screen-wrap { width: min(100%, calc(66dvh * 256 / 224)); }
+    .play-deck:fullscreen .controllers, .play-deck.focus-mode .controllers { width: min(100%, 900px); margin: auto; }
+    .play-deck:fullscreen:has(.controllers:not([hidden])) .screen-wrap, .play-deck.focus-mode:has(.controllers:not([hidden])) .screen-wrap { width: min(100%, calc(52dvh * 256 / 224)); }
+    body.focus-mode-active { overflow: hidden; }
+    @media (max-width: 1020px) { .layout { gap: 12px; grid-template-columns: minmax(0, 1fr) 280px; } .controllers.dual { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 0; } .panel { padding: 12px; } .games-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .screen-wrap { width: min(100%, calc(60dvh * 256 / 224)); } .site-header { min-height: 60px; } .brand-sub { display:none; } .sub { font-size: .75rem; gap: 12px; } }
+    @media (max-width: 760px) { .play-deck:not(:fullscreen):not(.focus-mode) .controllers { order: 1; padding-top: 8px; } .play-deck:not(:fullscreen):not(.focus-mode) .secondary-bar { order: 2; border-top: 1px solid var(--border); } .play-deck:not(:fullscreen):not(.focus-mode) .action-bar { order: 3; border-top: 1px solid var(--border); border-bottom: 0; } }
+    @media (max-width: 480px) { body { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); } .site-header { flex-wrap: wrap; padding: 9px 4px; gap: 7px; } .brand img { width: 29px; height: 29px; } h1 { font-size: 1.2rem; } .sub { gap: 10px; flex-wrap: wrap; } .sub .secondary-nav { display:none; } .layout { gap: 10px; } .deck-top { padding: 11px 12px; } .stage { padding: 7px; } .screen-wrap { width: 100%; } .status-line { padding: 8px 10px; } .resolution { display: none; } .action-bar, .secondary-bar { padding: 8px 9px; } .action-bar .bar { gap: 5px; } .btn { padding: 7px 9px; min-height: 40px; font-size: .74rem; } .controller { padding: 7px 8px 8px; } .controllers { padding: 0 8px 8px; } .pad-row { grid-template-columns: auto auto; gap: 4px; } .abxy { grid-column: 2; grid-row: 1; justify-self: end; } .center-btns { grid-column: 1 / -1; grid-row: 2; } .shoulder-btn { min-height: 36px; } .games-grid, .help-content { grid-template-columns: 1fr; } .cart-btn { min-height: 72px; grid-template-columns: 72px minmax(0, 1fr); } .play-overlay { gap: 9px; } }
+    @media (pointer: coarse) { .btn { min-height: 44px; } .controller .pill-btn, .controller .shoulder-btn { min-height: 44px; } }
+    @media (orientation: landscape) and (max-height: 540px) { .play-deck:fullscreen, .play-deck.focus-mode { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 45%); grid-template-rows: auto auto auto auto; align-items: start; align-content: start; } .play-deck:fullscreen .deck-top, .play-deck.focus-mode .deck-top { grid-column: 1 / -1; padding: 5px 12px; } .play-deck:fullscreen .stage, .play-deck.focus-mode .stage { grid-column: 1; grid-row: 2 / span 3; } .play-deck:fullscreen .screen-wrap, .play-deck.focus-mode .screen-wrap, .play-deck:fullscreen:has(.controllers:not([hidden])) .screen-wrap, .play-deck.focus-mode:has(.controllers:not([hidden])) .screen-wrap { width: min(100%, calc(78dvh * 256 / 224)); } .play-deck:fullscreen .status-line, .play-deck.focus-mode .status-line { display:none; } .play-deck:fullscreen .action-bar, .play-deck.focus-mode .action-bar { grid-column: 2; grid-row: 4; align-self: start; } .play-deck:fullscreen .secondary-bar, .play-deck.focus-mode .secondary-bar { grid-column: 2; grid-row: 3; } .play-deck:fullscreen .controllers, .play-deck.focus-mode .controllers { grid-column: 2; grid-row: 2; } }
   </style>
 </head>
 <body>
   <div class="drag-overlay" id="drag-overlay" hidden>Drop a .sfc or .smc ROM to play</div>
   <noscript>JavaScript is required to run the SNES emulator.</noscript>
   <div class="app">
-    <header>
-      <h1>makeSNES</h1>
+    <header class="site-header">
+      <a class="brand" href="index.html"><img src="favicon.svg" alt=""><div><h1>makeSNES</h1><p class="brand-sub">Native 16-bit homebrew</p></div></a>
       <nav class="sub" aria-label="Primary">
+        <a href="index.html" aria-current="page">Player</a>
         <a href="showcase.html">Showcase</a>
-        <a href="gemini.html">Gemini</a>
-        <a href="https://github.com/medlabib/makeSNES/releases/latest">Releases</a>
+        <a class="secondary-nav" href="gemini.html">Gemini</a>
+        <a class="secondary-nav" href="https://github.com/medlabib/makeSNES/releases/latest">Releases</a>
         <a href="https://github.com/medlabib/makeSNES">GitHub</a>
       </nav>
     </header>
-
-    <main>
-      <div class="play-deck" id="play-deck">
-        <div class="screen-wrap">
+    <main class="layout">
+      <section class="play-deck" id="play-deck" aria-label="SNES player">
+        <div class="deck-top">
+          <div class="now-playing"><p class="kicker">Cartridge player</p><h2 id="now-title">Select a game</h2><p class="now-meta" id="now-meta">SNES / Super Famicom</p></div>
+          <button type="button" class="btn" id="full">Fullscreen</button>
+        </div>
+        <div class="stage"><div class="screen-wrap">
           <canvas id="snes_canvas" width="256" height="224" tabindex="0" aria-label="SNES display canvas"></canvas>
           <div class="scanlines" id="scanlines" hidden></div>
           <div class="play-overlay" id="play-overlay">
+            <img class="preview" id="preview" alt="" hidden>
             <div class="play-title" id="play-title">Load a SNES cartridge</div>
-            <p id="play-desc">Pick a showcase cartridge below or open any local <code>.sfc</code> / <code>.smc</code> ROM file.</p>
+            <p id="play-desc">Choose a game from the library or open a local .sfc or .smc file.</p>
             <div class="bar">
               <button type="button" class="btn primary" id="play-btn" hidden>Start Game</button>
               <button type="button" class="btn" id="overlay-pick-btn">Open ROM…</button>
             </div>
           </div>
-        </div>
-
-        <div class="status" id="status" role="status" aria-live="polite">Loading WASM core…</div>
-
-        <div class="bar">
-          <button type="button" class="btn" id="pick">Open ROM…</button>
-          <button type="button" class="btn" id="download-rom" disabled>Download ROM</button>
-          <button type="button" class="btn" id="capture-frame" disabled>Screenshot</button>
-          <button type="button" class="btn" id="pause" aria-pressed="false" disabled>Pause</button>
-          <button type="button" class="btn" id="reset" disabled>Reset</button>
-          <button type="button" class="btn" id="mute" aria-pressed="false">Mute</button>
-          <button type="button" class="btn" id="scan-toggle" aria-pressed="false">Scanlines</button>
-          <button type="button" class="btn" id="full">Fullscreen</button>
+        </div></div>
+        <div class="status-line"><p class="status" id="status" role="status" aria-live="polite">Loading WASM core…</p><span class="resolution" id="resolution">256 × 224 · NTSC</span></div>
+        <div class="bar action-bar">
+          <div class="bar">
+            <button type="button" class="btn primary" id="pause" aria-pressed="false" disabled>Pause</button>
+            <button type="button" class="btn" id="reset" disabled>Reset</button>
+            <button type="button" class="btn" id="mute" aria-pressed="false">Mute</button>
+            <button type="button" class="btn" id="scan-toggle" aria-pressed="false">Scanlines</button>
+          </div>
+          <div class="bar">
+            <button type="button" class="btn" id="pick">Open ROM…</button>
+            <button type="button" class="btn" id="download-rom" disabled>Download ROM</button>
+            <button type="button" class="btn" id="capture-frame" disabled>Screenshot</button>
+          </div>
           <input type="file" id="file" accept=".sfc,.smc" hidden>
         </div>
-
-        <div class="controller" aria-label="On-screen SNES controller">
-          <div class="shoulders">
-            <button type="button" class="shoulder-btn" data-btn="l" aria-label="L shoulder">L</button>
-            <button type="button" class="shoulder-btn" data-btn="r" aria-label="R shoulder">R</button>
+        <div class="secondary-bar">
+          <div class="audio-controls"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="100" value="75"><output class="volume-value" for="volume" id="volume-value">75%</output></div>
+          <div class="pad-settings">
+            <button type="button" class="btn" id="touch-toggle" aria-controls="controllers" aria-pressed="false">Touch controls</button>
+            <button type="button" class="btn" id="p2-toggle" aria-controls="controller-p2" aria-pressed="false">Player 2</button>
+            <span id="gamepad-status" role="status">Gamepads: none connected</span>
           </div>
-          <div class="pad-row">
-            <div class="dpad">
-              <button type="button" class="pad-btn up" data-btn="up" aria-label="Up">▲</button>
-              <button type="button" class="pad-btn left" data-btn="left" aria-label="Left">◀</button>
-              <button type="button" class="pad-btn down" data-btn="down" aria-label="Down">▼</button>
-              <button type="button" class="pad-btn right" data-btn="right" aria-label="Right">▶</button>
-            </div>
-            <div class="center-btns">
-              <button type="button" class="pill-btn" data-btn="select">SELECT</button>
-              <button type="button" class="pill-btn" data-btn="start">START</button>
-            </div>
-            <div class="abxy">
-              <button type="button" class="face-btn x-btn" data-btn="x" aria-label="X button">X</button>
-              <button type="button" class="face-btn y-btn" data-btn="y" aria-label="Y button">Y</button>
-              <button type="button" class="face-btn a-btn" data-btn="a" aria-label="A button">A</button>
-              <button type="button" class="face-btn b-btn" data-btn="b" aria-label="B button">B</button>
+        </div>
+        <div class="controllers" id="controllers" hidden>
+          <div class="controller" data-player="0" aria-label="Player 1 on-screen controller">
+            <div class="controller-head"><strong>P1</strong><span>Touch controller</span></div>
+            <div class="shoulders"><button type="button" class="shoulder-btn" data-btn="l" aria-label="L shoulder">L</button><button type="button" class="shoulder-btn" data-btn="r" aria-label="R shoulder">R</button></div>
+            <div class="pad-row">
+              <div class="dpad"><button type="button" class="pad-btn up" data-btn="up" aria-label="Up">▲</button><button type="button" class="pad-btn left" data-btn="left" aria-label="Left">◀</button><button type="button" class="pad-btn down" data-btn="down" aria-label="Down">▼</button><button type="button" class="pad-btn right" data-btn="right" aria-label="Right">▶</button></div>
+              <div class="center-btns"><button type="button" class="pill-btn" data-btn="select">SELECT</button><button type="button" class="pill-btn" data-btn="start">START</button></div>
+              <div class="abxy"><button type="button" class="face-btn x-btn" data-btn="x" aria-label="X button">X</button><button type="button" class="face-btn y-btn" data-btn="y" aria-label="Y button">Y</button><button type="button" class="face-btn a-btn" data-btn="a" aria-label="A button">A</button><button type="button" class="face-btn b-btn" data-btn="b" aria-label="B button">B</button></div>
             </div>
           </div>
         </div>
-      </div>
-
-      <section class="panel" id="showcase-panel" hidden>
-        <div class="panel-head">
-          <h2>Cartridge Shelf</h2>
-          <span class="panel-hint">Click a cartridge to insert</span>
-        </div>
-        <div class="games-grid" id="games-grid"></div>
-        <p class="compat-note" id="compat-note"></p>
       </section>
+      <aside class="panel" id="showcase-panel" aria-label="Cartridge library">
+        <div class="panel-head"><h2>Cartridge library</h2><span class="library-count" id="library-count"></span></div>
+        <div class="library-tools"><input type="search" id="library-search" aria-label="Search cartridges" placeholder="Search games…"><select id="mapper-filter" aria-label="Cartridge format"><option value="lorom">LoROM · standard</option><option value="hirom">HiROM · alternate</option><option value="all">All cartridge formats</option></select></div>
+        <div class="games-grid" id="games-grid"></div>
+        <p class="library-empty" id="library-empty">Loading library…</p>
+        <div class="archive"><a href="showcase.html">Explore the full showcase</a><p class="compat-note" id="compat-note"></p></div>
+      </aside>
+      <details class="help"><summary>Keyboard and gamepad controls</summary><div class="help-content">
+        <div><h3>Player 1</h3><dl><dt>Move</dt><dd><kbd>Arrows / WASD</kbd></dd><dt>A / B</dt><dd><kbd>X / K · Z / J</kbd></dd><dt>X / Y</dt><dd><kbd>I · U</kbd></dd><dt>L / R</dt><dd><kbd>Q · E</kbd></dd><dt>Start / Select</dt><dd><kbd>Enter · Space / Shift</kbd></dd><dt>Pause</dt><dd><kbd>P</kbd></dd></dl></div>
+        <div><h3>Player 2 (numeric keypad)</h3><dl><dt>Move</dt><dd><kbd>8 / 4 / 2 / 6</kbd></dd><dt>A / B</dt><dd><kbd>3 · 1</kbd></dd><dt>X / Y</dt><dd><kbd>9 · 7</kbd></dd><dt>L / R</dt><dd><kbd>/ · *</kbd></dd><dt>Start / Select</dt><dd><kbd>Enter · 0</kbd></dd><dt>Gamepads</dt><dd>Two independent ports</dd></dl></div>
+      </div></details>
     </main>
-
-    <footer>
-      <span id="gamepad-status" role="status">Gamepads: none connected</span><br>
-      Keyboard: Arrows/<code>WASD</code> (D-Pad) · <code>Z</code>/<code>J</code> (B) · <code>X</code>/<code>K</code> (A) · <code>U</code> (Y) · <code>I</code> (X) · <code>Q</code> (L) · <code>E</code> (R) · <code>Space</code>/<code>Shift</code> (Select) · <code>Enter</code> (Start) · <code>P</code> (Pause). Gamepads also supported.<br>
-      P2 keyboard (numeric keypad): <code>8/4/2/6</code> D-Pad · <code>1</code> (B) · <code>3</code> (A) · <code>7</code> (Y) · <code>9</code> (X) · <code>/</code> (L) · <code>*</code> (R) · <code>0</code> (Select) · keypad <code>Enter</code> (Start).<br>
-      Powered by <a href="https://github.com/harrowm/snes-rs">snes-rs</a> 0.2.0 (<code>MIT OR Apache-2.0</code>). Emulator playback does not establish physical console compatibility.
-    </footer>
+    <footer><span>Powered by <a href="https://github.com/harrowm/snes-rs">snes-rs</a> 0.2.0 · MIT / Apache-2.0</span><span>Native ROMs · Browser playback is not physical-console verification.</span></footer>
   </div>
 
   <script type="module">
@@ -376,7 +285,32 @@
     const scanToggle = document.getElementById('scan-toggle');
     const fullBtn = document.getElementById('full');
     const dragOverlay = document.getElementById('drag-overlay');
-    const showcasePanel = document.getElementById('showcase-panel');
+    const nowTitle = document.getElementById('now-title');
+    const nowMeta = document.getElementById('now-meta');
+    const preview = document.getElementById('preview');
+    const librarySearch = document.getElementById('library-search');
+    const mapperFilter = document.getElementById('mapper-filter');
+    const libraryCount = document.getElementById('library-count');
+    const libraryEmpty = document.getElementById('library-empty');
+    const volumeInput = document.getElementById('volume');
+    const volumeValue = document.getElementById('volume-value');
+    const controllers = document.getElementById('controllers');
+    const touchToggle = document.getElementById('touch-toggle');
+    const p2Toggle = document.getElementById('p2-toggle');
+    const firstController = controllers.querySelector('.controller');
+    const secondController = firstController.cloneNode(true);
+    secondController.dataset.player = '1';
+    secondController.id = 'controller-p2';
+    secondController.setAttribute('aria-label', 'Player 2 on-screen controller');
+    secondController.querySelector('.controller-head strong').textContent = 'P2';
+    secondController.hidden = true;
+    controllers.append(secondController);
+    const portButtons = [firstController, secondController].map(pad =>
+      new Map(Array.from(pad.querySelectorAll('[data-btn]'), b => [b.dataset.btn, b])));
+    let touchVisible = matchMedia('(pointer: coarse)').matches;
+    let dualTouch = false;
+    let volume = Number(volumeInput.value) / 100;
+    let focusMode = false;
     const gamesGrid = document.getElementById('games-grid');
     const compatNote = document.getElementById('compat-note');
 
@@ -410,6 +344,58 @@
     }));
     const gamepadSlots = [null, null];
     const activeBtnPointers = new Map();
+    const genreLabels = {
+      'action-rpg': 'Action RPG', 'platformer': 'Platformer', 'shmup': 'Scrolling shooter',
+      'mode7-racer': 'Mode 7 racer', 'run-and-gun': 'Run & gun · 1–2 players',
+    };
+    function gamePreview(file) {
+      const stem = file.replace(/_hirom\.sfc$/i, '.sfc').replace(/\.sfc$/i, '');
+      return /^[\w-]+$/.test(stem) ? './showcase/' + encodeURIComponent(stem) + '.png' : '';
+    }
+    function setPreview(file) {
+      const src = gamePreview(file);
+      preview.hidden = !src;
+      if (src) preview.src = src;
+      else preview.removeAttribute('src');
+    }
+    preview.addEventListener('error', () => { preview.hidden = true; });
+    function describeCartridge(file, title, layout, verified = false) {
+      nowTitle.textContent = title || file;
+      const game = catalog.get(file);
+      const meta = [genreLabels[game?.genre], layout || game?.mapper?.toUpperCase(), verified ? 'Hash verified' : ''].filter(Boolean);
+      nowMeta.textContent = meta.join(' · ') || 'Local cartridge';
+    }
+    function setTouchControls() {
+      controllers.hidden = !touchVisible;
+      secondController.hidden = !dualTouch;
+      controllers.classList.toggle('dual', dualTouch);
+      touchToggle.setAttribute('aria-pressed', String(touchVisible));
+      p2Toggle.setAttribute('aria-pressed', String(touchVisible && dualTouch));
+    }
+    function releaseTouch(player) {
+      for (const [id, pointer] of activeBtnPointers) {
+        if (player === undefined || pointer.player === player) {
+          for (const name of pointer.names) {
+            setButtonState(name, `ptr:${id}`, false, pointer.player);
+            const port = controllerPorts[pointer.player];
+            if (port.pressedSources.get(name).size === 0) port.tapFrames.delete(name);
+          }
+          activeBtnPointers.delete(id);
+        }
+      }
+    }
+    touchToggle.addEventListener('click', () => {
+      touchVisible = !touchVisible;
+      if (!touchVisible) releaseTouch();
+      setTouchControls();
+    });
+    p2Toggle.addEventListener('click', () => {
+      dualTouch = !(touchVisible && dualTouch);
+      if (!dualTouch) releaseTouch(1);
+      else touchVisible = true;
+      setTouchControls();
+    });
+    setTouchControls();
 
     function setStatus(text, kind = 'ok') {
       statusEl.textContent = text;
@@ -442,6 +428,7 @@
       const before = set.size > 0;
       if (down) set.add(source);
       else set.delete(source);
+      portButtons[player].get(name)?.classList.toggle('active', set.size > 0);
       // A touch or key tap can start and end between two requestAnimationFrame
       // callbacks. Preserve its rising edge through at least two SNES frames.
       if (!before && set.size > 0 && romLoaded && !paused) tapFrames.set(name, 2);
@@ -525,7 +512,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
           audioCtx = ctxA;
           if (emu) emu.set_sample_rate(ctxA.sampleRate);
           gainNode = ctxA.createGain();
-          gainNode.gain.value = muted ? 0 : 0.75;
+          gainNode.gain.value = muted ? 0 : volume;
           gainNode.connect(ctxA.destination);
           if (ctxA.audioWorklet) {
             const url = URL.createObjectURL(new Blob([AUDIO_WORKLET_SOURCE], { type: 'application/javascript' }));
@@ -594,6 +581,8 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
+        canvas.parentElement.style.aspectRatio = `${w} / ${h}`;
+        document.getElementById('resolution').textContent = `${w} × ${h} · NTSC`;
         imageData = ctx.createImageData(w, h);
       }
       const ptr = emu.frame_ptr();
@@ -605,12 +594,12 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
 
     function tick(ts) {
       requestAnimationFrame(tick);
+      if (!document.hidden) pollGamepad();
       if (!romLoaded || paused || document.hidden || !emu) { lastTs = ts; return; }
       if (!lastTs) lastTs = ts;
       const dt = Math.min(100, ts - lastTs);
       lastTs = ts;
       accMs = Math.min(accMs + dt, NTSC_FRAME_MS * 3);
-      pollGamepad();
       let stepped = false;
       while (accMs >= NTSC_FRAME_MS) {
         accMs -= NTSC_FRAME_MS;
@@ -647,7 +636,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
           if (visible) {
             booting = false;
             if (activeGeneration === loadGeneration) setStatus(playbackStatus());
-          } else if (bootFrames === 240 && activeGeneration === loadGeneration) {
+          } else if (bootFrames >= 240 && activeGeneration === loadGeneration && !statusEl.textContent.startsWith('Still waiting')) {
             setStatus(`Still waiting for video from ${activeLabel}. Try Reset if the screen stays blank.`, 'warn');
           }
         }
@@ -684,6 +673,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         const meta = emu.load_rom(bytes);
         const [title, layout] = String(meta).split('|');
         activeLabel = `${title || fileName} · ${layout || 'SNES'}`;
+        describeCartridge(fileName, title, layout, Boolean(expectedSha));
         clearInputs();
         pendingRom = null;
         activeVerified = Boolean(expectedSha);
@@ -707,6 +697,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         downloadRomBtn.disabled = false;
         captureFrameBtn.disabled = false;
         updateInsertedCart();
+        if (catalog.get(fileName)?.mapper === 'hirom' && mapperFilter.value === 'lorom') { mapperFilter.value = 'hirom'; filterLibrary(); }
         setStatus(`Booting ${activeLabel}…`, 'warn');
         canvas.focus();
       } catch (err) {
@@ -775,7 +766,12 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         } else {
           pendingRom = { bytes, fileName, expectedSha: verified ? expectedSha : '' };
           playTitle.textContent = label;
-          playDesc.textContent = 'Press Start Game to enable audio and boot the cartridge.';
+          describeCartridge(fileName, label, null, verified);
+          if (catalog.has(fileName)) setPreview(fileName);
+          else setPreview('');
+          if (catalog.get(fileName)?.mapper === 'hirom' && mapperFilter.value === 'lorom') { mapperFilter.value = 'hirom'; filterLibrary(); }
+          const genre = catalog.get(fileName)?.genre;
+          playDesc.textContent = genre === 'run-and-gun' ? 'Eight relay zones. Solo or simultaneous local co-op.' : 'Start the cartridge with native video and sound.';
           playBtn.hidden = false;
           playOverlay.hidden = false;
           setStatus(`Ready: ${label}`);
@@ -874,22 +870,50 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       muteBtn.textContent = muted ? 'Unmute' : 'Mute';
       clearAudioBuffer();
       if (!muted) void ensureAudio();
-      if (gainNode) gainNode.gain.value = muted ? 0 : 0.75;
+      if (gainNode) gainNode.gain.value = muted ? 0 : volume;
+    });
+    volumeInput.addEventListener('input', () => {
+      volume = Number(volumeInput.value) / 100;
+      volumeValue.textContent = `${volumeInput.value}%`;
+      if (gainNode) gainNode.gain.value = muted ? 0 : volume;
     });
     scanToggle.addEventListener('click', () => {
       const show = scanlines.hidden;
       scanlines.hidden = !show;
       scanToggle.setAttribute('aria-pressed', String(show));
     });
+    function updateFullscreen() {
+      const expanded = document.fullscreenElement === playDeck || focusMode;
+      fullBtn.textContent = expanded ? 'Exit fullscreen' : 'Fullscreen';
+      fullBtn.setAttribute('aria-pressed', String(expanded));
+    }
+    function setFocusMode(enabled) {
+      focusMode = enabled;
+      playDeck.classList.toggle('focus-mode', enabled);
+      document.body.classList.toggle('focus-mode-active', enabled);
+      updateFullscreen();
+    }
+    document.addEventListener('fullscreenchange', updateFullscreen);
     fullBtn.addEventListener('click', async () => {
+      if (focusMode) { setFocusMode(false); return; }
       try {
-        if (document.fullscreenElement) await document.exitFullscreen();
+        if (document.fullscreenElement === playDeck) await document.exitFullscreen();
         else if (playDeck.requestFullscreen) await playDeck.requestFullscreen();
-        else setStatus('Fullscreen is unavailable in this browser.', 'warn');
-      } catch (err) { setStatus('Fullscreen unavailable: ' + (err.message || err), 'warn'); }
+        else setFocusMode(true);
+      } catch { setFocusMode(true); }
+      if (romLoaded && !paused) canvas.focus({ preventScroll: true });
     });
+    // Pointer-activated utility buttons shouldn't leave the game unable to
+    // receive its keyboard controls. Keyboard users keep their native focus.
+    for (const btn of [muteBtn, scanToggle, touchToggle, p2Toggle]) {
+      btn.addEventListener('click', event => {
+        if (event.detail > 0 && romLoaded && !paused) canvas.focus({ preventScroll: true });
+      });
+    }
+
 
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && focusMode) { setFocusMode(false); fullBtn.focus(); return; }
       if (!romLoaded || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('button, a, input, textarea, select, [contenteditable]')) return;
       if (e.code === 'KeyP') { if (!e.repeat) pauseBtn.click(); return; }
       const player = Object.hasOwn(P2_CODE_TO_BTN, e.code) ? 1 : 0;
@@ -914,29 +938,57 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       }
     });
 
-    document.querySelectorAll('[data-btn]').forEach((btn) => {
-      const name = btn.dataset.btn;
-      const press = (e) => {
-        e.preventDefault();
-        ensureAudio();
-        btn.setPointerCapture?.(e.pointerId);
-        if (!romLoaded || paused) return;
-        activeBtnPointers.set(e.pointerId, btn);
-        btn.classList.add('active');
-        setButtonState(name, `ptr:${e.pointerId}`, true);
-      };
-      const release = (e) => {
-        const pid = e.pointerId;
-        if (activeBtnPointers.get(pid) !== btn) return;
-        activeBtnPointers.delete(pid);
-        if (![...activeBtnPointers.values()].includes(btn)) btn.classList.remove('active');
-        setButtonState(name, `ptr:${pid}`, false);
-      };
-      btn.addEventListener('pointerdown', press);
-      btn.addEventListener('pointerup', release);
-      btn.addEventListener('pointercancel', release);
-      btn.addEventListener('lostpointercapture', release);
-    });
+    // Each pointer owns its own set of buttons and physical player port.
+    // A captured D-pad pointer can slide between directions (including diagonals).
+    for (const [player, buttons] of portButtons.entries()) {
+      for (const [name, btn] of buttons) {
+        const dpad = btn.closest('.dpad');
+        const updatePointer = (event, pointer) => {
+          let next = [name];
+          if (dpad) {
+            const rect = dpad.getBoundingClientRect();
+            const x = (event.clientX - rect.left) / rect.width - .5;
+            const y = (event.clientY - rect.top) / rect.height - .5;
+            next = [];
+            if (x < -.16) next.push('left');
+            if (x > .16) next.push('right');
+            if (y < -.16) next.push('up');
+            if (y > .16) next.push('down');
+          }
+          const source = `ptr:${event.pointerId}`;
+          for (const old of pointer.names) if (!next.includes(old)) setButtonState(old, source, false, player);
+          for (const n of next) if (!pointer.names.has(n)) setButtonState(n, source, true, player);
+          pointer.names = new Set(next);
+        };
+        btn.addEventListener('pointerdown', event => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          void ensureAudio();
+          if (!romLoaded || paused) return;
+          const pointer = { btn, player, names: new Set() };
+          activeBtnPointers.set(event.pointerId, pointer);
+          btn.setPointerCapture?.(event.pointerId);
+          updatePointer(event, pointer);
+        });
+        btn.addEventListener('pointermove', event => {
+          const pointer = activeBtnPointers.get(event.pointerId);
+          if (pointer?.btn === btn && dpad) updatePointer(event, pointer);
+        });
+        const release = event => {
+          const pointer = activeBtnPointers.get(event.pointerId);
+          if (pointer?.btn !== btn) return;
+          for (const n of pointer.names) setButtonState(n, `ptr:${event.pointerId}`, false, player);
+          activeBtnPointers.delete(event.pointerId);
+        };
+        for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(event, release);
+        // Screen-reader and keyboard activation has no physical pointer.
+        btn.addEventListener('click', event => {
+          if (event.detail !== 0 || !romLoaded || paused) return;
+          setButtonState(name, 'accessibility', true, player);
+          setButtonState(name, 'accessibility', false, player);
+        });
+      }
+    }
 
     let dragDepth = 0;
     window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; dragOverlay.hidden = false; });
@@ -962,40 +1014,59 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       return `./roms/${file}${hash ? '?sha256=' + hash : ''}`;
     }
 
-    function buildCartridgeButton(game, index) {
+    function buildCartridgeButton(game) {
       const genre = String(game.genre || 'snes').toLowerCase();
       const mapper = String(game.mapper || 'lorom').toUpperCase();
       const titleText = String(game.title || game.file);
-      const code = `MS-${String(index + 1).padStart(2, '0')}`;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cart-btn';
       btn.dataset.file = game.file;
-      btn.dataset.genre = genre;
+      btn.dataset.mapper = mapper.toLowerCase();
+      btn.dataset.search = `${titleText} ${genreLabels[genre] || genre} ${mapper}`.toLowerCase();
       btn.setAttribute('aria-label', `Insert ${titleText} cartridge (${genre}, ${mapper})`);
+      const picture = document.createElement('span');
+      picture.className = 'cart-picture';
+      const img = document.createElement('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.src = gamePreview(game.file);
+      img.addEventListener('error', () => { img.hidden = true; });
+      picture.append(img);
       const label = document.createElement('span');
       label.className = 'cart-label';
-      const codeEl = document.createElement('span');
-      codeEl.className = 'cart-code';
-      codeEl.textContent = code;
       const titleEl = document.createElement('span');
       titleEl.className = 'cart-title';
-      titleEl.textContent = titleText;
+      titleEl.textContent = titleText.replace(/ \(HIROM\)$/i, '');
       const meta = document.createElement('span');
       meta.className = 'cart-meta';
-      const gEl = document.createElement('span');
-      gEl.textContent = genre;
-      const mEl = document.createElement('span');
-      mEl.textContent = mapper;
-      meta.append(gEl, mEl);
-      label.append(codeEl, titleEl, meta);
-      btn.appendChild(label);
+      meta.textContent = genreLabels[genre] || genre;
+      const mapperEl = document.createElement('span');
+      mapperEl.className = 'cart-mapper';
+      mapperEl.textContent = mapper + (Number.isSafeInteger(game.bytes) ? ` · ${Math.round(game.bytes / 1024)} KiB` : '');
+      label.append(titleEl, meta, mapperEl);
+      btn.append(picture, label);
       btn.addEventListener('click', () => {
         void ensureAudio();
         fetchAndLoadRom(cartridgeUrl(game), titleText, true, game.file, cartridgeHash(game));
+        if (matchMedia('(max-width: 760px)').matches) playDeck.scrollIntoView({ block: 'start', behavior: 'instant' });
       });
       return btn;
     }
+    function filterLibrary() {
+      const q = librarySearch.value.trim().toLowerCase();
+      const mapper = mapperFilter.value;
+      let visible = 0;
+      for (const btn of gamesGrid.children) {
+        btn.hidden = !(btn.dataset.search.includes(q) && (mapper === 'all' || mapper === btn.dataset.mapper));
+        if (!btn.hidden) visible++;
+      }
+      libraryCount.textContent = `${visible} / ${gamesGrid.children.length}`;
+      libraryEmpty.hidden = visible > 0;
+      libraryEmpty.textContent = gamesGrid.children.length ? 'No cartridges match. Try another search or format.' : 'No built-in cartridges available. Open a local ROM to play.';
+    }
+    librarySearch.addEventListener('input', filterLibrary);
+    mapperFilter.addEventListener('change', filterLibrary);
 
     const catalog = new Map();
     async function loadManifest() {
@@ -1005,11 +1076,10 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         const data = await resp.json();
         if (!Array.isArray(data.games) || data.games.length === 0) return;
         gamesGrid.textContent = '';
-        let idx = 0;
         for (const g of data.games) {
           if (!g || typeof g.file !== 'string' || !/^[\w.-]+\.sfc$/i.test(g.file)) continue;
           catalog.set(g.file, g);
-          gamesGrid.appendChild(buildCartridgeButton(g, idx++));
+          gamesGrid.appendChild(buildCartridgeButton(g));
         }
         if (gamesGrid.children.length === 0) return;
         updateInsertedCart();
@@ -1026,10 +1096,10 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         rel.href = 'https://github.com/medlabib/makeSNES/releases/latest';
         rel.textContent = 'Verified releases';
         compatNote.appendChild(rel);
-        showcasePanel.hidden = false;
+        filterLibrary();
       } catch {
         // Optional manifest absent in standalone mode.
-      }
+      } finally { filterLibrary(); }
     }
 
     try {
@@ -1065,6 +1135,10 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         void fetchAndLoadRom(hosted && game ? versioned.href : url.href,
           hosted && game ? game.title || name : name, false, name, hash);
       } catch (err) { setStatus('Invalid ROM URL: ' + (err.message || err), 'error'); }
+    } else if (!romUrl && !coreFailed && loadGeneration === initialGeneration) {
+      // Preload, never autoplay: the first run still needs a user gesture for audio.
+      const featured = catalog.get('iron_meridian.sfc') || Array.from(catalog.values()).find(g => g.mapper === 'lorom');
+      if (featured) void fetchAndLoadRom(cartridgeUrl(featured), featured.title || featured.file, false, featured.file, cartridgeHash(featured));
     }
   </script>
 </body>
