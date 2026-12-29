@@ -220,11 +220,31 @@ fn shmup_native_campaign() {
     assert!(rep.passed, "shmup campaign: {:?}", rep.checks);
     let replay = rep.checks.iter().find(|c| c.name == "emu_replay").unwrap();
     assert!(replay.samples.iter().any(|s| s.state == 1 && s.level == 0 && s.cam_x > 100 && s.px.checked_sub(s.cam_x) == Some(32)));
-    assert!(replay.samples.iter().any(|s| s.level == 0 && s.py < 100), "ship did not fly up");
+    assert!(replay.samples.iter().any(|s| s.state == 1 && s.level == 0 && s.py < 100), "ship did not fly up");
     assert!(replay.samples.iter().any(|s| s.stage_goal == 1 && s.stage_items >= 1));
     assert!(replay.samples.iter().any(|s| s.enemy_projectiles > 0), "no enemy fire");
     let metrics = replay.replay_metrics.as_ref().unwrap();
+    assert_eq!(metrics.frames_run, camp.frames);
     println!("Orbit Lantern pacing: {:?}", &metrics.stage_updates[..2]);
+    // Removing all gameplay fire must not bypass the guardian gate.
+    let mut no_fire = camp.clone();
+    no_fire.frames = 740;
+    no_fire.assertions.clear();
+    no_fire.inputs.retain(|i| i.start < 60);
+    let (blocked, samples, _) = makesnes::validate::run_replay(&rom, Some(&built.dbg), &no_fire, None).unwrap();
+    assert_eq!((blocked.reached_state, blocked.final_level), (1, 1), "boss gate bypassed without fire");
+    assert!(samples.iter().any(|s| s.state == 1 && s.level == 1 && s.cam_x == 256));
+    // A missed crystal is not a softlock: the final arena remains open.
+    let mut missed = no_fire;
+    missed.frames = 470;
+    missed.inputs.extend([
+        makesnes::validate::ReplayInput { start: 60, end: 158, buttons: vec!["up".into()] },
+        makesnes::validate::ReplayInput { start: 350, end: 389, buttons: vec!["down".into()] },
+        makesnes::validate::ReplayInput { start: 350, end: 357, buttons: vec!["left".into()] },
+    ]);
+    let (recovered, samples, _) = makesnes::validate::run_replay(&rom, Some(&built.dbg), &missed, None).unwrap();
+    assert!(samples.iter().any(|s| s.state == 1 && s.level == 0 && s.cam_x == 256 && s.stage_items == 0));
+    assert_eq!(recovered.final_level, 1, "final-screen crystal was not recoverable");
     assert!(makesnes::preview::capture_preview(&rom, &tmp.join("orbit.png"), "png", "shmup", None, 1).is_ok());
     fs::remove_dir_all(&tmp).unwrap();
 }

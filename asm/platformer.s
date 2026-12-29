@@ -1098,6 +1098,9 @@ spawn_player_shot:
     inx
     cpx #MAX_PROJ
     bne @find
+.if CFG_SHMUP
+    clc
+.endif
     rts
 @use:
     lda #1
@@ -1120,6 +1123,9 @@ spawn_player_shot:
     lda #45
     sta proj_ttl, x
     stz proj_from_e, x
+.if CFG_SHMUP
+    sec
+.endif
     rts
 
 update_projectiles:
@@ -1146,6 +1152,22 @@ update_projectiles:
     beq @kill
     dec proj_x_hi, x
 @chk_e:
+.if CFG_SHMUP
+    ; Shots beyond the current viewport cannot damage invisible formations.
+    lda proj_x_lo, x
+    sta tmp_w0
+    lda proj_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    lda tmp_w0
+    sec
+    sbc cam_x_lo
+    cmp #256
+    sep #$20
+    .a8
+    bcs @kill
+.endif
     phx
     lda proj_from_e, x
     beq @player_shot
@@ -1892,6 +1914,9 @@ update_play_hud_dynamic:
     sta tmp_w1+1
     jsr bg3_put_hex4
     jsr draw_stage_goal
+.if CFG_SHMUP
+    jsr shmup_hud
+.endif
     rts
 
 ; --- Render all sprites via OAM shadow buffer ---

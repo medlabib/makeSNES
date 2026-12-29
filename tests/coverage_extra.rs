@@ -767,6 +767,9 @@ fn shmup_planning_and_flight_level_contract() {
     let short = level::generate_campaign_level("shmup", 0, 2, 2, 3, 2);
     assert!(!short.has_boss);
     assert!(level::validate_shmup_level(&short, 1).is_ok());
+    let mut bad = short;
+    bad.start = (16, 7);
+    assert!(matches!(build::build_rom(&sp, Some(&[bad]), None, None, None), Err(e) if e.contains("shmup requires width")));
     let (chr, map) = art::build_bg2_starfield();
     assert_eq!((chr.len(), map.len()), (8192, 4096));
     assert_ne!(art::builtin_sprite_16("ship", 0), art::builtin_sprite_16("ship", 1));

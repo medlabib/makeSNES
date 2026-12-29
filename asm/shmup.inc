@@ -82,6 +82,7 @@ shmup_player:
     and #.lobyte(BTN_A | BTN_X)
     beq @player_done
     jsr spawn_player_shot
+    bcc @player_done
     lda #14
     sta fire_cd
     inc shots_fired
@@ -129,6 +130,8 @@ shmup_enemies:
     ; Move left at one or half a pixel per update; carry across pages.
     lda ent_kind, x
     cmp #ENT_WALKER
+    beq @drift
+    cmp #ENT_JUMPER
     beq @drift
     lda ent_timer, x
     and #1
@@ -230,4 +233,36 @@ shmup_finish:
     bne @done
     jsr advance_stage
 @done:
+    rts
+
+
+; Lives and boss HP occupy the second HUD row, separate from the crystal quota.
+shmup_hud:
+    lda #2
+    sta tmp1
+    lda #4
+    sta tmp2
+    lda #11
+    sta tmp0
+    lda #'L'
+    jsr bg3_putc
+    inc tmp0
+    lda #':'
+    jsr bg3_putc
+    inc tmp0
+    lda lives
+    jsr bg3_put_u8_2d
+    lda lvl_has_boss
+    beq @hud_done
+    lda #20
+    sta tmp0
+    lda #'B'
+    jsr bg3_putc
+    inc tmp0
+    lda #':'
+    jsr bg3_putc
+    inc tmp0
+    lda boss_hp
+    jsr bg3_put_u8_2d
+@hud_done:
     rts

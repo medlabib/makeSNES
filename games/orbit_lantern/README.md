@@ -7,6 +7,7 @@ dark orbit lanes and bring the last light home.
 - Hold A or X: repeat blaster fire.
 - Stage 1: gather at least one crystal. Sentries and skimmers defend the lane.
 - Stage 2: destroy the relay guardian. The camera stops scrolling in the final arena.
+- The HUD displays lives, crystal progress, and boss health.
 - Start: begin a new flight. B: resume a saved stage from the title screen.
 
 The ship, drones, starfield, stage layouts and story are authored for makeSNES.

@@ -61,7 +61,7 @@ See [`examples/level1.json`](../../examples/level1.json), [`examples/platformer_
 Use the same 14 rows with 32–128 columns. `P` must be in the first screen;
 ship/enemy lanes are rows 2–12 (zero-based). Use `.`, `o` (crystal),
 `^` (hazard), `c` / `b` (decoration), `P`, `X` (visual exit marker),
-`E` (drone), `F` / `J` (weaving skimmer), `T` (turret), and `G` (boss).
+`E` (drone), `F` (weaving skimmer) / `J` (faster weaving skimmer), `T` (turret), and `G` (boss).
 The compiler rejects platformer terrain and non-combat NPC/key entities.
 At most 16 enemies and one boss are supported; the boss must fit within the
 final viewport (rows 2–11). The scene scrolls automatically; stage completion

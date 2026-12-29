@@ -414,6 +414,9 @@ emu.addEventCallback(function()
 end, emu.eventType.inputPolled)
 
 emu.addEventCallback(function()
+  -- Mesen can deliver another callback before emu.stop takes effect.
+  -- Freeze evidence at the requested frame; never overwrite it.
+  if f >= 200 then return end
   f = f + 1
   local st = emu.getState()
   if st["ppu.bgMode"] and st["ppu.bgMode"] > 0 then bg_mode = st["ppu.bgMode"] end
@@ -556,6 +559,8 @@ pub fn run_replay(
     let shot_f = (target_f / 2).max(1);
     let _ = write!(lua, r#"
 emu.addEventCallback(function()
+  -- Stop is asynchronous: preserve the first exact-frame snapshot.
+  if f >= {target_f} then return end
   f = f + 1
   local st = emu.getState()
   if st["ppu.bgMode"] and st["ppu.bgMode"] > 0 then bg_mode = st["ppu.bgMode"] end
