@@ -282,6 +282,60 @@ fn shmup_native_campaign() {
 }
 
 #[test]
+fn rpg_guardian_projectiles_are_dodgeable() {
+    use makesnes::{art, mechanics, rules, validate};
+    let tmp = makesnes::make_private_temp_dir("ms_guardian_aim").unwrap();
+    let mut sp = spec::plan_from_idea("action-rpg guardian arena", Some(17));
+    sp.levels = 1;
+    sp.room_cols = Some(1);
+    sp.cutscenes.clear();
+    sp.dialogues.clear();
+    sp.endings.clear();
+    sp.stage_overrides.clear();
+    sp.rules = Some(rules::GameRules { player_hp: Some(5), lives: Some(5), ..Default::default() });
+    sp.mechanics = Some(mechanics::Mechanics {
+        boss_phases: vec![
+            mechanics::BossPhase { hp: 2, attack_ticks: 32 },
+            mechanics::BossPhase { hp: 1, attack_ticks: 24 },
+        ],
+        ..Default::default()
+    });
+    let mut lv = level::Level {
+        width: 16, height: 14, grid: vec![art::MT_EMPTY; 16 * 14],
+        start: (3, 7), exit: (14, 7),
+        entities: vec![level::EntitySpawn { kind: level::ENT_BOSS, x: 12, y: 7 }],
+        has_boss: true,
+    };
+    lv.set(14, 7, art::MT_EXIT);
+    let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+    let rom = tmp.join("guardian.sfc");
+    fs::write(&rom, &built.rom).unwrap();
+    let stationary: validate::ReplaySpec = serde_json::from_value(serde_json::json!({
+        "frames": 200, "sample_every": 2,
+        "inputs": [{"start": 22, "end": 26, "buttons": ["start"]}],
+        "assertions": [{"metric":"boss_phase_mask","eq":1},{"metric":"boss_shots","min":1},{"metric":"lag_total","eq":0}]
+    })).unwrap();
+    let (m, danger, checks) = validate::run_replay(&rom, Some(&built.dbg), &stationary, None).unwrap();
+    assert!(checks.iter().all(|c| c.passed), "{checks:?}");
+    assert_eq!(m.reached_state, 1);
+    assert!(danger.iter().any(|s| s.state == 1 && s.boss_warning == 1 && s.boss_attack_clock <= 12));
+    assert!(danger.iter().any(|s| s.state == 1 && s.px == 48 && s.boss_hp == 3 && s.enemy_projectiles > 0));
+    assert!(danger.iter().any(|s| s.state == 1 && s.px == 48 && s.boss_hp == 3 && s.hp < 5),
+        "stationary player was not hurt by a boss projectile");
+    // Move perpendicular to the first-phase straight bolt before it fires;
+    // only the boss is present, so damage cannot be attributed to another foe.
+    let mut dodge = stationary;
+    dodge.inputs.push(validate::ReplayInput { start: 34, end: 55, buttons: vec!["down".into()] });
+    let (m, safe, checks) = validate::run_replay(&rom, Some(&built.dbg), &dodge, None).unwrap();
+    assert!(checks.iter().all(|c| c.passed), "{checks:?}");
+    assert_eq!(m.reached_state, 1);
+    assert!(safe.iter().any(|s| s.state == 1 && s.py >= 150 && s.enemy_projectiles > 0));
+    assert!(safe.iter().filter(|s| s.state == 1).all(|s| s.hp == 5 && s.boss_hp == 3),
+        "correctly dodged bolts inflicted damage or hurt the guardian");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
 fn mode7_native_race_campaign() {
     let tmp = makesnes::make_private_temp_dir("ms_race").unwrap();
     let base = Path::new("games/dawn_relay");

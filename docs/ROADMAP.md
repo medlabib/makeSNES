@@ -71,5 +71,5 @@ Further native genre expansion and physical-hardware verification remain separat
   patterns. One guardian per stage; bounded enemy projectile slots.
 - RPG enemy bolts have room ownership and cannot damage their own side; player
   magic bolts stop at the first target.
-- Orbit Lantern demonstrates three native phases; Chrono Blade and Aether Crown each demonstrate two. Strict campaign replays assert that every phase was entered.
+- Orbit Lantern demonstrates three native phases; Chrono Blade and Aether Crown each demonstrate two. Strict campaign replays assert that every phase was entered and a boss projectile actually spawned. An isolated RPG replay compares a stationary player taking damage with a player dodging the same volley.
 - Next: deeper combat (enemy windups, hit reactions and arena design), then native JRPG/tactics.

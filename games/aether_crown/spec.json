@@ -102,11 +102,11 @@
     "boss_phases": [
       {
         "hp": 1,
-        "attack_ticks": 60
+        "attack_ticks": 24
       },
       {
         "hp": 1,
-        "attack_ticks": 40
+        "attack_ticks": 16
       }
     ]
   },

@@ -86,6 +86,10 @@
     {
       "metric": "boss_phase_mask",
       "eq": 7
+    },
+    {
+      "metric": "boss_shots",
+      "min": 1
     }
   ]
 }

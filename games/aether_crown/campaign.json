@@ -18,6 +18,7 @@
   "assertions": [
     {"metric": "reached_state", "eq": 3},
     {"metric": "boss_phase_mask", "eq": 3},
+    {"metric": "boss_shots", "min": 1},
     {"metric": "lag_total", "eq": 0},
     {"metric": "spc_heartbeat", "min": 1},
     {"metric": "spc_kon_count", "min": 1},
