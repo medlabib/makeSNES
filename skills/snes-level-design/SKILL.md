@@ -8,3 +8,8 @@ description: Author 14-row SNES 16x16 metatile campaigns in ASCII or JSON for pl
 - **Platformer Legend**: `#` ground, `B` brick, `=` one-way, `^` spikes, `S` spring, `?` question block, `C` checkpoint, `o` item, `E`/`F`/`J`/`T`/`G` enemies/boss, `P` start, `X` exit, `c` arch, `b` bush.
 - **Action-RPG Legend**: `room_cols` × 16 wide (`16×14` per room), `#` wall, `~` water, `T` tree, `D` locked door, `K` key, `C` chest, `N` NPC, `o` gem, `E`/`F`/`G` enemies/boss, `P` start, `X` exit.
 - **CLI**: `cargo run -q -- level --genre platformer --levels 3 --screens 4 -o levels.txt`
+
+- **Native stage rules:** stage overrides are one-based. Use `pickup_goal` (0..99; zero disables the global collect objective), `enemy_hp` (1..8), genre-compatible `enemy_behavior`, `theme`, `song` (0..2), and platformer-only `drop_through`. The compiler rejects goals greater than the available authored pickups (RPG chests count).
+- **Enemy markers:** generic `E` inherits the stage default, then the global mechanics default; explicit `F`/`J`/`T` remain authored (RPG `T` is a tree). Platformer jumpers hop and turrets shoot. RPG guards pursue around a free axis without opening doors; they do not perform full pathfinding.
+- **Design progression:** teach a mechanic in stage 1, combine it with a new hazard or enemy in stage 2, and test mastery in the final boss stage. Keep starts, exits, pickups and room crossings reachable. Generated RPGs support one to four rooms; generated platformer pits remain at most two tiles wide.
+- **Regression:** author a controller replay that actually collects the required goals and clears every stage. See the two original campaigns in `games/`.

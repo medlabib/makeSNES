@@ -30,3 +30,9 @@ cargo test -q --locked
 - **65C816 (`asm/*.s`)**: Keep `A=8, X/Y=16, DB=$80` at subroutine boundaries, pack OBJ 16x16 sprites into the 16-tile-wide grid (`T, T+1, T+$10, T+$11`), preserve `frame_wait_ready` as a debug-only label with zero ROM instrumentation.
 - **Binaries**: Never commit `*.sfc`, `*.smc`, `*.dbg`, `*.profraw`, or `*.profdata`.
 - **Security**: Preserve `resolve_in_root` sandboxing and bounded file/PNG/line limits in `src/mcp.rs` and `src/lib.rs`.
+
+## Campaign design contract
+
+- Write original games with readable goals, difficulty progression, and distinct stages. Prefer native stage rules over unsupported metadata. See `docs/wiki/GameSpec-Reference.md`.
+- Test pickup gates, enemy movement, conditional intermissions, and final victory using actual controller inputs. Derive stage pacing windows from measured successful campaigns.
+- Keep full-campaign rendered logic and NMI deadlines enforced; do not lower budgets or hide transition work to obtain a green result. Intentional forced-blank frames are reported separately.

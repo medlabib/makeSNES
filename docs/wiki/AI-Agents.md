@@ -27,3 +27,7 @@ gemini extensions install https://github.com/medlabib/makeSNES
 - `snes-level-design` — 14-row ASCII/JSON grids, 16-entity caps, dungeon key/door reachability
 - `snes-storytelling` — 95-glyph mixed-case `28×4` translucent BG3 dialog, 128 story flags, cutscenes, endings
 - `snes-game-qa` — strict Mesen 2.1.1 smoke + full-campaign replay verification, scanline/cycle budgets
+
+## Authoring a complete campaign
+
+Start with the original, editable `games/chrono_blade` and `games/aether_crown` examples: stage rules and palettes, actual pickup gates and native enemy behaviors, conditional story beats, and controller-based regression scripts. Build your own stages rather than only reskinning a generic template. Use the [GameSpec reference](GameSpec-Reference.md) to author overrides, and the [CLI reference](CLI-Reference.md) to collect pacing and timing evidence. A ROM that boots is not necessarily a completable game.
