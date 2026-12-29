@@ -1464,7 +1464,10 @@ fn native_race_seed_sweep_drives_both_mappers() {
         assert_eq!(q.stages.len(), 3);
         assert!(q.stages.iter().all(|s| {
             let r = s.race.as_ref().unwrap();
-            s.unique_tiles >= 20 && r.peak_speed == 8 && r.boosts > 0 && r.road_samples > 0 && r.offroad_permille <= 50
+            // Four-frame sampling skips intervening tiles at speed 8.
+            // Require near-full measured distance, not impossible full coverage.
+            s.unique_tiles >= 16 && r.distance_reached >= 450 && r.peak_speed == 8
+                && r.boosts > 0 && r.road_samples > 0 && r.offroad_permille <= 50
         }), "{q:?}");
         assert!(c.replay.as_ref().unwrap().inputs.iter().any(|i| i.buttons.iter().any(|b| b == "left" || b == "right")));
         let m = c.metrics.as_ref().unwrap();

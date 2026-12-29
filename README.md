@@ -101,7 +101,7 @@ cargo run -q -- mcp --root .
 ```
 
 The sweep is an opt-in authoring check for generated progression RPGs and
-Mode 7 racers. It ranks quest seeds by sampled exploration, damage, stalls and
+Mode 7 racers. It reports sampled exploration and ranks quest seeds by damage, stalls and
 pace, and race seeds by road contact, boosts, clock margin and stalls. Winning
 controller recordings are independently replayed. Its JSON includes each ROM hash, observed
 stage metrics, a reusable replay and any rejection reason. A failed pilot run is

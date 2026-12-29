@@ -21,8 +21,8 @@ pub fn generate(stage: usize, screens: u8, seed: u64) -> Level {
     let variant = seed >> 1;
     let period = (12 - stage.min(3) * 2) as i32 + (variant % 3) as i32;
     let phase = ((variant / 3) % period as u64) as i32;
-    let boost_interval = 17 + (variant / 9 % 4) as usize;
-    let boost_offset = 9 + (variant / 36 % 4) as usize;
+    let boost_interval = 17 + (variant % 4) as usize;
+    let boost_offset = 9 + (variant / 4 % 4) as usize;
     let direction = if (seed.wrapping_add(stage as u64) & 1) == 0 { 1 } else { -1 };
     for x in 1..width {
         // Gradual changes: no adjacent centreline jumps greater than one tile.

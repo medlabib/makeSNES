@@ -1276,6 +1276,7 @@ fn race_seed_profiles_and_sampled_quality() {
     use makesnes::{quality, race, validate::{ReplayMetrics, ReplaySample}};
     // Multiple seeds must represent distinct routes, not just different ROM hashes.
     let mut profiles = std::collections::BTreeSet::new();
+    let mut boost_profiles = std::collections::BTreeSet::new();
     for seed in 0..8 {
         let map = race::generate(2, 8, seed);
         let track = race::compile_track(&map).unwrap();
@@ -1283,7 +1284,9 @@ fn race_seed_profiles_and_sampled_quality() {
         assert_eq!(track.centers, repeat.centers);
         assert_eq!(track.flags, repeat.flags);
         assert!(profiles.insert((track.centers, track.flags)));
+        boost_profiles.insert(track.flags);
     }
+    assert_eq!(boost_profiles.len(), 4);
     for stage in [0, 1, 2, 31] {
         for seed in [0, 1, 7, 77, 65535, u64::MAX] {
             for screens in [2, 4, 8] {
