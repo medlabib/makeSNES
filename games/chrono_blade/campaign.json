@@ -22,8 +22,11 @@
     {"metric": "lag_total", "eq": 0},
     {"metric": "spc_heartbeat", "min": 1},
     {"metric": "spc_kon_count", "min": 1},
-    {"metric": "stage_1_updates", "min": 1},
-    {"metric": "stage_2_updates", "min": 1},
-    {"metric": "stage_3_updates", "min": 1}
+    {"metric": "stage_1_updates", "min": 118, "max": 190},
+    {"metric": "stage_2_updates", "min": 138, "max": 220},
+    {"metric": "stage_3_updates", "min": 220, "max": 350},
+    {"metric": "max_rendered_logic_cycles", "min": 1, "max": 305000},
+    {"metric": "max_nmi_cycles", "min": 1, "max": 51704},
+    {"metric": "forced_blank_updates", "min": 1}
   ]
 }

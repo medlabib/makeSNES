@@ -97,3 +97,13 @@ window. Unknown metrics and absent stage evidence fail assertions rather than
 passing as zero. Per-frame samples include the stage pickup counter, goal,
 theme index, selected cutscene index and ordinary enemy health configuration.
 Pacing is measured from native debug execution labels, not elapsed wall time.
+
+
+Strict campaign validation additionally fails if instrumented main-loop work on
+rendered frames exceeds 305,000 master clocks, or NMI work plus a conservative
+128-clock interrupt-entry/return allowance exceeds 51,832. Intentional
+forced-blank upload frames are counted separately and remain visible in the
+report; the raw gameplay peak and lag counter are retained. Replay assertions
+can target `max_rendered_logic_cycles`, `rendered_updates`, and
+`forced_blank_updates`. Timing requires the matching generated debug file.
+This is emulator timing evidence, not verification on physical hardware.

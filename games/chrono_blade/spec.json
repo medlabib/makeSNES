@@ -78,14 +78,16 @@
       "theme": "twilight",
       "song": 0,
       "pickup_goal": 1,
-      "drop_through": true
+      "drop_through": true,
+      "enemy_behavior": "jumper"
     },
     {
       "stage": 2,
       "theme": "emerald",
       "song": 1,
       "pickup_goal": 1,
-      "drop_through": true
+      "drop_through": true,
+      "enemy_hp": 2
     },
     {
       "stage": 3,

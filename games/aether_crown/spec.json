@@ -111,13 +111,15 @@
       "stage": 1,
       "theme": "emerald",
       "song": 0,
-      "pickup_goal": 1
+      "pickup_goal": 1,
+      "enemy_behavior": "guard"
     },
     {
       "stage": 2,
       "theme": "cavern",
       "song": 1,
-      "pickup_goal": 1
+      "pickup_goal": 1,
+      "enemy_hp": 2
     },
     {
       "stage": 3,

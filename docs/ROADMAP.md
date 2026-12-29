@@ -30,3 +30,10 @@ PPU timing deadlines, and physical-hardware verification remain separate work.
 - RPG guards pursue without entering walls, water, or closed doors; ordinary patrols respect room collision.
 - Seeded RPG layouts and progressive safe platformer pit spacing; one-room RPGs include a final boss.
 - Mesen records native first-enemy coordinates and enemy shots, plus campaign update and timing evidence in validation reports.
+
+
+### P10 — Whole-campaign timing and replay pacing
+
+- Rendered-loop cycle deadlines and NMI budget are checked for the entire strict campaign, including non-gameplay rendering. Intentional forced-blank uploads are explicitly measured separately.
+- Both showcases use native stage enemy progression; regression windows are based on measured stage completion updates instead of boot-only checks.
+- Detailed timing and assertion evidence is printed in release logs and preserved in per-cartridge verification reports.

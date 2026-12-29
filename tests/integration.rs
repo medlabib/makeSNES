@@ -194,6 +194,7 @@ fn showcase_games_build_and_campaign_regression() {
             serde_json::from_str(&fs::read_to_string(base.join("campaign.json")).unwrap()).unwrap();
         let rep = makesnes::validate::validate_rom(&rom_p, Some(&built.dbg), Some(&sp), genre, true, None, Some(&camp), None).unwrap();
         assert!(rep.passed, "{dir} failed campaign validation: {:?}", rep.checks);
+        assert!(rep.checks.iter().any(|c| c.name == "emu_replay_timing" && c.status == "pass"));
         let replay = rep.checks.iter().find(|c| c.name == "emu_replay").unwrap();
         assert!(replay.samples.iter().any(|s| s.stage_goal == 1 && s.stage_items >= 1), "{dir}: no collected goal observed");
         assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1), "{dir}: second-stage theme never loaded");
@@ -486,10 +487,11 @@ fn stage_pickup_gates_and_conditional_cutscenes_are_native() {
             let rp: validate::ReplaySpec = serde_json::from_value(serde_json::json!({
                 "frames":180, "sample_every":5, "inputs":inputs,
                 "assertions":[{"metric":"stage_1_updates","min":1},{"metric":"stage_2_updates","eq":0},{"metric":"typo","eq":0},
-                    {"metric":"max_logic_cycles","min":1},{"metric":"max_nmi_cycles","min":1}]
+                    {"metric":"max_logic_cycles","min":1},{"metric":"max_nmi_cycles","min":1},{"metric":"max_rendered_logic_cycles","min":1},
+                    {"metric":"rendered_updates","min":1},{"metric":"forced_blank_updates","min":1}]
             })).unwrap();
             let (m, samples, checks) = validate::run_replay(&rom, Some(&built.dbg), &rp, None).unwrap();
-            assert!(checks[0].passed && !checks[1].passed && !checks[2].passed && checks[3].passed && checks[4].passed);
+            assert!(checks[0].passed && !checks[1].passed && !checks[2].passed && checks[3].passed && checks[4].passed && checks[5].passed && checks[6].passed && checks[7].passed);
             assert_eq!(m.final_level, u8::from(collect), "{genre}: collect={collect}: {m:?}");
             assert!(samples.iter().any(|s| s.stage_goal == 1 && s.enemy_hp == 3));
             if collect {
@@ -538,6 +540,17 @@ fn native_enemy_behavior_and_collision() {
             "frames":260, "sample_every":2, "inputs":[{"start":22,"end":26,"buttons":["start"]}]})).unwrap();
         let (m, samples, _) = validate::run_replay(&rom, Some(&built.dbg), &replay, None).unwrap();
         assert_eq!(m.lag_total, 0);
+        if !rpg {
+            // A missing forced-blank boundary must never be reported as measured timing.
+            let uninstrumented = built.dbg.lines().filter(|line| !line.contains("name=\"level_force_blank\"")).collect::<Vec<_>>().join("\n");
+            for strict in [false, true] {
+                let rep = validate::validate_rom(&rom, Some(&uninstrumented), Some(&sp), genre, strict, None, Some(&replay), None).unwrap();
+                let timing = rep.checks.iter().find(|c| c.name == "emu_replay_timing").unwrap();
+                assert_eq!(timing.status, if strict { "fail" } else { "warn" });
+                assert!(timing.detail.contains("instrumented=false"));
+                if strict { assert!(!rep.passed); }
+            }
+        }
         let play: Vec<_> = samples.iter().filter(|s| s.state == 1).collect();
         assert!(!play.is_empty());
         assert!(play.iter().all(|s| s.first_enemy_kind == level::ENT_JUMPER));

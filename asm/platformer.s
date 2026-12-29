@@ -1551,6 +1551,7 @@ load_level:
 @no_ents:
 
     ; Disable NMI/HDMA during forced-blank VRAM upload so lag_count stays 0.
+level_force_blank:
     stz NMITIMEN
     stz HDMAEN
     lda #$80

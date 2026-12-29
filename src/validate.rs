@@ -12,6 +12,8 @@ use std::process::Command;
 
 pub const MAX_NTSC_LOGIC_CYCLES: u32 = 305_000;
 pub const MAX_NTSC_NMI_CYCLES: u32 = 51_832;
+/// Allow for interrupt entry and RTI, outside the debug callback interval.
+pub const NMI_EDGE_ALLOWANCE: u32 = 128;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct CheckResult {
@@ -68,6 +70,11 @@ pub struct ReplayMetrics {
     pub final_score: u16,
     /// One-based stage slots, counts of completed non-dialogue gameplay updates.
     pub stage_updates: Vec<u32>,
+    /// Main-loop work on frames without an intentional forced-blank upload.
+    pub max_rendered_logic_cycles: u32,
+    pub rendered_updates: u32,
+    pub forced_blank_updates: u32,
+    pub timing_instrumented: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -496,6 +503,8 @@ pub fn run_replay(
     let wait_a = syms.get("frame_wait_ready").copied().unwrap_or(0);
     let nmi_a = syms.get("nmi_handler").copied().unwrap_or(0);
     let nret_a = syms.get("nmi_return").copied().unwrap_or(0);
+    let blank_a = syms.get("level_force_blank").or_else(|| syms.get("upload_active_room")).copied().unwrap_or(0);
+    let timing_instrumented = syms.contains_key("frame_logic_start") && logic_a > 0 && wait_a > 0 && nmi_a > 0 && nret_a > 0 && blank_a > 0;
 
     let tmp = crate::make_private_temp_dir("makesnes_replay")?;
     let metrics_path = tmp.join("replay.json");
@@ -507,10 +516,14 @@ pub fn run_replay(
     let _ = writeln!(lua, "local f, max_spr, max_tiles, lag_total, prev_lag, bg_mode, hdma_seen = 0, 0, 0, 0, 0, 0, false");
     let _ = writeln!(lua, "local logic_peak, nmi_peak, logic_s, nmi_s = 0, 0, nil, nil");
     let _ = writeln!(lua, "local samples, stage_updates, logic_stage = {{}}, {{}}, nil");
+    let _ = writeln!(lua, "local rendered_peak, rendered_updates, blank_updates, blanked, was_play = 0, 0, 0, false, false");
+    if blank_a > 0 {
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then blanked = true end end, emu.callbackType.exec, 0x{blank_a:06X})");
+    }
     let _ = writeln!(lua, "for i=1,32 do stage_updates[i]=0 end");
     if logic_a > 0 && wait_a > 0 {
-        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = (emu.read({st_a}, emu.memType.snesWorkRam) == 1) and emu.getState().masterClock or nil; logic_stage = logic_s and emu.read({lv_a}, emu.memType.snesWorkRam)+1 or nil; if emu.read(0x33, emu.memType.snesWorkRam) ~= 0 then logic_stage=nil end end, emu.callbackType.exec, 0x{logic_a:06X})");
-        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if d > logic_peak then logic_peak = d end; logic_s = nil; if logic_stage and logic_stage <= 32 and emu.read({lv_a}, emu.memType.snesWorkRam)+1 == logic_stage and emu.read({st_a}, emu.memType.snesWorkRam) == 1 and emu.read(0x33, emu.memType.snesWorkRam) == 0 then stage_updates[logic_stage] = stage_updates[logic_stage]+1 end; logic_stage=nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = emu.getState().masterClock; blanked=false; was_play=emu.read({st_a}, emu.memType.snesWorkRam) == 1; logic_stage = was_play and emu.read({lv_a}, emu.memType.snesWorkRam)+1 or nil; if emu.read(0x33, emu.memType.snesWorkRam) ~= 0 then logic_stage=nil end end, emu.callbackType.exec, 0x{logic_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if was_play and d > logic_peak then logic_peak = d end; if blanked then blank_updates=blank_updates+1 else rendered_updates=rendered_updates+1; if d > rendered_peak then rendered_peak=d end end; logic_s = nil; if logic_stage and logic_stage <= 32 and emu.read({lv_a}, emu.memType.snesWorkRam)+1 == logic_stage and emu.read({st_a}, emu.memType.snesWorkRam) == 1 and emu.read(0x33, emu.memType.snesWorkRam) == 0 then stage_updates[logic_stage] = stage_updates[logic_stage]+1 end; logic_stage=nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
     }
     if nmi_a > 0 && nret_a > 0 {
         let nmi_vec = nmi_a & 0xFFFF;
@@ -579,13 +592,13 @@ emu.addEventCallback(function()
   if f >= {target_f} then
     local fh = io.open(out_file, "w")
     fh:write(string.format(
-      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"stage_updates":[%s]}},"samples":[%s]}}\n',
+      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s]}}\n',
       f, lag_total, max_spr, max_tiles, logic_peak, nmi_peak,
       emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
       bg_mode, tostring(hdma_seen),
       emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({sc_a}, emu.memType.snesWorkRam) + emu.read({sc_a}+1, emu.memType.snesWorkRam)*256,
-      table.concat(stage_updates, ","), table.concat(samples, ",")
+      table.concat(stage_updates, ","), rendered_peak, rendered_updates, blank_updates, "{timing_instrumented}", table.concat(samples, ",")
     ))
     fh:close()
     emu.stop(0)
@@ -617,6 +630,9 @@ end, emu.eventType.endFrame)
             "max_scanline_sprites" => Some(metrics.max_scanline_sprites as u32),
             "max_logic_cycles" => Some(metrics.max_logic_cycles),
             "max_nmi_cycles" => Some(metrics.max_nmi_cycles),
+            "max_rendered_logic_cycles" => Some(metrics.max_rendered_logic_cycles),
+            "rendered_updates" => Some(metrics.rendered_updates),
+            "forced_blank_updates" => Some(metrics.forced_blank_updates),
             "max_scanline_tiles" => Some(metrics.max_scanline_tiles as u32),
             metric => metric.strip_prefix("stage_").and_then(|s| s.strip_suffix("_updates"))
                 .and_then(|s| s.parse::<usize>().ok()).and_then(|n| n.checked_sub(1))
@@ -730,6 +746,16 @@ pub fn validate_rom(
                 && rm.max_scanline_tiles <= 34
                 && rm.spc_heartbeat > 0
                 && rm.spc_kon_count > 0;
+            let timing_ok = rm.timing_instrumented
+                && rm.rendered_updates > 0
+                && rm.max_rendered_logic_cycles > 0
+                && rm.max_rendered_logic_cycles <= MAX_NTSC_LOGIC_CYCLES
+                && rm.max_nmi_cycles > 0
+                && rm.max_nmi_cycles.saturating_add(NMI_EDGE_ALLOWANCE) <= MAX_NTSC_NMI_CYCLES;
+            checks.push(check("emu_replay_timing", if timing_ok { "pass" } else if strict { "fail" } else { "warn" },
+                format!("rendered logic={}/{} master; NMI incl. allowance={}/{} master; {} rendered and {} forced-blank updates; instrumented={}",
+                    rm.max_rendered_logic_cycles, MAX_NTSC_LOGIC_CYCLES, rm.max_nmi_cycles.saturating_add(NMI_EDGE_ALLOWANCE),
+                    MAX_NTSC_NMI_CYCLES, rm.rendered_updates, rm.forced_blank_updates, rm.timing_instrumented)));
             let mut cr = check("emu_replay", if all_ok { "pass" } else { "fail" }, format!("frames={}, state={}, level={}, score={}, lag={}", rm.frames_run, rm.reached_state, rm.final_level, rm.final_score, rm.lag_total));
             cr.samples = samples;
             cr.replay_metrics = Some(rm);
@@ -771,7 +797,7 @@ pub fn format_report_md(report: &ValidationReport) -> String {
     for c in &report.checks {
         if let Some(ref m) = c.replay_metrics {
             out.push_str("\n## Campaign evidence\n\n");
-            let _ = writeln!(out, "- Replay timing: logic peak {} master clocks, NMI peak {} master clocks (includes transition work in logic peak).", m.max_logic_cycles, m.max_nmi_cycles);
+            let _ = writeln!(out, "- Replay timing: rendered logic peak {} master clocks, all gameplay logic peak {}, NMI peak {} (+{} edge allowance); {} rendered updates and {} intentional forced-blank updates.", m.max_rendered_logic_cycles, m.max_logic_cycles, m.max_nmi_cycles, NMI_EDGE_ALLOWANCE, m.rendered_updates, m.forced_blank_updates);
             let _ = writeln!(out, "- Completed stage gameplay updates: {:?}", m.stage_updates.iter().enumerate().filter(|(_, n)| **n > 0).map(|(i, n)| (i + 1, *n)).collect::<Vec<_>>());
             out.push_str("\n| Assertion | Passed | Evidence |\n| --- | --- | --- |\n");
             for a in &c.assertion_results {
