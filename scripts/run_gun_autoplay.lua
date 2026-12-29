@@ -5,8 +5,8 @@ local auto_last_f, auto_last_mask = {-1,-1},{0,0}
 local auto_buttons={"a","b","x","y","l","r","start","select","up","down","left","right"}
 local function rd(a) return emu.read(a,emu.memType.snesWorkRam) end
 local function word(a) return rd(a)+256*rd(a+1) end
-local map, stage = {},-1
-local waypoints, targets = {},{}
+local map, stage, ready = {},-1,0
+local waypoints, targets, last_positions, stalled = {},{},{},{}
 local function pass(p,w)
     if p<0 or p>=w*16 then return false end
     local t=map[p]
@@ -43,7 +43,13 @@ local function decide(f,player)
     local w,level=rd(0x3D),rd(1)
     if w<32 or w>128 then return 0 end
     if level~=stage then
-        stage=level;map={};waypoints={};targets={}
+        -- The level index changes before forced-blank map upload finishes.
+        -- Wait for the native transition, rather than caching the previous
+        -- stage's partially overwritten world grid.
+        stage=level;ready=f+8;map={};waypoints={};targets={};last_positions={};stalled={}
+    end
+    if f<ready then return 0 end
+    if next(map)==nil then
         for p=0,w*16-1 do map[p]=rd(0x2000+p) end
     end
     local cam=word(0x1A)
@@ -51,6 +57,15 @@ local function decide(f,player)
     local weapon=player==1 and 0xCA or 0xC8
     local aimx,aimy=player==1 and 0xB7 or 0xC6,player==1 and 0xB8 or 0xC7
     local wy=cam+py
+    local pos=wy*256+px
+    if last_positions[player]==pos then stalled[player]=(stalled[player] or 0)+1 else stalled[player]=0 end
+    last_positions[player]=pos
+    if stalled[player]==30 then
+        -- Refresh stale route waypoints from live WRAM. Never alter game RAM.
+        for p=0,w*16-1 do map[p]=rd(0x2000+p) end
+        waypoints[player]=nil
+        stalled[player]=0
+    end
     local x,y=math.floor((px+8)/16),math.floor((wy+8)/16)
     local origin=y*16+x
     local bottom=math.min(w-1,math.floor((cam+207)/16))
