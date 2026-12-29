@@ -11,6 +11,10 @@ permissions:
 jobs:
   test-and-coverage:
     runs-on: ubuntu-24.04
+    env:
+      # Mesen runs native emulation in child processes; cap concurrent tests
+      # to limit memory and CPU contention on shared runners.
+      RUST_TEST_THREADS: '2'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -27,7 +31,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test suite
-        run: cargo test --locked
+        run: |
+          cargo test --locked -- --skip iron_full_campaign_record_and_replay
+          # This long, six-replay campaign is deliberately isolated from seed sweeps.
+          cargo test --locked --test integration iron_full_campaign_record_and_replay -- --exact
       - name: Build and test browser cartridges
         run: |
           cargo build --locked --release
@@ -51,8 +58,10 @@ jobs:
           set -euo pipefail
           LLVM_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin"
           rm -rf target/cov && mkdir -p target/cov
-          RUSTFLAGS="-C instrument-coverage" LLVM_PROFILE_FILE="${PWD}/target/cov/ms-%p-%m.profraw" \
-            cargo test --locked --no-fail-fast --quiet
+          export RUSTFLAGS="-C instrument-coverage"
+          export LLVM_PROFILE_FILE="${PWD}/target/cov/ms-%p-%m.profraw"
+          cargo test --locked --no-fail-fast --quiet -- --skip iron_full_campaign_record_and_replay
+          cargo test --locked --test integration --quiet iron_full_campaign_record_and_replay -- --exact
           "${LLVM_BIN}/llvm-profdata" merge -sparse target/cov/*.profraw -o target/cov/merged.profdata
           OBJS=()
           SEEN=""

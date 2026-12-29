@@ -1177,7 +1177,7 @@ fn native_generated_seed_sweep_records_and_replays() {
     let report_path = dir.join("sweep.json");
     fs::write(&path, serde_json::to_vec(&sp).unwrap()).unwrap();
     let result = bin().args(["sweep", "--spec"]).arg(&path).args(["--seeds","1","--frames","1800","-o"]).arg(&report_path).output().unwrap();
-    assert!(result.status.success(), "stdout: {}; stderr: {}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
+    assert!(result.status.success(), "status: {}; stdout: {}; stderr: {}", result.status, String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
     let value: serde_json::Value = serde_json::from_slice(&fs::read(&report_path).unwrap()).unwrap();
     assert_eq!(value["selected_seed"], 1);
     assert_eq!(value["candidates"][0]["replay_verified"], true);
