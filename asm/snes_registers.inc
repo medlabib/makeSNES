@@ -281,6 +281,8 @@ ent_dir      = $0D50 ; 16B
 ent_timer    = $0D60 ; 16B
 ent_state    = $0D70 ; 16B
 ent_room     = $0D80 ; 16B
+ent_action   = $0E00 ; 16B, ordinary enemy idle/windup/recovery/stagger
+ent_action_t = $0E10 ; 16B, remaining active gameplay updates
 
 ; Projectiles (4 slots)
 MAX_PROJ     = 4

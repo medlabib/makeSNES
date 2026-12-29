@@ -123,9 +123,9 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
 | Campaign replay | What it checks |
 | --- | --- |
 | [Dawn Relay](games/dawn_relay/campaign.json) | Mode 7 PPU, real steering/throttle, boost, timer, two themed legs and final victory |
-| [Chrono Blade](games/chrono_blade/campaign.json) | 3 parallax stages, collection gates, stage-specific enemies/health/themes, two-phase Sentinel boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
+| [Chrono Blade](games/chrono_blade/campaign.json) | 3 parallax stages, collection gates, stage-specific enemies/health/themes, telegraphed turret attacks, two-phase Sentinel boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
 | [Orbit Lantern](games/orbit_lantern/campaign.json) | Automatic scrolling, four-direction flight, crystal quota, enemy shots, three-phase final-arena boss and victory |
-| [Aether Crown](games/aether_crown/campaign.json) | 3 multi-room realms, shard gates, wall-aware guards, conditional NPC/story flags, two-phase Sovereign boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
+| [Aether Crown](games/aether_crown/campaign.json) | 3 multi-room realms, shard gates, wall-aware guards with dodgeable windups and interruptible attacks, conditional NPC/story flags, two-phase Sovereign boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
 
 ## What Validation Means
 

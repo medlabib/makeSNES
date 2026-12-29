@@ -13,6 +13,7 @@
 .include "story_runtime.inc"
 BOSS_RPG = 0
 .include "boss_runtime.inc"
+.include "enemy_runtime.inc"
 
 ; --- Game boot & Title Screen ---
 game_boot:
@@ -1261,7 +1262,14 @@ hit_enemies_with_proj:
     bra @hit_done
 @normal_hit:
     dec ent_hp, x
-    bne @hit_done
+    beq @normal_kill
+.if MECH_ENEMY_COMBAT
+    jsr enemy_stagger
+    lda #4
+    jsr spc_play_sfx
+.endif
+    bra @hit_done
+@normal_kill:
     stz ent_kind, x
     jsr add_score_10
     lda #4
@@ -1303,12 +1311,31 @@ hit_player_with_proj:
 @done:
     rts
 
-; A turret fires only within 192 world pixels, every 64 gameplay updates,
-; using the existing bounded projectile pool. Reserve at least one player slot.
+; A turret uses a bounded projectile pool, with slot 0 reserved for the
+; player. Legacy turrets fire every 64 updates; authored turrets telegraph.
 turret_fire:
+.if MECH_ENEMY_COMBAT
+    jsr turret_range
+    bcs @done
+    lda ent_y, x
+    sec
+    sbc py_lo
+    clc
+    adc #24
+    cmp #48
+    bcs @done
+    jsr enemy_begin_attack
+@done:
+    rts
+.else
     lda ent_timer, x
     and #$3F
-    bne @done
+    beq turret_launch
+    rts
+.endif
+
+; Range is full world X, not an unsigned low-byte wrap.
+turret_range:
     lda ent_x_lo, x
     sta tmp_w0
     lda ent_x_hi, x
@@ -1323,6 +1350,10 @@ turret_fire:
     cmp #384
     sep #$20
     .a8
+    rts
+
+turret_launch:
+    jsr turret_range
     bcs @done
     ldy #1
 @slot:
@@ -1370,6 +1401,19 @@ update_entities:
     bne :+
     jmp @next
 :
+.if MECH_ENEMY_COMBAT
+    cmp #ENT_BOSS
+    beq @behavior
+    jsr enemy_action_tick
+    bcc @behavior
+    beq :+
+    ; The only authored platformer ranged attacker is a turret.
+    jsr turret_launch
+:
+    jmp @next
+@behavior:
+    lda ent_kind, x
+.endif
     inc ent_timer, x
     cmp #ENT_FLYER
     bne :+
@@ -1382,7 +1426,11 @@ update_entities:
     cmp #ENT_TURRET
     bne :+
     jsr turret_fire
+.if MECH_ENEMY_COMBAT
+    jmp @next
+.else
     jmp @col_p
+.endif
 :
     cmp #ENT_JUMPER
     bne @walker
@@ -1403,28 +1451,60 @@ update_entities:
     sta ent_y, x
     jmp @col_p
 @walker:
-    ; Walker patrols horizontally.
+    ; Walk at one pixel per two updates using full world coordinates.
+    ; Reverse at level boundaries rather than wrapping across a page.
     lda ent_timer, x
     and #$01
-    bne @col_p
+    bne @walk_done
     lda ent_dir, x
     bne @wl
-    inc ent_x_lo, x
+    lda ent_x_lo, x
+    sta tmp_w0
+    lda ent_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    inc tmp_w0
+    lda lvl_width
+    and #$00FF
+    dec a
+    asl a
+    asl a
+    asl a
+    asl a
+    cmp tmp_w0
+    sep #$20
+    .a8
+    bcc @turn_left
+    lda tmp_w0
+    sta ent_x_lo, x
+    lda tmp_w0+1
+    sta ent_x_hi, x
     lda ent_timer, x
     cmp #64
-    bcc @col_p
+    bcc @walk_done
+@turn_left:
     lda #1
     sta ent_dir, x
     stz ent_timer, x
-    bra @col_p
+    bra @walk_done
 @wl:
+    lda ent_x_lo, x
+    ora ent_x_hi, x
+    beq @turn_right
+    lda ent_x_lo, x
+    bne :+
+    dec ent_x_hi, x
+:
     dec ent_x_lo, x
     lda ent_timer, x
     cmp #64
-    bcc @col_p
+    bcc @walk_done
+@turn_right:
     stz ent_dir, x
     stz ent_timer, x
-    bra @col_p
+@walk_done:
+    jmp @col_p
 @flyer:
     lda ent_timer, x
     and #$20
@@ -1467,16 +1547,21 @@ update_entities:
 @bu:
     dec ent_y, x
 @col_p:
-    ; Simple player-enemy collision (only when on same high byte).
-    lda ent_x_hi, x
-    cmp px_hi
-    bne @next
+    ; Full world X: adjacent sprites can overlap across a 256px page.
     lda ent_x_lo, x
+    sta tmp_w0
+    lda ent_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    lda tmp_w0
     sec
     sbc px_lo
     clc
     adc #10
     cmp #20
+    sep #$20
+    .a8
     bcs @next
     lda ent_y, x
     sec
@@ -1485,13 +1570,19 @@ update_entities:
     adc #10
     cmp #20
     bcs @next
+    phx
     jsr hurt_player
+    plx
+    lda state
+    cmp #ST_PLAY
+    bne @ended
 @next:
     inx
     cpx #MAX_ENTS
     beq :+
     jmp @loop
 :
+@ended:
     rts
 
 ; --- Load Level into WRAM and stream initial 32 columns into VRAM ---
@@ -1503,6 +1594,8 @@ load_level:
     ldx #$0000
 @ce:
     stz ent_kind, x
+    stz ent_action, x
+    stz ent_action_t, x
     inx
     cpx #MAX_ENTS
     bne @ce
@@ -2077,6 +2170,9 @@ render_sprites:
 @wt:
     sta tmp2
     lda #$22            ; pal 1
+.if MECH_ENEMY_COMBAT
+    jsr enemy_action_palette
+.endif
     sta tmp3
     lda #0
     jsr oam_push_16
@@ -2085,6 +2181,9 @@ render_sprites:
     lda #$20
     sta tmp2
     lda #$24            ; pal 2
+.if MECH_ENEMY_COMBAT
+    jsr enemy_action_palette
+.endif
     sta tmp3
     lda #0
     jsr oam_push_16

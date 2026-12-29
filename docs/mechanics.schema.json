@@ -17,6 +17,16 @@
         "enemy_ticks": { "type": "integer", "minimum": 2, "maximum": 30 }
       }
     },
+    "enemy_combat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["windup_ticks", "recovery_ticks", "stagger_ticks"],
+      "properties": {
+        "windup_ticks": { "type": "integer", "minimum": 8, "maximum": 60 },
+        "recovery_ticks": { "type": "integer", "minimum": 12, "maximum": 120 },
+        "stagger_ticks": { "type": "integer", "minimum": 4, "maximum": 30 }
+      }
+    },
     "boss_phases": {
       "type": "array", "maxItems": 3,
       "items": {

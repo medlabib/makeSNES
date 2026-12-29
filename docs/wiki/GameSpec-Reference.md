@@ -25,7 +25,7 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, native `enemy_behavior` (generic E markers), and racer `race_time_limit` |
 | `room_cols` | `1..=4` | `None` | Multi-room dungeon columns (`action-rpg`) |
 | `rules` | `GameRules` | `None` | `difficulty`, `lives`, `player_hp`, `player_mp`, `win_score_thousands`, `gravity`, `jump_power`, `coyote_frames`, `jump_buffer_frames`, `dash_speed`, `speed_preset`, `magic_cost` |
-| `mechanics` | `Mechanics` | `None` | Genre-checked `ability`, `enemy_behavior`, `interaction`, `objective`, `animation`, `boss_phases` |
+| `mechanics` | `Mechanics` | `None` | Genre-checked `ability`, `enemy_behavior`, `interaction`, `objective`, `animation`, `enemy_combat`, `boss_phases` |
 | `music` | `MusicSpec` | `None` | 8/16/32/64-step 6-channel SPC700 songs (`main`, `alt`, `boss`) + `echo` / `echo_feedback` |
 | `dialogues` | `DialogueEntry[]` | `[]` | Up to 16 entries with `room`, `flag_req`, `flag_set`, `speaker`, `text` |
 | `cutscenes` | `CutsceneBeat[]` | `[]` | Up to 16 inter-stage beats with `after_level`, optional `flag_req`, `speaker`, `song`, `flag_set`, `text` |
@@ -110,3 +110,34 @@ Strict replay assertions support `boss_phase_mask` (bits 1, 2, 4 are entered
 phases), `boss_shots` and `boss_attack_events` for the final active stage.
 Replay samples expose phase HP, countdown, period, warning and diagonal
 projectile evidence.
+
+
+### Readable ordinary-enemy combat (platformer and action-RPG)
+
+An optional `mechanics.enemy_combat` turns on interruptible enemy attacks:
+
+```json
+"enemy_combat": {
+  "windup_ticks": 24,
+  "recovery_ticks": 48,
+  "stagger_ticks": 12
+}
+```
+
+Windup must be 8–60 updates, recovery 12–120, and stagger 4–30. Platformer
+turrets telegraph horizontal bolts when a player is within range and near their
+height. RPG guards pursue until within melee reach, stop to telegraph a strike,
+and only damage the player if still within reach when the strike resolves.
+Amber indicates windup, cool colors indicate recovery, and gold indicates
+stagger. Hit an ordinary foe with more than one HP to interrupt its attack;
+it cannot move, attack, or deal contact damage while staggered. Turrets and
+guards with this profile no longer deal passive contact damage. Boss patterns
+are independent. Enemy clocks advance only on active gameplay updates (RPG
+enemies in inactive rooms are frozen). Omit the profile to retain legacy attack
+behavior. Existing per-stage enemy archetype and HP overrides still apply. A level may
+contain at most 16 entities, including bosses, NPCs and keys: builds reject
+excess spawns rather than silently dropping them.
+
+Replay samples expose slot-zero enemy HP, action (0 idle, 1 windup,
+2 recovery, 3 stagger), countdown, and player invulnerability. These are
+WRAM snapshots, not simulated combat outside the ROM.

@@ -13,6 +13,7 @@
 .include "story_runtime.inc"
 BOSS_RPG = 1
 .include "boss_runtime.inc"
+.include "enemy_runtime.inc"
 
 game_boot:
     lda #ST_TITLE
@@ -675,8 +676,15 @@ sword_strike:
     dec ent_hp, x
     lda ent_kind, x
     cmp #ENT_BOSS
-    bne @nb
+    bne @normal_hit
     jsr boss_sync_hit
+    bra @nb
+@normal_hit:
+.if MECH_ENEMY_COMBAT
+    lda ent_hp, x
+    beq @nb
+    jsr enemy_stagger
+.endif
 @nb:
     lda ent_hp, x
     bne @hit_only
@@ -973,8 +981,15 @@ update_projectiles:
     dec ent_hp, x
     lda ent_kind, x
     cmp #ENT_BOSS
-    bne @nb
+    bne @normal_hit
     jsr boss_sync_hit
+    bra @nb
+@normal_hit:
+.if MECH_ENEMY_COMBAT
+    lda ent_hp, x
+    beq @nb
+    jsr enemy_stagger
+.endif
 @nb:
     lda ent_hp, x
     bne @hit_done
@@ -1055,6 +1070,44 @@ update_entities_rpg:
     bne :+
     jmp @next
 :
+.if MECH_ENEMY_COMBAT
+    cmp #ENT_BOSS
+    beq @behavior
+    jsr enemy_action_tick
+    bcc @idle
+    beq @skip_action
+    ; A guard's windup commits it to a position, not guaranteed damage.
+    lda #18
+    jsr guard_range
+    bcs @skip_action
+    phx
+    jsr hurt_player_rpg
+    plx
+    lda state
+    cmp #ST_PLAY
+    beq @skip_action
+    rts
+@skip_action:
+    jmp @next
+@idle:
+    lda ent_kind, x
+    cmp #ENT_JUMPER
+    bne @behavior
+    lda #18
+    jsr guard_range
+    bcs @guard_move
+    jsr enemy_begin_attack
+    jmp @next
+@guard_move:
+    inc ent_timer, x
+    lda ent_timer, x
+    and #$03
+    bne @skip_action
+    jsr move_rpg_enemy
+    jmp @next
+@behavior:
+    lda ent_kind, x
+.endif
     inc ent_timer, x
     cmp #ENT_BOSS
     bne :+
@@ -1115,6 +1168,31 @@ update_entities_rpg:
     jmp @loop
 :
     rts
+
+.if MECH_ENEMY_COMBAT
+; A = exclusive range in pixels along both axes. C set means outside range.
+guard_range:
+    sta tmp2
+    lda ent_x_lo, x
+    sec
+    sbc px_lo
+    bcs :+
+    eor #$FF
+    inc a
+:
+    cmp tmp2
+    bcs @done
+    lda ent_y, x
+    sec
+    sbc py_lo
+    bcs :+
+    eor #$FF
+    inc a
+:
+    cmp tmp2
+@done:
+    rts
+.endif
 
 ; Patrols use a bounded horizontal rhythm, wisps move vertically, and guards
 ; pursue along a free axis. All ordinary enemy moves test the room's solid tile
@@ -1277,6 +1355,8 @@ load_stage:
     ldx #$0000
 @ce:
     stz ent_kind, x
+    stz ent_action, x
+    stz ent_action_t, x
     inx
     cpx #MAX_ENTS
     bne @ce
@@ -1683,6 +1763,9 @@ render_sprites:
     lda #$06
     sta tmp2
     lda #$22
+.if MECH_ENEMY_COMBAT
+    jsr enemy_action_palette
+.endif
     sta tmp3
     lda #0
     jsr oam_push_16
@@ -1707,6 +1790,9 @@ render_sprites:
     lda #$20
     sta tmp2
     lda #$24
+.if MECH_ENEMY_COMBAT
+    jsr enemy_action_palette
+.endif
     sta tmp3
     lda #0
     jsr oam_push_16

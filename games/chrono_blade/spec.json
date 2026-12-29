@@ -105,6 +105,11 @@
   "mechanics": {
     "ability": "air_dash",
     "interaction": "heal_on_pickup",
+    "enemy_combat": {
+      "windup_ticks": 18,
+      "recovery_ticks": 40,
+      "stagger_ticks": 12
+    },
     "boss_phases": [
       {
         "hp": 1,

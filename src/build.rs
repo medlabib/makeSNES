@@ -22,6 +22,7 @@ const SNES_RUNTIME_INC: &str = include_str!("../asm/snes_runtime.inc");
 const SPC_BOOT_INC: &str = include_str!("../asm/spc_boot.inc");
 const STORY_RUNTIME_INC: &str = include_str!("../asm/story_runtime.inc");
 const SHMUP_INC: &str = include_str!("../asm/shmup.inc");
+const ENEMY_RUNTIME_INC: &str = include_str!("../asm/enemy_runtime.inc");
 const BOSS_RUNTIME_INC: &str = include_str!("../asm/boss_runtime.inc");
 const MECHANICS_INC: &str = include_str!("../asm/mechanics.inc");
 
@@ -235,6 +236,9 @@ pub fn build_rom(
         if lvl.entities.iter().filter(|e| e.kind == level::ENT_BOSS).count() != usize::from(lvl.has_boss)
             || lvl.entities.iter().skip(16).any(|e| e.kind == level::ENT_BOSS) {
             return Err(format!("level {} requires exactly one in-pool boss when has_boss is set", i + 1));
+        }
+        if lvl.entities.len() > 16 {
+            return Err(format!("level {} has {} entities; the native active slot limit is 16", i + 1, lvl.entities.len()));
         }
     }
     for (i, lvl) in levels.iter().enumerate().filter(|_| spec.genre == "shmup") {
@@ -459,6 +463,7 @@ pub fn build_rom(
     fs::write(dir.join("spc_boot.inc"), SPC_BOOT_INC).map_err(crate::io_err)?;
     fs::write(dir.join("story_runtime.inc"), STORY_RUNTIME_INC).map_err(crate::io_err)?;
     fs::write(dir.join("shmup.inc"), SHMUP_INC).map_err(crate::io_err)?;
+    fs::write(dir.join("enemy_runtime.inc"), ENEMY_RUNTIME_INC).map_err(crate::io_err)?;
     fs::write(dir.join("boss_runtime.inc"), BOSS_RUNTIME_INC).map_err(crate::io_err)?;
     fs::write(dir.join("mechanics.inc"), MECHANICS_INC).map_err(crate::io_err)?;
     fs::write(dir.join("config.inc"), &cfg_inc).map_err(crate::io_err)?;
@@ -488,7 +493,7 @@ pub fn build_rom(
     let dbg = fs::read_to_string(dir.join("game.dbg")).map_err(crate::io_err)?;
     if let Some(src_dir) = keep_source {
         fs::create_dir_all(src_dir).map_err(crate::io_err)?;
-        for name in ["game.s", "config.inc", "data.inc", "linker.cfg", "snes_registers.inc", "snes_runtime.inc", "spc_boot.inc", "story_runtime.inc", "mechanics.inc", "shmup.inc", "boss_runtime.inc"] {
+        for name in ["game.s", "config.inc", "data.inc", "linker.cfg", "snes_registers.inc", "snes_runtime.inc", "spc_boot.inc", "story_runtime.inc", "mechanics.inc", "shmup.inc", "boss_runtime.inc", "enemy_runtime.inc"] {
             let _ = fs::copy(dir.join(name), src_dir.join(name));
         }
     }

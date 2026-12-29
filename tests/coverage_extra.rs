@@ -283,6 +283,7 @@ fn spec_rules_mechanics_stage_story_level_coverage() {
         objective: Some(mechanics::Objective::Collect(5)),
         animation: Some(mechanics::Animation { player_ticks: 6, enemy_ticks: 10 }),
         boss_phases: vec![mechanics::BossPhase { hp: 4, attack_ticks: 60 }],
+        enemy_combat: Some(mechanics::EnemyCombat { windup_ticks: 24, recovery_ticks: 48, stagger_ticks: 12 }),
     };
     m.validate("platformer", false).unwrap();
     assert!(m.validate("platformer", true).is_err());
@@ -297,6 +298,23 @@ fn spec_rules_mechanics_stage_story_level_coverage() {
     assert!(phases.contains("MECH_BOSS_HP = 96"));
     assert!(phases.contains("MECH_BOSS_T3 = 180"));
     assert!(phases.contains("MECH_BOSS_HP3 = 32"));
+    assert!(out.contains("MECH_ENEMY_COMBAT = 1") && out.contains("MECH_ENEMY_WINDUP = 24"));
+    assert!(phases.contains("MECH_ENEMY_COMBAT = 0"));
+    let combat = mechanics::Mechanics {
+        enemy_combat: Some(mechanics::EnemyCombat { windup_ticks: 8, recovery_ticks: 12, stagger_ticks: 4 }),
+        ..Default::default()
+    };
+    assert!(combat.validate("shmup", false).is_err());
+    assert!(combat.validate("mode7-racer", false).is_err());
+    assert!(combat.validate("action-rpg", false).is_ok());
+    for bad in [
+        mechanics::EnemyCombat { windup_ticks: 7, recovery_ticks: 48, stagger_ticks: 12 },
+        mechanics::EnemyCombat { windup_ticks: 24, recovery_ticks: 121, stagger_ticks: 12 },
+        mechanics::EnemyCombat { windup_ticks: 24, recovery_ticks: 48, stagger_ticks: 31 },
+    ] {
+        let mech = mechanics::Mechanics { enemy_combat: Some(bad), ..Default::default() };
+        assert!(mech.validate("platformer", false).is_err());
+    }
     m.ability = Some(mechanics::Ability::SpinSlash);
     m.enemy_behavior = Some(mechanics::EnemyBehavior::Guard);
     m.interaction = Some(mechanics::Interaction::HealOnPickup);
@@ -795,7 +813,11 @@ fn boss_authoring_rejects_ambiguous_gate() {
     assert!(matches!(build::build_rom(&sp, Some(&[lv.clone()]), None, None, None), Err(e) if e.contains("exactly one in-pool boss")));
     lv.entities = vec![level::EntitySpawn { kind: level::ENT_WALKER, x: 4, y: 8 }; 16];
     lv.entities.push(boss);
-    assert!(matches!(build::build_rom(&sp, Some(&[lv]), None, None, None), Err(e) if e.contains("exactly one in-pool boss")));
+    assert!(matches!(build::build_rom(&sp, Some(&[lv.clone()]), None, None, None), Err(e) if e.contains("exactly one in-pool boss")));
+    lv.has_boss = false;
+    lv.entities[16] = lv.entities[0].clone();
+    assert!(level::lint_levels(std::slice::from_ref(&lv), "platformer").iter().any(|i| i.severity == "error" && i.message.contains("active slot limit")));
+    assert!(matches!(build::build_rom(&sp, Some(&[lv]), None, None, None), Err(e) if e.contains("active slot limit is 16")));
 }
 
 #[test]

@@ -751,3 +751,116 @@ fn native_enemy_behavior_and_collision() {
     }
     fs::remove_dir_all(tmp).unwrap();
 }
+
+#[test]
+fn native_enemy_telegraphs_dodges_and_stagger() {
+    use makesnes::{art, mechanics, rules, stage, validate};
+    let tmp = makesnes::make_private_temp_dir("ms_enemy_combat").unwrap();
+    for mapper in ["lorom", "hirom"] {
+        for genre in ["action-rpg", "platformer"] {
+            let rpg = genre == "action-rpg";
+            let mut sp = spec::plan_from_idea(genre, Some(17));
+            sp.mapper = mapper.into();
+            sp.levels = 1;
+            sp.room_cols = Some(1);
+            sp.cutscenes.clear();
+            sp.dialogues.clear();
+            sp.endings.clear();
+            sp.rules = Some(rules::GameRules { player_hp: Some(5), lives: Some(5), ..Default::default() });
+            sp.stage_overrides = vec![stage::StageOverride { stage: 1, enemy_hp: Some(2), ..Default::default() }];
+            sp.mechanics = Some(mechanics::Mechanics {
+                enemy_combat: Some(mechanics::EnemyCombat { windup_ticks: 24, recovery_ticks: 48, stagger_ticks: 12 }),
+                ..Default::default()
+            });
+            let y = if rpg { 7 } else { 10 };
+            let width = if rpg { 16 } else { 32 };
+            let mut lv = level::Level {
+                width, height: 14, grid: vec![art::MT_EMPTY; width*14],
+                start: (3, y), exit: (14, y), has_boss: false,
+                entities: vec![level::EntitySpawn {
+                    kind: if rpg { level::ENT_JUMPER } else { level::ENT_TURRET },
+                    x: if rpg { 4 } else { 9 }, y,
+                }],
+            };
+            if !rpg {
+                for x in 0..width { lv.set(x, 11, art::MT_GROUND_TOP); }
+            }
+            lv.set(14, y as usize, art::MT_EXIT);
+            let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+            let rom = tmp.join(format!("{genre}-{mapper}.sfc"));
+            fs::write(&rom, &built.rom).unwrap();
+            let stationary: validate::ReplaySpec = serde_json::from_value(serde_json::json!({
+                "frames":160, "sample_every":1, "inputs":[{"start":22,"end":26,"buttons":["start"]}]
+            })).unwrap();
+            let (m, trace, _) = validate::run_replay(&rom, Some(&built.dbg), &stationary, None).unwrap();
+            assert_eq!(m.lag_total, 0);
+            assert!(m.max_rendered_logic_cycles > 0 && m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+            assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+            let warning = trace.iter().find(|s| s.state == 1 && s.first_enemy_action == 1).expect("windup");
+            let recovery = trace.iter().find(|s| s.frame > warning.frame && s.first_enemy_action == 2).expect("recovery");
+            assert_eq!(warning.first_enemy_action_ticks, 24);
+            assert_eq!(recovery.frame - warning.frame, 24);
+            assert_eq!(recovery.first_enemy_action_ticks, 48);
+            assert!(trace.iter().filter(|s| s.frame >= warning.frame && s.frame < recovery.frame).all(|s| s.hp == 5 && s.enemy_projectiles == 0));
+            assert!(trace.iter().any(|s| s.state == 1 && s.hp < 5 && s.player_invuln > 0), "{genre} {mapper}: no damage after warning");
+            if rpg {
+                assert_eq!(recovery.hp, 4, "guard's committed strike must resolve once");
+                assert!(trace.iter().filter(|s| s.frame >= recovery.frame && s.frame < recovery.frame + 48).all(|s| s.hp == 4));
+                let mut dodge = stationary.clone();
+                dodge.inputs.push(validate::ReplayInput {
+                    start: warning.frame + 2, end: warning.frame + 18, buttons: vec!["down".into()],
+                });
+                let (_, safe, _) = validate::run_replay(&rom, Some(&built.dbg), &dodge, None).unwrap();
+                assert!(safe.iter().any(|s| s.first_enemy_action == 2 && s.frame == recovery.frame && s.hp == 5),
+                    "moving out of range did not dodge the first strike");
+                let mut interrupt = stationary;
+                interrupt.inputs.push(validate::ReplayInput {
+                    start: warning.frame + 3, end: warning.frame + 4, buttons: vec!["b".into()],
+                });
+                let (_, stopped, _) = validate::run_replay(&rom, Some(&built.dbg), &interrupt, None).unwrap();
+                assert!(stopped.iter().any(|s| s.first_enemy_action == 3 && s.first_enemy_hp == 1 && s.first_enemy_action_ticks > 0),
+                    "surviving hit did not interrupt guard windup");
+                assert!(stopped.iter().filter(|s| s.frame >= warning.frame && s.frame <= recovery.frame).all(|s| s.hp == 5 && s.first_enemy_action != 2),
+                    "interrupted attack still resolved");
+            } else {
+                assert!(recovery.enemy_projectiles > 0, "turret recovery began without launching its bolt");
+                assert!(trace.iter().any(|s| s.first_enemy_action == 1 && s.frame >= recovery.frame + 48),
+                    "turret failed to rearm after recovery");
+            }
+            println!("{genre} {mapper}: warning {}, strike {}, recovery {}", warning.frame, recovery.frame, recovery.first_enemy_action_ticks);
+        }
+    }
+    fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
+fn platformer_walkers_cross_world_pages_without_wrapping() {
+    use makesnes::{art, stage, validate};
+    let tmp = makesnes::make_private_temp_dir("ms_walker_pages").unwrap();
+    let mut sp = spec::plan_from_idea("platformer", Some(7));
+    sp.levels = 1;
+    sp.cutscenes.clear();
+    sp.stage_overrides = vec![stage::StageOverride {
+        stage: 1, enemy_behavior: Some(makesnes::mechanics::EnemyBehavior::Walker), ..Default::default()
+    }];
+    let mut lv = level::Level {
+        width: 32, height: 14, grid: vec![art::MT_EMPTY; 32*14],
+        start: (3, 10), exit: (30, 10), has_boss: false,
+        entities: vec![level::EntitySpawn { kind: level::ENT_WALKER, x: 15, y: 10 }],
+    };
+    for x in 0..32 { lv.set(x, 11, art::MT_GROUND_TOP); }
+    lv.set(30, 10, art::MT_EXIT);
+    let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+    let rom = tmp.join("walker.sfc");
+    fs::write(&rom, &built.rom).unwrap();
+    let replay = serde_json::from_value(serde_json::json!({
+        "frames":180,"sample_every":1,"inputs":[{"start":22,"end":26,"buttons":["start"]}]
+    })).unwrap();
+    let (m, trace, _) = validate::run_replay(&rom, Some(&built.dbg), &replay, None).unwrap();
+    assert_eq!(m.lag_total, 0);
+    let xs: Vec<_> = trace.iter().filter(|s| s.state == 1).map(|s| s.first_enemy_x).collect();
+    assert!(xs.contains(&255) && xs.contains(&256) && xs.contains(&272), "walker never crossed page: {xs:?}");
+    assert!(xs.windows(2).all(|w| w[0].abs_diff(w[1]) <= 1), "walker teleported at page boundary: {xs:?}");
+    assert!(xs.iter().all(|&x| (240..=272).contains(&x)));
+    fs::remove_dir_all(tmp).unwrap();
+}

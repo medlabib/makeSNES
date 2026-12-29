@@ -99,6 +99,11 @@
   },
   "mechanics": {
     "ability": "magic_bolt",
+    "enemy_combat": {
+      "windup_ticks": 24,
+      "recovery_ticks": 42,
+      "stagger_ticks": 14
+    },
     "boss_phases": [
       {
         "hp": 1,

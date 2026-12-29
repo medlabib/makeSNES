@@ -54,6 +54,15 @@ pub struct BossPhase {
     pub attack_ticks: u8,
 }
 
+/// Optional ordinary-enemy telegraphs and interruptible attacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnemyCombat {
+    pub windup_ticks: u8,
+    pub recovery_ticks: u8,
+    pub stagger_ticks: u8,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mechanics {
@@ -69,6 +78,8 @@ pub struct Mechanics {
     pub animation: Option<Animation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub boss_phases: Vec<BossPhase>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enemy_combat: Option<EnemyCombat>,
 }
 
 impl Mechanics {
@@ -104,6 +115,14 @@ impl Mechanics {
         if let Some(anim) = self.animation {
             if !(2..=30).contains(&anim.player_ticks) || !(2..=30).contains(&anim.enemy_ticks) {
                 return Err("mechanics.animation ticks must be 2..=30".into());
+            }
+        }
+        if let Some(c) = self.enemy_combat {
+            if !matches!(genre, "platformer" | "action-rpg") {
+                return Err("mechanics.enemy_combat requires platformer or action-rpg".into());
+            }
+            if !(8..=60).contains(&c.windup_ticks) || !(12..=120).contains(&c.recovery_ticks) || !(4..=30).contains(&c.stagger_ticks) {
+                return Err("enemy_combat requires windup_ticks 8..=60, recovery_ticks 12..=120, stagger_ticks 4..=30".into());
             }
         }
         if self.boss_phases.len() > 3 {
@@ -148,6 +167,11 @@ impl Mechanics {
             None => (0, 0),
         };
         let anim = m.animation.unwrap_or(Animation { player_ticks: 8, enemy_ticks: 12 });
+        let combat = m.enemy_combat.unwrap_or(EnemyCombat { windup_ticks: 24, recovery_ticks: 48, stagger_ticks: 12 });
+        let _ = writeln!(out, "MECH_ENEMY_COMBAT = {}", m.enemy_combat.is_some() as u8);
+        let _ = writeln!(out, "MECH_ENEMY_WINDUP = {}", combat.windup_ticks);
+        let _ = writeln!(out, "MECH_ENEMY_RECOVERY = {}", combat.recovery_ticks);
+        let _ = writeln!(out, "MECH_ENEMY_STAGGER = {}", combat.stagger_ticks);
         let authored_boss = !m.boss_phases.is_empty();
         let mut phase_hp = [8, 0, 0];
         let mut phase_ticks = [64, 64, 64];

@@ -50,6 +50,14 @@ pub struct ReplaySample {
     pub first_enemy_kind: u8,
     pub first_enemy_x: u16,
     pub first_enemy_y: u8,
+    #[serde(default)]
+    pub first_enemy_hp: u8,
+    #[serde(default)]
+    pub first_enemy_action: u8,
+    #[serde(default)]
+    pub first_enemy_action_ticks: u8,
+    #[serde(default)]
+    pub player_invuln: u8,
     pub enemy_projectiles: u8,
     pub tile_patches_applied: u8,
     pub patch_vram_tile: u16,
@@ -642,7 +650,7 @@ emu.addEventCallback(function()
       end
     end
     local function boss_byte(a) return bg_mode == 1 and emu.read(a, emu.memType.snesWorkRam) or 0 end
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d}}',
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -655,7 +663,7 @@ emu.addEventCallback(function()
       emu.read(0x87, emu.memType.snesWorkRam), emu.read(0x3B, emu.memType.snesWorkRam),
       emu.read(0x85, emu.memType.snesWorkRam), emu.read(0x0D00, emu.memType.snesWorkRam),
       emu.read(0x0D10, emu.memType.snesWorkRam) + emu.read(0x0D20, emu.memType.snesWorkRam)*256,
-      emu.read(0x0D30, emu.memType.snesWorkRam), enemy_shots, patches, patch_vram_tile,
+      emu.read(0x0D30, emu.memType.snesWorkRam), boss_byte(0x0D40), boss_byte(0x0E00), boss_byte(0x0E10), boss_byte(0x30), enemy_shots, patches, patch_vram_tile,
       emu.read(0x90, emu.memType.snesWorkRam),
       emu.read(0x91, emu.memType.snesWorkRam)+256*emu.read(0x92, emu.memType.snesWorkRam),
       emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam), race_map_tile,

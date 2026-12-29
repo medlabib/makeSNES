@@ -469,7 +469,7 @@ pub fn lint_levels(levels: &[Level], genre: &str) -> Vec<LevelIssue> {
             issues.push(LevelIssue { level: num, severity: "error".into(), message: "exit marker out of bounds".into() });
         }
         if lvl.entities.len() > 16 {
-            issues.push(LevelIssue { level: num, severity: "warn".into(), message: format!("{} entities exceeds active slot limit 16", lvl.entities.len()) });
+            issues.push(LevelIssue { level: num, severity: "error".into(), message: format!("{} entities exceeds active slot limit 16", lvl.entities.len()) });
         }
         if genre == "action-rpg" {
             let doors = lvl.grid.iter().filter(|&&t| t == art::MT_DOOR).count();
