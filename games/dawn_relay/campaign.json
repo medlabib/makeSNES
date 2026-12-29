@@ -1,0 +1,105 @@
+{
+  "frames": 900,
+  "sample_every": 4,
+  "inputs": [
+    {
+      "start": 22,
+      "end": 50,
+      "buttons": [
+        "start"
+      ]
+    },
+    {
+      "start": 54,
+      "end": 890,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 90,
+      "end": 97,
+      "buttons": [
+        "right"
+      ]
+    },
+    {
+      "start": 115,
+      "end": 119,
+      "buttons": [
+        "y"
+      ]
+    },
+    {
+      "start": 132,
+      "end": 140,
+      "buttons": [
+        "left"
+      ]
+    },
+    {
+      "start": 220,
+      "end": 235,
+      "buttons": [
+        "left"
+      ]
+    },
+    {
+      "start": 275,
+      "end": 300,
+      "buttons": [
+        "right"
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "metric": "reached_state",
+      "eq": 3
+    },
+    {
+      "metric": "bg_mode",
+      "eq": 7
+    },
+    {
+      "metric": "lag_total",
+      "eq": 0
+    },
+    {
+      "metric": "spc_heartbeat",
+      "min": 1
+    },
+    {
+      "metric": "spc_kon_count",
+      "min": 1
+    },
+    {
+      "metric": "final_score",
+      "min": 100
+    },
+    {
+      "metric": "stage_1_updates",
+      "min": 50,
+      "max": 400
+    },
+    {
+      "metric": "stage_2_updates",
+      "min": 70,
+      "max": 480
+    },
+    {
+      "metric": "max_rendered_logic_cycles",
+      "min": 1,
+      "max": 305000
+    },
+    {
+      "metric": "max_nmi_cycles",
+      "min": 1,
+      "max": 51704
+    },
+    {
+      "metric": "forced_blank_updates",
+      "min": 1
+    }
+  ]
+}

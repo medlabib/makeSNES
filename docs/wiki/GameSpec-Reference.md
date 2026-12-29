@@ -7,9 +7,9 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | Field | Type / Range | Default | Notes |
 | --- | --- | --- | --- |
 | `title` | printable ASCII, 1–28 chars | `"CHRONO BLADE"` | Uppercased & padded to 21 bytes in SNES internal header |
-| `genre` | `"platformer"` \| `"action-rpg"` \| `"shmup"` | `"platformer"` | Native gameplay engines |
+| `genre` | `"platformer"` \| `"action-rpg"` \| `"shmup"` \| `"mode7-racer"` | `"platformer"` | Native gameplay engines |
 | `theme` | 1 of 8 themes | `"emerald"` | `emerald`, `glacier`, `cavern`, `volcano`, `starfield`, `twilight`, `citadel`, `sanctuary` |
-| `player` | `{ sprite, abilities }` | `knight` | Sprites: `knight`, `cat`, `mage`, `ranger`, `mech`, `ship` |
+| `player` | `{ sprite, abilities }` | `knight` | Sprites: `knight`, `cat`, `mage`, `ranger`, `mech`, `ship`, `car` |
 | `enemies` | 1–4 enemy names | `["slime", "wisp"]` | Built-in enemy sprites |
 | `collectibles` | >= 1 item name | `["gem"]` | First entry sets stage item sprite |
 | `levels` | `1..=16` (LoROM) / `1..=32` (HiROM) | `3` | Campaign stage count |
@@ -76,3 +76,17 @@ and dash options do not drive flight physics. Boss phase HP contributes to
 total boss health; multiple attack patterns are not implemented yet.
 
 See [Orbit Lantern](../../games/orbit_lantern/) and the [level format](Level-Format.md).
+
+
+### Mode 7 time attack
+
+Use `genre: "mode7-racer"`, `player.sprite: "car"`, and empty
+`enemies` / `collectibles`. Tracks use the same 14-row ASCII/JSON transport,
+but their columns are 8-pixel longitudinal slices and the row is the centreline.
+See [Dawn Relay](../../games/dawn_relay/) and [Level Format](Level-Format.md).
+A/B accelerate, Y brakes, Left/Right steer. Cyan strips boost, shoulders cap
+speed, and each leg must be completed before its timer expires. Stage themes
+and song cues, `rules.difficulty`, SRAM checkpoints, title/story/ending text,
+and custom player art/audio are supported. Combat mechanics, scripted dialog
+and RPG/physics rules are explicitly rejected. This is a point-to-point
+time trial, not a free-roaming circuit or opponent AI simulation.

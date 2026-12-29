@@ -67,3 +67,16 @@ At most 16 enemies and one boss are supported; the boss must fit within the
 final viewport (rows 2–11). The scene scrolls automatically; stage completion
 does not require touching X. Required crystals must also be obtainable in the
 last screen so a missed earlier pickup cannot make the campaign impossible.
+
+
+## Mode 7 racing (`mode7-racer`)
+
+The 14-row grid is transposed into a compact track. Each column is an 8-pixel
+longitudinal slice of the 1024×1024 hardware Mode 7 map. Place one centre
+marker per column: `P` in the first, `X` in the last, `c` in an ordinary
+slice, or `o` for a cyan boost strip. Other cells must be `.`.
+Widths are 32–128 columns; centre rows 2–11; adjacent centres can move by
+at most one row. No enemy, wall or NPC markers are valid. The compiler
+rejects malformed tracks rather than silently substituting a default.
+The native engine expands a nine-tile-wide curved road around these centres;
+its collision sampler uses exactly the same track table as the renderer.

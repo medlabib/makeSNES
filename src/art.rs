@@ -7,7 +7,7 @@ use crate::tile::{
     TileSet2bpp, TileSet4bpp,
 };
 
-pub const PLAYERS: &[&str] = &["knight", "cat", "ranger", "mage", "mech", "ship"];
+pub const PLAYERS: &[&str] = &["knight", "cat", "ranger", "mage", "mech", "ship", "car"];
 pub const ENEMIES: &[&str] = &["slime", "golem", "wisp", "drake", "turret", "guard", "drone", "skimmer"];
 pub const BOSSES: &[&str] = &["sentinel", "sovereign", "wyrm"];
 pub const ITEMS: &[&str] = &["gem", "coin", "heart", "crystal", "key", "orb"];
@@ -668,6 +668,18 @@ pub fn builtin_sprite_16(kind: &str, frame: usize) -> [u8; 256] {
     let mut p = [0u8; 256];
     let bob = if frame == 1 { 1usize } else { 0usize };
     match kind {
+        "car" => {
+            // Rear view of an original rally courier, with animated brake lights.
+            fill_rect(&mut p, 16, 4, 2, 8, 5, 6);
+            fill_rect(&mut p, 16, 5, 3, 6, 3, 13);
+            fill_rect(&mut p, 16, 2, 6, 12, 7, 5);
+            fill_rect(&mut p, 16, 3, 7, 10, 2, 7);
+            fill_rect(&mut p, 16, 1, 8, 3, 7, 2);
+            fill_rect(&mut p, 16, 12, 8, 3, 7, 2);
+            fill_rect(&mut p, 16, 4, 10, 2, 2, if frame == 2 { 15 } else { 12 });
+            fill_rect(&mut p, 16, 10, 10, 2, 2, if frame == 2 { 15 } else { 12 });
+            fill_rect(&mut p, 16, 6, 11, 4, 2, 14);
+        }
         "ship" => {
             // Original swept-wing courier: nose right, bright canopy, animated thruster.
             fill_rect(&mut p, 16, 3, 5, 10, 6, 5);
@@ -1094,6 +1106,14 @@ pub fn pack_assets_for_genre(
         }
     }
 
+    if genre == "mode7-racer" {
+        obj_tiles.resize(224, [0; 32]);
+        for code in 32u8..=126 {
+            let mut glyph = glyph_to_2bpp(glyph_5x7(code as char));
+            for px in &mut glyph { if *px == 3 { *px = 15; } }
+            obj_tiles[128 + code as usize - 32] = crate::tile::encode_4bpp_tile(&glyph);
+        }
+    }
     let obj_tiles_used = obj_tiles.len();
     let mut obj_chr = Vec::with_capacity(16384);
     for t in &obj_tiles {
@@ -1102,6 +1122,7 @@ pub fn pack_assets_for_genre(
     obj_chr.resize(16384, 0);
 
     let mut palettes_bgr555 = build_cgram_palette(theme);
+    if genre == "mode7-racer" { crate::race::apply_palette(theme, &mut palettes_bgr555); }
     if let Some(ov) = overrides {
         if let Some(p0) = ov.player_palette {
             palettes_bgr555[128..144].copy_from_slice(&p0);

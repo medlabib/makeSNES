@@ -1,0 +1,37 @@
+{
+  "title": "DAWN RELAY",
+  "genre": "mode7-racer",
+  "theme": "emerald",
+  "player": {
+    "sprite": "car",
+    "abilities": [
+      "accelerate",
+      "brake",
+      "steer"
+    ]
+  },
+  "enemies": [],
+  "collectibles": [],
+  "levels": 2,
+  "screens": 4,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 2026,
+  "story_line": "Courier: deliver the dawn relay",
+  "ending_text": "The relay arrives. A new day begins.",
+  "rules": {
+    "difficulty": "normal"
+  },
+  "stage_overrides": [
+    {
+      "stage": 1,
+      "theme": "emerald",
+      "song": 0
+    },
+    {
+      "stage": 2,
+      "theme": "twilight",
+      "song": 1
+    }
+  ]
+}

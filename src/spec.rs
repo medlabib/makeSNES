@@ -140,9 +140,9 @@ pub fn validate_ascii_text(text: &str, field: &str, max_len: usize) -> Result<()
 impl GameSpec {
     pub fn validate(&self) -> Result<(), String> {
         validate_ascii_text(&self.title, "title", 28)?;
-        if !["platformer", "action-rpg", "shmup"].contains(&self.genre.as_str()) {
+        if !["platformer", "action-rpg", "shmup", "mode7-racer"].contains(&self.genre.as_str()) {
             return Err(format!(
-                "unknown genre '{}' (supported: platformer, action-rpg, shmup)",
+                "unknown genre '{}' (supported: platformer, action-rpg, shmup, mode7-racer)",
                 self.genre
             ));
         }
@@ -165,7 +165,7 @@ impl GameSpec {
         if !art::PLAYERS.contains(&self.player.sprite.as_str()) {
             return Err(format!("unknown player sprite '{}' (have: {})", self.player.sprite, art::PLAYERS.join(", ")));
         }
-        if self.enemies.is_empty() || self.enemies.len() > 4 {
+        if (self.enemies.is_empty() && self.genre != "mode7-racer") || self.enemies.len() > 4 {
             return Err("enemies must contain 1..=4 entries".into());
         }
         for e in &self.enemies {
@@ -173,8 +173,11 @@ impl GameSpec {
                 return Err(format!("unknown enemy '{}' (have: {})", e, art::ENEMIES.join(", ")));
             }
         }
-        let item = self.collectibles.first().ok_or("collectibles must contain at least one item")?;
-        if !art::ITEMS.contains(&item.as_str()) {
+        let item = self.collectibles.first();
+        if item.is_none() && self.genre != "mode7-racer" {
+            return Err("collectibles must contain at least one item".into());
+        }
+        if let Some(item) = item.filter(|i| !art::ITEMS.contains(&i.as_str())) {
             return Err(format!("unknown collectible '{}' (have: {})", item, art::ITEMS.join(", ")));
         }
         if !art::THEMES.iter().any(|t| t.name == self.theme) {
@@ -203,6 +206,7 @@ impl GameSpec {
             crate::music::compile_music(m, Some(self.audio.echo_reverb))?;
         }
         crate::rules::validate_rules(self)?;
+        if self.genre == "mode7-racer" { crate::race::validate_spec(self)?; }
         if let Some(ref mech) = self.mechanics {
             let early_win = self.rules.as_ref().and_then(|r| r.win_score_thousands).is_some();
             mech.validate(&self.genre, early_win)?;
@@ -228,7 +232,9 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
     let lower = idea.to_ascii_lowercase();
     let seed = seed_opt.unwrap_or_else(|| fnv1a_64(&lower));
 
-    let genre = if ["shmup", "shoot-em-up", "shoot 'em up", "shoot 'em-up", "space shooter", "scrolling shooter", "starfighter"]
+    let genre = if ["mode7", "mode 7", "racer", "racing", "time trial", "time attack"].iter().any(|k| lower.contains(k)) {
+        "mode7-racer"
+    } else if ["shmup", "shoot-em-up", "shoot 'em up", "shoot 'em-up", "space shooter", "scrolling shooter", "starfighter"]
         .iter().any(|k| lower.contains(k))
     {
         "shmup"
@@ -261,7 +267,9 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         "emerald"
     };
 
-    let player_sprite = if genre == "shmup" {
+    let player_sprite = if genre == "mode7-racer" {
+        "car"
+    } else if genre == "shmup" {
         "ship"
     } else if lower.contains("cat") || lower.contains("fox") {
         "cat"
@@ -287,7 +295,9 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         title.truncate(28);
     }
 
-    let (enemies, collectible, room_cols) = if genre == "action-rpg" {
+    let (enemies, collectible, room_cols) = if genre == "mode7-racer" {
+        (vec![], "crystal", None)
+    } else if genre == "action-rpg" {
         (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2))
     } else if genre == "shmup" {
         (vec!["drone".into(), "skimmer".into()], "crystal", None)
@@ -302,7 +312,9 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         theme: theme.into(),
         player: Player {
             sprite: player_sprite.into(),
-            abilities: if genre == "action-rpg" {
+            abilities: if genre == "mode7-racer" {
+                vec!["accelerate".into(), "brake".into(), "steer".into()]
+            } else if genre == "action-rpg" {
                 vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()]
             } else if genre == "shmup" {
                 vec!["flight".into(), "shoot".into()]
@@ -311,7 +323,7 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
             },
         },
         enemies,
-        collectibles: vec![collectible.into()],
+        collectibles: if genre == "mode7-racer" { vec![] } else { vec![collectible.into()] },
         levels: 3,
         screens: 4,
         mapper: "lorom".into(),

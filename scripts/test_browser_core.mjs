@@ -12,7 +12,7 @@ const { default: init, SnesEmulator } = await import('data:text/javascript;base6
 const wasm = await init({ module_or_path: await readFile(resolve(site, 'snes-emulator_bg.wasm')) });
 const manifest = JSON.parse(await readFile(resolve(site, 'roms/manifest.json'), 'utf8'));
 assert.equal(manifest.verification, 'build_only');
-for (const genre of ['platformer', 'action-rpg', 'shmup']) {
+for (const genre of ['platformer', 'action-rpg', 'shmup', 'mode7-racer']) {
   for (const mapper of ['lorom', 'hirom']) {
     assert.ok(manifest.games.some(game => game.genre === genre && game.mapper === mapper), `Missing ${genre}/${mapper} cartridge`);
   }
@@ -34,9 +34,10 @@ for (const game of manifest.games) {
     let peak = 0;
     let audioSamples = 0;
     let bestColors = 0;
+    const roadFrames = new Set();
     for (let f = 0; f < 180; f++) {
-      emu.set_button(0, 3, (f >= 22 && f <= 26));
-      emu.set_button(0, 8, (f >= 42 && f <= 46) || (game.genre === 'shmup' && f >= 60));
+      emu.set_button(0, 3, (f >= 22 && f <= (game.genre === "mode7-racer" ? 50 : 26)));
+      emu.set_button(0, 8, (f >= 42 && f <= 46) || (game.genre === 'shmup' && f >= 60) || (game.genre === 'mode7-racer' && f >= 54));
       emu.set_button(0, 7, (f >= 60 && f <= 110));
       emu.step_frame();
       const audio = emu.drain_audio();
@@ -54,11 +55,16 @@ for (const game of manifest.games) {
           colors.add((frame[i] << 16) | (frame[i + 1] << 8) | frame[i + 2]);
         }
         bestColors = Math.max(bestColors, colors.size);
+        if (game.genre === 'mode7-racer' && f >= 59) {
+          // Exclude HUD and the car; prove the native road actually moves.
+          roadFrames.add(createHash('sha256').update(frame.subarray(80 * 256 * 4, 170 * 256 * 4)).digest('hex'));
+        }
       }
     }
     assert.equal(emu.frame_width(), 256);
     assert.equal(emu.frame_height(), 224);
     assert.ok(bestColors >= 8, `${game.file}: blank or corrupt video (colors=${bestColors})`);
+    if (game.genre === "mode7-racer") assert.ok(roadFrames.size >= 2, `${game.file}: static Mode 7 road`);
     assert.ok(audioSamples > 0 && peak > 0.001, `${game.file}: silent audio`);
     emu.clear_buttons();
     emu.reset();

@@ -775,3 +775,46 @@ fn shmup_planning_and_flight_level_contract() {
     assert_ne!(art::builtin_sprite_16("ship", 0), art::builtin_sprite_16("ship", 1));
     assert_ne!(art::builtin_sprite_16("drone", 0), art::builtin_sprite_16("skimmer", 0));
 }
+
+#[test]
+fn mode7_track_authoring_contract() {
+    use makesnes::race;
+    let mut sp = spec::plan_from_idea("mode7 racer", Some(8));
+    assert_eq!(sp.genre, "mode7-racer");
+    assert_eq!(sp.player.sprite, "car");
+    sp.validate().unwrap();
+    let valid = level::generate_campaign_level("mode7-racer", 2, 3, 8, 8, 2);
+    let track = race::compile_track(&valid).unwrap();
+    assert_eq!(track.flags[0], 2);
+    assert_eq!(track.flags[127], 2);
+    assert!(track.flags.contains(&1));
+    assert_eq!(level::parse_ascii_levels(&valid.to_ascii("mode7-racer"), "mode7-racer").unwrap()[0], valid);
+    let mirrored = race::generate(2, 8, 9);
+    assert_ne!(valid.grid, mirrored.grid);
+    let short = race::generate(0, 2, 8);
+    let track = race::compile_track(&short).unwrap();
+    assert_eq!(track.centers[127], track.centers[31]);
+    assert_eq!(race::road_tiles().len(), 512);
+    assert_eq!(race::perspective().last(), Some(&0));
+    let mut bad = short.clone();
+    bad.start.0 = 1;
+    assert!(race::compile_track(&bad).is_err());
+    assert!(matches!(build::build_rom(&sp, Some(&[bad]), None, None, None), Err(e) if e.contains("racer requires")));
+    let mut bad = short.clone();
+    bad.set(1, 2, art::MT_DECOR_ARCH);
+    assert!(race::compile_track(&bad).is_err());
+    let mut bad = short.clone();
+    bad.set(1, 0, art::MT_BRICK);
+    assert!(race::compile_track(&bad).is_err());
+    let mut bad = short.clone();
+    bad.set(1, 7, art::MT_EMPTY);
+    assert!(race::compile_track(&bad).is_err());
+    bad.set(1, 3, art::MT_DECOR_ARCH);
+    assert!(race::compile_track(&bad).is_err());
+    sp.mechanics = Some(mechanics::Mechanics::default());
+    assert!(sp.validate().is_err());
+    sp.mechanics = None;
+    sp.rules = Some(rules::GameRules { player_hp: Some(3), ..Default::default() });
+    assert!(sp.validate().is_err());
+    assert_ne!(art::builtin_sprite_16("car", 0), art::builtin_sprite_16("car", 2));
+}

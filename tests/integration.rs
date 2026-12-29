@@ -9,7 +9,7 @@ fn bin() -> Command {
 
 #[test]
 fn deterministic_double_build_and_both_mappers() {
-    for genre in ["platformer", "action-rpg", "shmup"] {
+    for genre in ["platformer", "action-rpg", "shmup", "mode7-racer"] {
         for mapper in ["lorom", "hirom"] {
             let mut sp = spec::plan_from_idea(&format!("test {genre}"), Some(99));
             sp.genre = genre.into();
@@ -246,6 +246,48 @@ fn shmup_native_campaign() {
     assert!(samples.iter().any(|s| s.state == 1 && s.level == 0 && s.cam_x == 256 && s.stage_items == 0));
     assert_eq!(recovered.final_level, 1, "final-screen crystal was not recoverable");
     assert!(makesnes::preview::capture_preview(&rom, &tmp.join("orbit.png"), "png", "shmup", None, 1).is_ok());
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn mode7_native_race_campaign() {
+    let tmp = makesnes::make_private_temp_dir("ms_race").unwrap();
+    let base = Path::new("games/dawn_relay");
+    let sp: spec::GameSpec = serde_json::from_str(&fs::read_to_string(base.join("spec.json")).unwrap()).unwrap();
+    let lvls = level::parse_ascii_levels(&fs::read_to_string(base.join("levels.txt")).unwrap(), "mode7-racer").unwrap();
+    let camp: makesnes::validate::ReplaySpec = serde_json::from_str(&fs::read_to_string(base.join("campaign.json")).unwrap()).unwrap();
+    let built = build::build_rom(&sp, Some(&lvls), None, None, None).unwrap();
+    let rom = tmp.join("dawn.sfc");
+    fs::write(&rom, &built.rom).unwrap();
+    let rep = makesnes::validate::validate_rom(&rom, Some(&built.dbg), Some(&sp), "mode7-racer", true, None, Some(&camp), None).unwrap();
+    assert!(rep.passed, "Mode 7 campaign: {:?}", rep.checks);
+    let replay = rep.checks.iter().find(|c| c.name == "emu_replay").unwrap();
+    let m = replay.replay_metrics.as_ref().unwrap();
+    assert_eq!(m.bg_mode, 7);
+    assert!(replay.samples.iter().any(|s| s.state == 1 && s.race_speed >= 5 && s.cam_x > 20));
+    assert!(replay.samples.iter().any(|s| s.state == 1 && s.race_boosts > 0 && s.race_speed == 8));
+    assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1));
+    println!("Dawn Relay pacing: {:?}", &m.stage_updates[..2]);
+    // Without throttle the timer must expire, never auto-win a race.
+    let mut idle = camp.clone();
+    idle.frames = 540;
+    idle.assertions.clear();
+    idle.inputs.retain(|i| i.buttons == ["start"]);
+    let (blocked, samples, _) = makesnes::validate::run_replay(&rom, Some(&built.dbg), &idle, None).unwrap();
+    assert_eq!(blocked.reached_state, 4);
+    assert!(samples.iter().all(|s| s.cam_x == 0));
+    // Steering onto the shoulder reduces speed. Braking then stops progress.
+    let mut rough = idle;
+    rough.frames = 180;
+    rough.inputs.extend([
+        makesnes::validate::ReplayInput { start: 54, end: 178, buttons: vec!["a".into()] },
+        makesnes::validate::ReplayInput { start: 65, end: 104, buttons: vec!["right".into()] },
+        makesnes::validate::ReplayInput { start: 120, end: 136, buttons: vec!["y".into()] },
+    ]);
+    let (_, samples, _) = makesnes::validate::run_replay(&rom, Some(&built.dbg), &rough, None).unwrap();
+    assert!(samples.iter().any(|s| s.state == 1 && s.race_offroad == 1 && s.race_speed <= 2));
+    assert!(samples.iter().any(|s| (125..=136).contains(&s.frame) && s.race_speed == 0));
+    assert!(makesnes::preview::capture_preview(&rom, &tmp.join("dawn.png"), "png", "mode7-racer", None, 1).is_ok());
     fs::remove_dir_all(&tmp).unwrap();
 }
 

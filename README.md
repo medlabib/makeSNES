@@ -59,7 +59,7 @@ The agent drafts a `GameSpec` JSON, authors 14-row levels, prepares 4bpp pixel a
 | Gemini | [Try it on Gemini](https://medlabib.github.io/makeSNES/gemini.html) | [`GEMINI.md`](GEMINI.md) | [`.gemini/settings.json`](.gemini/settings.json), [`gemini-extension.json`](gemini-extension.json) | `gemini extensions install https://github.com/medlabib/makeSNES` |
 
 ```text
-Help me design and build a playable 16-bit SNES game using https://github.com/medlabib/makeSNES (Rust CLI: makesnes, sandboxed MCP server, 65C816 FastROM engines for platformer, action-rpg and shmup, and pure-Rust SPC700/BRR audio with stereo echo). Ask me for a genre, theme, and hero idea, then generate the GameSpec JSON, 14-row ASCII levels, music.json, and 4bpp sprite assets. Both LoROM ($30) and HiROM ($31) with 8 KB battery SRAM are supported, playable directly in https://medlabib.github.io/makeSNES/.
+Help me design and build a playable 16-bit SNES game using https://github.com/medlabib/makeSNES (Rust CLI: makesnes, sandboxed MCP server, 65C816 FastROM engines for platformer, action-rpg, shmup and mode7-racer, and pure-Rust SPC700/BRR audio with stereo echo). Ask me for a genre, theme, and hero idea, then generate the GameSpec JSON, 14-row ASCII levels, music.json, and 4bpp sprite assets. Both LoROM ($30) and HiROM ($31) with 8 KB battery SRAM are supported, playable directly in https://medlabib.github.io/makeSNES/.
 ```
 
 ## Quick Start
@@ -116,10 +116,13 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
 
 **Orbit Lantern** ([play](https://medlabib.github.io/makeSNES/?rom=roms/orbit_lantern.sfc) · [source](games/orbit_lantern/)): a native horizontal scrolling shooter with two original flight lanes, continuous fire, skimmers, gun turrets, crystal rescue and a boss duel.
 
+**Dawn Relay** ([play](https://medlabib.github.io/makeSNES/?rom=roms/dawn_relay.sfc) · [source](games/dawn_relay/)): a native Mode 7 time-attack courier with two curved courses, real HDMA road perspective, braking, steering, boost strips and off-road penalties.
+
 ### Campaign Replays
 
 | Campaign replay | What it checks |
 | --- | --- |
+| [Dawn Relay](games/dawn_relay/campaign.json) | Mode 7 PPU, real steering/throttle, boost, timer, two themed legs and final victory |
 | [Chrono Blade](games/chrono_blade/campaign.json) | 3 parallax stages, collection gates, stage-specific enemies/health/themes, Sentinel boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
 | [Orbit Lantern](games/orbit_lantern/campaign.json) | Automatic scrolling, four-direction flight, crystal quota, enemy shots, final-arena boss and victory |
 | [Aether Crown](games/aether_crown/campaign.json) | 3 multi-room realms, shard gates, wall-aware guards, conditional NPC/story flags, Sovereign boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
@@ -129,12 +132,12 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
 - **Zero Clippy warnings**: `cargo clippy --locked --all-targets -- -D warnings`.
 - **100.00% Rust coverage**: line & function coverage across `src/` gated by `llvm-cov` in [CI](.github/workflows/ci.yml).
 - **Deterministic SHA-256**: identical inputs produce byte-identical headerless `.sfc` ROMs with valid internal checksum + complement (`checksum ^ comp == $FFFF`).
-- **Live Mesen 2.1.1 `--strict` checks**: proves boot (`main_loop`), Mode 1 (`bgMode=1`), HDMA Ch 7 active, **SPC700 audio** (`spc_heartbeat > 0` and `spc_kon_count > 0` in `spcRam`), 12-button controls (Port 1 + Port 2), `lag_total == 0`, `<= 32` sprites / `<= 34` tiles per scanline, NTSC logic/NMI master-cycle budgets across rendered campaign updates (intentional forced-blank uploads reported separately), stage pacing bounds, and full campaign replays reaching `ST_WIN`.
+- **Live Mesen 2.1.1 `--strict` checks**: proves boot (`main_loop`), Mode 1 (`bgMode=1`) or Mode 7 (`bgMode=7`) depending on genre, HDMA Ch 7 active, **SPC700 audio** (`spc_heartbeat > 0` and `spc_kon_count > 0` in `spcRam`), 12-button controls (Port 1 + Port 2), `lag_total == 0`, `<= 32` sprites / `<= 34` tiles per scanline, NTSC logic/NMI master-cycle budgets across rendered campaign updates (intentional forced-blank uploads reported separately), stage pacing bounds, and full campaign replays reaching `ST_WIN`.
 - **Hardware distinction**: emulator validation does not prove real SNES/Super Famicom console or flash-cart compatibility; record physical console tests using [`docs/hardware-run-template.json`](docs/hardware-run-template.json) and see [`docs/HARDWARE.md`](docs/HARDWARE.md).
 
 ## Roadmap
 
-The project now supports **`platformer`**, **`action-rpg`**, and **`shmup`** on LoROM/HiROM with pure-Rust SPC700 audio, MCP tooling, and the `snes-rs` WASM browser player. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for upcoming Mode 7 (`mode7-racer`), `jrpg`, `tactics`, `fighting`, `beatemup`, `football`, and `basketball` engines.
+The project now supports **`platformer`**, **`action-rpg`**, **`shmup`**, and **`mode7-racer`** on LoROM/HiROM with pure-Rust SPC700 audio, MCP tooling, and the `snes-rs` WASM browser player. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for upcoming `jrpg`, `tactics`, `fighting`, `beatemup`, `football`, and `basketball` engines.
 
 ## License
 

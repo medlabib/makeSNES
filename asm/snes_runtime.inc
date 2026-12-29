@@ -284,6 +284,9 @@ nmi_fast:
     lda #$01
     sta MDMAEN
 
+.if CFG_RACER
+    jsr race_nmi
+.else
     ; Optional BG1 scrolling metatile column upload (2 tile columns x 28 rows).
     lda col_q_dirty
     beq @no_col
@@ -440,6 +443,8 @@ nmi_fast:
     stz CGADSUB
 @cm_done:
 .endif
+
+.endif ; CFG_RACER
 
     ; Dispatch pending SPC700 song/SFX port commands.
     lda spc_cmd_song

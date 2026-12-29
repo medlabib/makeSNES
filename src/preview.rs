@@ -29,6 +29,8 @@ pub fn capture_preview(
         s
     } else if genre == "action-rpg" {
         "  if f >= 22 and f <= 26 then inp.start = true end\n  if f >= 42 and f <= 46 then inp.a = true end\n  if f >= 58 and f <= 95 then inp.right = true end\n  if f >= 100 and f <= 135 then inp.down = true end\n  if f >= 140 and f <= 165 then inp.a = true end\n  if f >= 170 and f <= 200 then inp.left = true end\n".into()
+    } else if genre == "mode7-racer" {
+        "  if f >= 22 and f <= 50 then inp.start = true end\n  if f >= 54 and f <= 210 then inp.a = true end\n  if f >= 65 and f <= 80 then inp.right = true end\n  if f >= 100 and f <= 112 then inp.left = true end\n".into()
     } else if genre == "shmup" {
         "  if f >= 22 and f <= 26 then inp.start = true end\n  if f >= 42 and f <= 46 then inp.a = true end\n  if f >= 58 and f <= 210 then inp.a = true end\n  if f >= 65 and f <= 80 then inp.up = true end\n  if f >= 110 and f <= 125 then inp.down = true end\n".into()
     } else {

@@ -121,6 +121,7 @@
           <button type="button" class="chip" data-genre="platformer" aria-pressed="false">Platformer</button>
           <button type="button" class="chip" data-genre="action-rpg" aria-pressed="false">Action-RPG</button>
           <button type="button" class="chip" data-genre="shmup" aria-pressed="false">Scrolling shooter</button>
+          <button type="button" class="chip" data-genre="mode7-racer" aria-pressed="false">Mode 7 racing</button>
         </div>
         <label for="starter-prompt">Starter prompt</label>
         <textarea id="starter-prompt" spellcheck="false"></textarea>
@@ -144,7 +145,7 @@
   <script>
     const BASE_PROMPT =
       'Help me design and build a playable 16-bit SNES game using https://github.com/medlabib/makeSNES ' +
-      '(Rust CLI: makesnes, sandboxed MCP server, 65C816 FastROM engines for platformer, action-rpg and shmup, and pure-Rust SPC700/BRR audio with stereo echo). ' +
+      '(Rust CLI: makesnes, sandboxed MCP server, 65C816 FastROM engines for platformer, action-rpg, shmup and mode7-racer, and pure-Rust SPC700/BRR audio with stereo echo). ' +
       'Ask me for a genre, theme, and hero idea, then generate the GameSpec JSON, 14-row ASCII levels, music.json, and 4bpp sprite assets. ' +
       'Both LoROM ($30) and HiROM ($31) with 8 KB battery SRAM are supported, playable directly in https://medlabib.github.io/makeSNES/.';
 

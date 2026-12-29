@@ -15,6 +15,7 @@ use std::path::Path;
 use std::process::Command;
 
 const PLATFORMER_ASM: &str = include_str!("../asm/platformer.s");
+const RACER_ASM: &str = include_str!("../asm/mode7_racer.s");
 const ACTION_RPG_ASM: &str = include_str!("../asm/action_rpg.s");
 const SNES_REGS_INC: &str = include_str!("../asm/snes_registers.inc");
 const SNES_RUNTIME_INC: &str = include_str!("../asm/snes_runtime.inc");
@@ -246,6 +247,10 @@ pub fn build_rom(
             return Err(format!("stage {} pickup_goal {goal} exceeds {available} authored pickups", i + 1));
         }
     }
+    let race_tracks = if spec.genre == "mode7-racer" {
+        Some(levels.iter().enumerate().map(|(i, lvl)| crate::race::compile_track(lvl)
+            .map_err(|e| format!("stage {}: {e}", i + 1))).collect::<Result<Vec<_>, _>>()?)
+    } else { None };
     let level_issues = level::lint_levels(&levels, &spec.genre);
     let story_issues = story::analyze_story_graph(spec);
     let level_widths: Vec<usize> = levels.iter().map(|l| l.width).collect();
@@ -268,6 +273,7 @@ pub fn build_rom(
     let _ = writeln!(cfg_inc, "CFG_PARALLAX = {}", spec.video.parallax as u8);
     let _ = writeln!(cfg_inc, "CFG_COLOR_MATH = {}", spec.video.color_math as u8);
     let _ = writeln!(cfg_inc, "CFG_MOSAIC = {}", spec.video.mosaic_transitions as u8);
+    let _ = writeln!(cfg_inc, "CFG_RACER = {}", (spec.genre == "mode7-racer") as u8);
     let _ = writeln!(cfg_inc, "CFG_SHMUP = {}", (spec.genre == "shmup") as u8);
     let _ = writeln!(cfg_inc, "CFG_SRAM = {}", spec.sram as u8);
     let _ = writeln!(cfg_inc, "SPC_CHUNK_COUNT = {}", compiled_spc.chunks.len());
@@ -318,6 +324,7 @@ pub fn build_rom(
     for (i, name) in themes.iter().enumerate().skip(1) {
         let theme = art::find_theme(name);
         let mut colors = art::build_cgram_palette(theme);
+        if spec.genre == "mode7-racer" { crate::race::apply_palette(theme, &mut colors); }
         if let Some(player_palette) = assets_override.and_then(|ov| ov.player_palette) {
             colors[128..144].copy_from_slice(&player_palette);
         }
@@ -366,7 +373,7 @@ pub fn build_rom(
     format_bytes(&mut data_inc, "STAGE_ENEMY_HP", &enemy_hp);
     format_bytes(&mut data_inc, "STAGE_DROP", &drop_through);
     for (i, lvl) in levels.iter().enumerate() {
-        format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), &lvl.grid);
+        format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), if race_tracks.is_some() { &[0] } else { &lvl.grid });
         let mut eb = Vec::new();
         for e in lvl.entities.iter().take(16) {
             eb.push(if e.kind == level::ENT_WALKER { stage::resolve_enemy_kind(spec, i) } else { e.kind });
@@ -390,6 +397,20 @@ pub fn build_rom(
         let _ = write!(data_inc, "STAGE_ENT_{i}");
     }
     data_inc.push('\n');
+
+    if let Some(tracks) = &race_tracks {
+        format_bytes(&mut data_inc, "RACE_TILE_PIXELS", &crate::race::road_tiles());
+        format_bytes(&mut data_inc, "RACE_PERSPECTIVE", &crate::race::perspective());
+        // Direct HDMA channel 4: display OBJ over sky, then BG1+OBJ below horizon.
+        format_bytes(&mut data_inc, "RACE_HORIZON", &[56, 0x10, 127, 0x11, 41, 0x11, 0]);
+        for (i, track) in tracks.iter().enumerate() {
+            format_bytes(&mut data_inc, &format!("RACE_CENTER_{i}"), &track.centers);
+            format_bytes(&mut data_inc, &format!("RACE_FLAGS_{i}"), &track.flags);
+        }
+        for (label, prefix) in [("RACE_CENTER_PTR", "RACE_CENTER"), ("RACE_FLAGS_PTR", "RACE_FLAGS")] {
+            let _ = writeln!(data_inc, "{label}: .addr {}", (0..tracks.len()).map(|i| format!("{prefix}_{i}")).collect::<Vec<_>>().join(", "));
+        }
+    }
 
     // SNES 21-byte space-padded internal header title.
     let mut hdr_title = [b' '; 21];
@@ -422,7 +443,7 @@ pub fn build_rom(
     data_inc.push_str("    .word .loword(irq_handler)\n");
 
     let dir = crate::make_private_temp_dir("makesnes")?;
-    let engine_src = if spec.genre == "action-rpg" { ACTION_RPG_ASM } else { PLATFORMER_ASM };
+    let engine_src = if spec.genre == "action-rpg" { ACTION_RPG_ASM } else if spec.genre == "mode7-racer" { RACER_ASM } else { PLATFORMER_ASM };
     let cfg_txt = make_linker_cfg(&spec.mapper);
 
     fs::write(dir.join("game.s"), engine_src).map_err(crate::io_err)?;

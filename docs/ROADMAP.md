@@ -55,3 +55,9 @@ Further native genre expansion and physical-hardware verification remain separat
 - Auto-scrolling Mode 1 flight, bounded viewport control, held fire, active enemy waves and final-screen boss/collection gates.
 - Original Orbit Lantern campaign, ship/skimmer/drone art and a parallax starfield, deterministic planner, schema and CLI/MCP compatibility.
 - Next: native Mode 7 racer and multi-phase boss attack patterns.
+
+### P14 — Native Mode 7 time attack
+
+- Hardware 8bpp affine tilemap and per-scanline HDMA perspective, OBJ HUD, real throttle/brake/steering, boost strips, rough shoulders, timed legs and SRAM checkpoints.
+- Original Dawn Relay, compact validated authored tracks, two stages and both mappers.
+- Next: multi-phase bosses and advanced combat.

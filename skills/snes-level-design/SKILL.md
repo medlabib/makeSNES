@@ -15,3 +15,5 @@ description: Author 14-row SNES 16x16 metatile campaigns in ASCII or JSON for pl
 - **Regression:** author a controller replay that actually collects the required goals and clears every stage. See the two original campaigns in `games/`.
 
 - **Shmup**: 32–128 columns; D-pad flight, automatic horizontal camera. Use open space, `E/F/J/T/G`, crystals `o`, hazards `^`, and `P/X`. Boss and quota pickups must be reachable in the final screen. See Orbit Lantern.
+
+- **Mode 7 racer:** 14 rows × 32–128 columns. Each column is one course slice: one `c` centre or `o` boost. `P` first, `X` last, rows 2–11, at most one row centreline change per column. See Dawn Relay.

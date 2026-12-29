@@ -53,6 +53,14 @@ pub struct ReplaySample {
     pub enemy_projectiles: u8,
     pub tile_patches_applied: u8,
     pub patch_vram_tile: u16,
+    #[serde(default)]
+    pub race_speed: u8,
+    #[serde(default)]
+    pub race_time: u16,
+    #[serde(default)]
+    pub race_offroad: u8,
+    #[serde(default)]
+    pub race_boosts: u8,
 }
 
 #[derive(Serialize, Clone, Debug, Default, Deserialize)]
@@ -349,6 +357,7 @@ fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path
     let main_a = syms.get("main_loop").copied().unwrap_or(0);
     let logic_a = syms.get("frame_logic_start").copied().unwrap_or(main_a);
     let wait_a = syms.get("frame_wait_ready").copied().unwrap_or(0);
+    let blank_a = syms.get("level_force_blank").or_else(|| syms.get("upload_active_room")).copied().unwrap_or(0);
     let nmi_a = syms.get("nmi_handler").copied().unwrap_or(0);
     let nret_a = syms.get("nmi_return").copied().unwrap_or(0);
 
@@ -359,15 +368,18 @@ fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path
     let _ = writeln!(lua, "local st_play, x0, x_r, x_l, y0, y_min, y_d, cam_max = -1, 0, 0, 65535, 0, 255, 0, 0");
     let _ = writeln!(lua, "local max_spr, max_tiles, lag_total, prev_lag = 0, 0, 0, 0");
     let _ = writeln!(lua, "local logic_peak, nmi_peak, logic_s, nmi_s = 0, 0, nil, nil");
-    let _ = writeln!(lua, "local title_colors = 0");
+    let _ = writeln!(lua, "local title_colors, blanked = 0, false");
     if main_a > 0 {
         let _ = writeln!(lua, "emu.addMemoryCallback(function() hit_main = true end, emu.callbackType.exec, 0x{main_a:06X})");
     }
+    if blank_a > 0 {
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then blanked=true end end, emu.callbackType.exec, 0x{blank_a:06X})");
+    }
     if logic_a > 0 {
-        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = (emu.read({st_a}, emu.memType.snesWorkRam) == 1) and emu.getState().masterClock or nil end, emu.callbackType.exec, 0x{logic_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() blanked=false; logic_s = (emu.read({st_a}, emu.memType.snesWorkRam) == 1) and emu.getState().masterClock or nil end, emu.callbackType.exec, 0x{logic_a:06X})");
     }
     if wait_a > 0 {
-        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if d > logic_peak then logic_peak = d end; logic_s = nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if not blanked and d > logic_peak then logic_peak = d end; logic_s = nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
     }
     if nmi_a > 0 && nret_a > 0 {
         let nmi_vec = nmi_a & 0xFFFF;
@@ -375,7 +387,13 @@ fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path
         let _ = writeln!(lua, "emu.addMemoryCallback(function() if nmi_s then local d = emu.getState().masterClock - nmi_s; if d > nmi_peak then nmi_peak = d end; nmi_s = nil end end, emu.callbackType.exec, 0x{nret_a:06X})");
     }
 
-    let genre_inputs = if genre == "action-rpg" {
+    let genre_inputs = if genre == "mode7-racer" {
+        r#"  if f >= 22 and f <= 50 then inp.start = true end
+  if f >= 54 and f <= 185 then inp.a = true end
+  if f >= 65 and f <= 78 then inp.right = true end
+  if f >= 85 and f <= 96 then inp.left = true end
+  if f >= 100 and f <= 107 then inp.y = true end"#
+    } else if genre == "action-rpg" {
         r#"  if f >= 22 and f <= 26 then inp.start = true end
   if f >= 42 and f <= 46 then inp.a = true end
   if f >= 58 and f <= 80 then inp.right = true end
@@ -450,10 +468,15 @@ emu.addEventCallback(function()
     local line_spr, line_tiles = {{}}, {{}}
     for s = 0, 127 do
       local y = emu.read(s*4+1, emu.memType.snesSpriteRam)
-      if y < 224 then
-        for sy = y, math.min(223, y + 15) do
+      -- OBSEL selects the 8x8/16x16 pair. Count the actual OAM size bit,
+      -- including sprites wrapping from the bottom into the top scanlines.
+      local high = emu.read(512 + math.floor(s/4), emu.memType.snesSpriteRam)
+      local width_tiles = 1 + math.floor(high / (2^(2*(s%4)+1))) % 2
+      for dy=0,width_tiles*8-1 do
+        local sy = (y + dy) % 256
+        if sy < 224 then
           line_spr[sy] = (line_spr[sy] or 0) + 1
-          line_tiles[sy] = (line_tiles[sy] or 0) + 2
+          line_tiles[sy] = (line_tiles[sy] or 0) + width_tiles
           if line_spr[sy] > max_spr then max_spr = line_spr[sy] end
           if line_tiles[sy] > max_tiles then max_tiles = line_tiles[sy] end
         end
@@ -578,7 +601,7 @@ emu.addEventCallback(function()
       local va=2*(emu.read(0x89, emu.memType.snesWorkRam)+256*emu.read(0x8B, emu.memType.snesWorkRam))
       patch_vram_tile=emu.read(va, emu.memType.snesVideoRam)+256*emu.read(va+1, emu.memType.snesVideoRam)
     end
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d}}',
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -591,7 +614,10 @@ emu.addEventCallback(function()
       emu.read(0x87, emu.memType.snesWorkRam), emu.read(0x3B, emu.memType.snesWorkRam),
       emu.read(0x85, emu.memType.snesWorkRam), emu.read(0x0D00, emu.memType.snesWorkRam),
       emu.read(0x0D10, emu.memType.snesWorkRam) + emu.read(0x0D20, emu.memType.snesWorkRam)*256,
-      emu.read(0x0D30, emu.memType.snesWorkRam), enemy_shots, patches, patch_vram_tile))
+      emu.read(0x0D30, emu.memType.snesWorkRam), enemy_shots, patches, patch_vram_tile,
+      emu.read(0x90, emu.memType.snesWorkRam),
+      emu.read(0x91, emu.memType.snesWorkRam)+256*emu.read(0x92, emu.memType.snesWorkRam),
+      emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam)))
   end
   if f == {shot_f} and shot_file then
     local fh = io.open(shot_file, "wb")
@@ -601,10 +627,15 @@ emu.addEventCallback(function()
     local line_spr, line_tiles = {{}}, {{}}
     for s = 0, 127 do
       local y = emu.read(s*4+1, emu.memType.snesSpriteRam)
-      if y < 224 then
-        for sy = y, math.min(223, y + 15) do
+      -- OBSEL selects the 8x8/16x16 pair. Count the actual OAM size bit,
+      -- including sprites wrapping from the bottom into the top scanlines.
+      local high = emu.read(512 + math.floor(s/4), emu.memType.snesSpriteRam)
+      local width_tiles = 1 + math.floor(high / (2^(2*(s%4)+1))) % 2
+      for dy=0,width_tiles*8-1 do
+        local sy = (y + dy) % 256
+        if sy < 224 then
           line_spr[sy] = (line_spr[sy] or 0) + 1
-          line_tiles[sy] = (line_tiles[sy] or 0) + 2
+          line_tiles[sy] = (line_tiles[sy] or 0) + width_tiles
           if line_spr[sy] > max_spr then max_spr = line_spr[sy] end
           if line_tiles[sy] > max_tiles then max_tiles = line_tiles[sy] end
         end
@@ -738,7 +769,9 @@ pub fn validate_rom(
                 title_colors: v["title_colors"].as_u64().unwrap_or(0) as u32,
             };
             checks.push(check("emu_boot", if em.hit_main_loop { "pass" } else { "fail" }, format!("frames={}, main_loop={}", em.frames, em.hit_main_loop)));
-            checks.push(check("emu_mode1", if em.bg_mode == Some(1) { "pass" } else { "fail" }, format!("bgMode={:?}", em.bg_mode)));
+            let expected_mode = if genre == "mode7-racer" { 7 } else { 1 };
+            let mode_check = if expected_mode == 7 { "emu_mode7" } else { "emu_mode1" };
+            checks.push(check(mode_check, if em.bg_mode == Some(expected_mode) { "pass" } else { "fail" }, format!("bgMode={:?}", em.bg_mode)));
             checks.push(check("emu_hdma", if em.hdma_seen { "pass" } else { "fail" }, format!("hdma_seen={}", em.hdma_seen)));
             checks.push(check("emu_spc_audio", if em.spc_heartbeat > 0 && em.spc_kon_count > 0 { "pass" } else { "fail" }, format!("ready={}, heartbeat={}, kon={}", em.spc_ready, em.spc_heartbeat, em.spc_kon_count)));
             checks.push(check("emu_move_x", if em.x_right > em.x0 { "pass" } else { "fail" }, format!("x0={}, x_right={}, x_left={}", em.x0, em.x_right, em.x_left)));

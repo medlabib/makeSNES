@@ -13,6 +13,7 @@ MARKER = "<!-- makeSNES:game-cards -->"
 GENRES = {
     "platformer": "Platformer",
     "shmup": "Scrolling shooter",
+    "mode7-racer": "Mode 7 time attack",
     "action-rpg": "Action-RPG",
 }
 MAPPERS = {"lorom": "LoROM $30", "hirom": "HiROM $31"}

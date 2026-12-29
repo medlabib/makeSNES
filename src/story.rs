@@ -204,7 +204,14 @@ pub struct StoryTemplate {
 }
 
 pub fn template_story(genre: &str, levels: u8) -> StoryTemplate {
-    if genre == "action-rpg" {
+    if genre == "mode7-racer" {
+        StoryTemplate {
+            story_line: "Deliver the dawn relay".into(),
+            npc_text: "A/B accelerate, Y brake, D-pad steer.".into(),
+            ending_text: "The dawn relay arrives safely.".into(),
+            dialogues: vec![], cutscenes: vec![], endings: vec![],
+        }
+    } else if genre == "action-rpg" {
         StoryTemplate {
             story_line: "Reclaim the Aether Crown".into(),
             npc_text: "Seek the gilded key and open the sealed sanctum door.".into(),

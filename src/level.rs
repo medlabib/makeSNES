@@ -273,7 +273,9 @@ pub fn parse_json_levels(text: &str) -> Result<Vec<Level>, String> {
 pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usize, screens: u8, seed: u64, room_cols: u8) -> Level {
     let is_final = stage_idx + 1 == total_stages;
     let rng = seed.wrapping_add((stage_idx as u64 + 1).wrapping_mul(0x9E3779B97F4A7C15));
-    if genre == "action-rpg" {
+    if genre == "mode7-racer" {
+        crate::race::generate(stage_idx, screens, seed)
+    } else if genre == "action-rpg" {
         // One to four horizontally connected 16x14 rooms.
         let rcols = room_cols.clamp(1, 4) as usize;
         let width = rcols * 16;

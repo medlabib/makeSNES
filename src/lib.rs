@@ -11,6 +11,7 @@ pub mod music;
 pub mod palette;
 pub mod png_import;
 pub mod preview;
+pub mod race;
 pub mod rules;
 pub mod spc;
 pub mod spec;
