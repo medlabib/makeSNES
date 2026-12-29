@@ -43,3 +43,9 @@ Further native genre expansion and physical-hardware verification remain separat
 - Independent controller ports for two gamepads with stable assignment and disconnect release; keyboard/touch remain on port 1.
 - Native framebuffer PNG capture, and suspend emulation while the page is hidden.
 - Chromium regression checks the real production WASM wrapper receives both controller ports, release events, and a valid downloaded PNG.
+
+
+### P12 — Correct live tile mutations
+
+- Platformer collection and question-block changes now patch actual BG1 VRAM during VBlank, independently of normal scrolling column DMA.
+- A heal-on-pickup at full health no longer falls through into spike collision; native Mesen regression validates the resulting VRAM tile word and preserved HP.

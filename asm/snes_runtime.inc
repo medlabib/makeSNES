@@ -316,6 +316,50 @@ nmi_fast:
     sta VMAIN
 @no_col:
 
+    ; Apply bounded BG1 mutations after column DMA. Only VBlank writes VRAM.
+    lda patch_count
+    beq @no_patch
+    lda #$80
+    sta VMAIN
+    ldy #0
+@tile_patch:
+    lda patch_addr_lo, y
+    sta VMADDL
+    lda patch_addr_hi, y
+    sta VMADDH
+    lda patch_tile, y
+    tax8
+    rep #$20
+    .a16
+    lda f:MT_TILES, x
+    sta VMDATAL
+    lda f:MT_TILES+2, x
+    sta VMDATAL
+    sep #$20
+    .a8
+    lda patch_addr_lo, y
+    clc
+    adc #32
+    sta VMADDL
+    lda patch_addr_hi, y
+    adc #0
+    sta VMADDH
+    rep #$20
+    .a16
+    lda f:MT_TILES+4, x
+    sta VMDATAL
+    lda f:MT_TILES+6, x
+    sta VMDATAL
+    sep #$20
+    .a8
+    inc patch_applied
+    iny
+    tya
+    cmp patch_count
+    bcc @tile_patch
+    stz patch_count
+@no_patch:
+
     ; Optional BG3 HUD / dialog tilemap upload (32x28 = 1792 bytes).
     lda bg3_dirty
     beq @no_bg3

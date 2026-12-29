@@ -448,7 +448,9 @@ fn stage_pickup_gates_and_conditional_cutscenes_are_native() {
         let mut sp = spec::plan_from_idea(genre, Some(44));
         sp.genre = genre.into();
         sp.levels = 1;
-        sp.mechanics = None;
+        sp.mechanics = if rpg { None } else {
+            Some(makesnes::mechanics::Mechanics { interaction: Some(makesnes::mechanics::Interaction::HealOnPickup), ..Default::default() })
+        };
         sp.rules = None;
         sp.dialogues.clear();
         sp.endings.clear();
@@ -496,6 +498,15 @@ fn stage_pickup_gates_and_conditional_cutscenes_are_native() {
             assert!(samples.iter().any(|s| s.stage_goal == 1 && s.enemy_hp == 3));
             if collect {
                 assert!(samples.iter().any(|s| s.stage_items == 1));
+                if !rpg {
+                    let sym = validate::parse_dbg_symbols(&built.dbg);
+                    let off = validate::cpu_to_file_offset(sym["MT_TILES"], "lorom");
+                    let empty_word = u16::from_le_bytes([built.rom[off], built.rom[off+1]]);
+                    assert!(samples.iter().any(|s| s.stage_items == 1 && s.tile_patches_applied > 0 && s.patch_vram_tile == empty_word),
+                        "pickup did not disappear from actual BG1 VRAM");
+                    assert!(samples.iter().filter(|s| s.state == 1 && s.stage_items == 1).all(|s| s.hp == 5),
+                        "a healing pickup at full HP inflicted damage");
+                }
                 assert!(samples.iter().any(|s| s.state == 2 && s.cutscene_index == 1), "{genre}: conditional ending beat not selected");
             } else {
                 assert_eq!(m.reached_state, 1);

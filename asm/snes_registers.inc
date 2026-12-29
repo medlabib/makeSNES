@@ -247,6 +247,11 @@ stage_goal   = $84
 stage_enemy_hp = $85
 stage_drop   = $86
 stage_visual = $87 ; currently uploaded 0-based palette/sky index
+patch_count  = $88 ; up to two platformer metatile changes per gameplay update
+patch_addr_lo = $89 ; 2 bytes
+patch_addr_hi = $8B ; 2 bytes
+patch_tile   = $8D ; 2 bytes, MT_TILES byte offsets
+patch_applied = $8F ; diagnostic count (wrapping) of VBlank tile patches
 
 ; Low WRAM buffers ($0200..$1EFF)
 OAM_BUF      = $0200 ; 544 bytes ($0200..$041F)

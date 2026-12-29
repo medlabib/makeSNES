@@ -874,6 +874,7 @@ bump_qblock:
     ; Convert ? block to used block and award bonus score!
     lda #MT_USED
     sta f:LEVEL_GRID, x
+    jsr queue_metatile_patch
     jsr add_score_50
     lda #2
     jsr spc_play_sfx
@@ -950,6 +951,7 @@ check_pickups_and_exit:
     bne @chk_cp
     lda #MT_EMPTY
     sta f:LEVEL_GRID, x
+    jsr queue_metatile_patch
     inc items_got
     jsr count_stage_pickup
     jsr add_score_10
@@ -958,7 +960,7 @@ check_pickups_and_exit:
 .if MECH_HEAL_PICKUP
     lda hp
     cmp #RULE_PLAYER_HP
-    bcs @chk_cp
+    bcs @done
     inc hp
 .endif
     rts
@@ -1412,6 +1414,7 @@ update_entities:
 
 ; --- Load Level into WRAM and stream initial 32 columns into VRAM ---
 load_level:
+    stz patch_count             ; discard mutations to the old stage's tilemap
     jsr load_stage_rules
     ; Clear entities & projectiles.
     ldx #$0000
@@ -1696,6 +1699,59 @@ build_col_buf:
     beq :+
     jmp @rloop
 :
+    rts
+
+; Queue a single changed metatile in the 32-column ring map. At most one
+; ceiling bump and one item pickup can occur in each gameplay update, so two
+; slots suffice. Unlike a whole-column refresh this never replaces the camera
+; streaming upload at a column boundary. A=new tile, tmp_w1=col, tmp2=row.
+queue_metatile_patch:
+    pha
+    lda patch_count
+    cmp #2
+    bcc @slot
+    pla
+    rts
+@slot:
+    tax8
+    pla
+    asl a
+    asl a
+    asl a
+    sta patch_tile, x
+    lda tmp_w1
+    and #$1F
+    asl a
+    cmp #32
+    bcc @left
+    sec
+    sbc #32
+    sta tmp_w0
+    lda #>(VRAM_BG1_MAP+$0400)
+    bra @bank
+@left:
+    sta tmp_w0
+    lda #>VRAM_BG1_MAP
+@bank:
+    sta tmp_w0+1
+    lda tmp2
+    rep #$20
+    .a16
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; metatile row * 64 tilemap words
+    clc
+    adc tmp_w0
+    sep #$20
+    .a8
+    sta patch_addr_lo, x
+    xba
+    sta patch_addr_hi, x
+    inc patch_count             ; publish only after all fields are initialized
     rts
 
 queue_bg1_col:
