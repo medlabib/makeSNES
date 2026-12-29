@@ -4,10 +4,10 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["title", "genre", "theme"],
-  "allOf": [{ "if": { "properties": { "genre": { "const": "mode7-racer" } } }, "else": { "properties": { "enemies": { "minItems": 1 }, "collectibles": { "minItems": 1 } } } }],
+  "allOf": [{ "if": { "properties": { "genre": { "enum": ["mode7-racer", "run-and-gun"] } } }, "else": { "properties": { "enemies": { "minItems": 1 }, "collectibles": { "minItems": 1 } } } }],
   "properties": {
     "title": { "type": "string", "minLength": 1, "maxLength": 28 },
-    "genre": { "enum": ["platformer", "action-rpg", "shmup", "mode7-racer"] },
+    "genre": { "enum": ["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"] },
     "theme": { "enum": ["emerald", "cavern", "glacier", "twilight", "starfield", "citadel", "volcano", "sanctuary"] },
     "player": {
       "type": "object",

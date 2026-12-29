@@ -1,0 +1,13 @@
+{
+  "frames": 920,
+  "sample_every": 2,
+  "inputs": [
+    {"start": 22, "end": 26, "buttons": ["start"]},
+    {"start": 35, "end": 900, "buttons": ["up", "a"]}
+  ],
+  "assertions": [
+    {"metric": "reached_state", "eq": 3},
+    {"metric": "stage_1_updates", "min": 200},
+    {"metric": "stage_2_updates", "min": 200}
+  ]
+}

@@ -182,7 +182,7 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
                 return Ok(json!({ "spec": effective, "ascii": ascii, "levels": levels.iter().map(level::Level::to_json_value).collect::<Vec<_>>(), "level_issues": issues }));
             }
             let genre = args["genre"].as_str().ok_or("missing 'genre'")?;
-            if !["platformer", "action-rpg", "shmup", "mode7-racer"].contains(&genre) {
+            if !["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"].contains(&genre) {
                 return Err(format!("unknown level genre '{genre}'"));
             }
             let n = args["levels"].as_u64().unwrap_or(3).clamp(1, 16) as usize;

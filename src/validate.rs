@@ -62,6 +62,12 @@ pub struct ReplaySample {
     pub checkpoint_x: u16,
     #[serde(default)]
     pub camera_floor_tile: u16,
+    #[serde(default)]
+    pub vertical_camera: u16,
+    #[serde(default)]
+    pub vertical_row_uploads: u8,
+    #[serde(default)]
+    pub vertical_ring_tile: u16,
     pub enemy_projectiles: u8,
     pub tile_patches_applied: u8,
     pub patch_vram_tile: u16,
@@ -454,6 +460,11 @@ fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path
   if f >= 65 and f <= 78 then inp.right = true end
   if f >= 85 and f <= 96 then inp.left = true end
   if f >= 100 and f <= 107 then inp.y = true end"#
+    } else if genre == "run-and-gun" {
+        r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 45 and f <= 55 then inp.right = true end
+  if f >= 60 and f <= 70 then inp.left = true end
+  if f >= 80 and f <= 185 then inp.up = true; inp.a = true end"#
     } else if genre == "action-rpg" {
         r#"  if f >= 22 and f <= 26 then inp.start = true end
   if f >= 42 and f <= 46 then inp.a = true end
@@ -677,6 +688,7 @@ fn replay_inner(
     }
     lua.push_str("  emu.setInput(inp2, 0, 1)\nend, emu.eventType.inputPolled)\n");
 
+    let vertical = syms.contains_key("rg_nmi_row");
     let target_f = replay.frames.clamp(1, 7200);
     let sample_ev = replay.sample_every;
     let shot_f = (target_f / 2).max(1);
@@ -723,6 +735,13 @@ emu.addEventCallback(function()
       end
     end
     local function boss_byte(a) return bg_mode == 1 and emu.read(a, emu.memType.snesWorkRam) or 0 end
+    local vertical_camera, vertical_row_uploads, vertical_ring_tile=0,0,0
+    if {vertical} then
+      vertical_camera=emu.read(0x1A, emu.memType.snesWorkRam)+256*emu.read(0x1B, emu.memType.snesWorkRam)
+      vertical_row_uploads=emu.read(0xBF, emu.memType.snesWorkRam)
+      local va=2*(0x4000+(math.floor(vertical_camera/16)%32)*64+16)
+      vertical_ring_tile=emu.read(va, emu.memType.snesVideoRam)+256*emu.read(va+1, emu.memType.snesVideoRam)
+    end
     local camera_floor_tile=0
     if bg_mode == 1 then
       -- BG1 64x32 tilemap: read the row-11 metatile TL word at the camera's left edge.
@@ -730,7 +749,7 @@ emu.addEventCallback(function()
       local va=2*(0x4000+math.floor(col/16)*0x400+22*32+(col%16)*2)
       camera_floor_tile=emu.read(va, emu.memType.snesVideoRam)+256*emu.read(va+1, emu.memType.snesVideoRam)
     end
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"checkpoint_x":%d,"camera_floor_tile":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d,"mp":%d,"relics":%d,"relic_goal":%d,"switch_on":%d,"sram_valid":%d,"story_flags0":%d,"shots_fired":%d,"lives":%d,"dialog_open":%d}}',
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"checkpoint_x":%d,"camera_floor_tile":%d,"vertical_camera":%d,"vertical_row_uploads":%d,"vertical_ring_tile":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d,"mp":%d,"relics":%d,"relic_goal":%d,"switch_on":%d,"sram_valid":%d,"story_flags0":%d,"shots_fired":%d,"lives":%d,"dialog_open":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -743,7 +762,7 @@ emu.addEventCallback(function()
       emu.read(0x87, emu.memType.snesWorkRam), emu.read(0x3B, emu.memType.snesWorkRam),
       emu.read(0x85, emu.memType.snesWorkRam), emu.read(0x0D00, emu.memType.snesWorkRam),
       emu.read(0x0D10, emu.memType.snesWorkRam) + emu.read(0x0D20, emu.memType.snesWorkRam)*256,
-      emu.read(0x0D30, emu.memType.snesWorkRam), boss_byte(0x0D40), boss_byte(0x0E00), boss_byte(0x0E10), boss_byte(0x30), boss_byte(0x74)+256*boss_byte(0x99), camera_floor_tile, enemy_shots, patches, patch_vram_tile,
+      emu.read(0x0D30, emu.memType.snesWorkRam), boss_byte(0x0D40), boss_byte(0x0E00), boss_byte(0x0E10), boss_byte(0x30), boss_byte(0x74)+256*boss_byte(0x99), camera_floor_tile, vertical_camera, vertical_row_uploads, vertical_ring_tile, enemy_shots, patches, patch_vram_tile,
       emu.read(0x90, emu.memType.snesWorkRam),
       emu.read(0x91, emu.memType.snesWorkRam)+256*emu.read(0x92, emu.memType.snesWorkRam),
       emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam), race_map_tile,

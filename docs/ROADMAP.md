@@ -93,3 +93,13 @@ Further native genre expansion and physical-hardware verification remain separat
   clock margin and stalls, in addition to the existing native hardware bounds.
 - Next: broader pilots for platformers and shmups, authored difficulty curves,
   and human playtesting.
+
+## Iron Meridian — original vertical run-and-gun showcase
+
+- **P22:** native Mode 1 run-and-gun foundation, two-stage vertical slice, controller-driven combat and extraction. 32×64 BG1 ring scrolls through up to 128 metatile rows; one row is queued for VBlank at a time.
+- **P23:** independent player-two movement, weapons, team damage/respawn and ammunition.
+- **P24:** eight distinct authored stages, objectives, bosses and difficulty pacing.
+- **P25:** original showcase art, sound, HUD and campaign presentation.
+- **P26:** complete controller replays, timing and mapper gates, browser showcase packaging.
+
+P22 deliberately uses the existing original sprite, metatile and SPC assets. It does not claim the complete showcase or local co-op.

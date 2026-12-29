@@ -1,0 +1,16 @@
+{
+  "title": "IRON MERIDIAN",
+  "genre": "run-and-gun",
+  "theme": "emerald",
+  "player": {"sprite": "ranger", "abilities": ["move_8way", "shoot"]},
+  "enemies": ["guard", "drone"],
+  "collectibles": [],
+  "levels": 2,
+  "screens": 3,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 7,
+  "level_themes": ["emerald", "citadel"],
+  "story_line": "Restore the Meridian relay",
+  "rules": {"lives": 3, "player_hp": 5, "speed_preset": "normal"}
+}

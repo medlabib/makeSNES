@@ -9,7 +9,7 @@ fn bin() -> Command {
 
 #[test]
 fn deterministic_double_build_and_both_mappers() {
-    for genre in ["platformer", "action-rpg", "shmup", "mode7-racer"] {
+    for genre in ["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"] {
         for mapper in ["lorom", "hirom"] {
             let mut sp = spec::plan_from_idea(&format!("test {genre}"), Some(99));
             sp.genre = genre.into();
@@ -1492,4 +1492,84 @@ fn native_race_seed_sweep_drives_both_mappers() {
     assert!(!incomplete.candidates[0].replay_verified);
     assert!(!incomplete.candidates[0].quality.as_ref().unwrap().completed);
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn native_run_gun_vertical_campaign() {
+    use makesnes::validate::{ReplaySpec, validate_rom, run_replay};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../examples/iron-meridian/spec.json")).unwrap();
+    let (_, levels) = makesnes::campaign::generate(&sp).unwrap();
+    let ascii = levels.iter().map(|l| l.to_ascii(&sp.genre)).collect::<Vec<_>>().join("---\n");
+    let authored = level::parse_ascii_levels(&ascii, &sp.genre).unwrap();
+    // ASCII stores spawns in lane order rather than generator order.
+    for (a,b) in authored.iter().zip(&levels) {
+        assert_eq!(a.grid,b.grid);
+        assert_eq!(a.entities.len(),b.entities.len());
+    }
+    let dir = makesnes::make_private_temp_dir("ms_iron_meridian").unwrap();
+    let rp: ReplaySpec = serde_json::from_str(include_str!("../examples/iron-meridian/replay.json")).unwrap();
+    for mapper in ["lorom", "hirom"] {
+        sp.mapper = mapper.into();
+        let built = build::build_rom(&sp, Some(&authored), None, None, None).unwrap();
+        let rom = dir.join(format!("{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let rep = validate_rom(&rom, Some(&built.dbg), Some(&sp), &sp.genre, true, None, Some(&rp), None).unwrap();
+        assert!(rep.passed, "run-and-gun: {:?}", rep.checks.iter().map(|c| (&c.name,&c.status,&c.detail)).collect::<Vec<_>>());
+        let replay = rep.checks.iter().find(|c| c.name == "emu_replay").unwrap();
+        let m = replay.replay_metrics.as_ref().unwrap();
+        assert_eq!(m.reached_state, 3, "{m:?}");
+        assert_eq!(m.final_level, 1);
+        assert!(m.stage_updates[..2].iter().all(|&n| n > 200));
+        assert!(replay.samples.iter().any(|s| s.vertical_row_uploads > 32 && s.cam_x > 512));
+        assert!(replay.samples.iter().any(|s| s.stage_items > 0 && s.score >= 25 && s.shots_fired > 0));
+        assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1));
+        assert!(replay.samples.iter().any(|s| s.vertical_camera == 16 && s.vertical_ring_tile != 0));
+        if mapper == "lorom" {
+            let mut idle = rp.clone();
+            idle.frames = 250;
+            idle.inputs.truncate(1);
+            idle.assertions.clear();
+            let (metrics,samples,_) = run_replay(&rom, Some(&built.dbg), &idle, None).unwrap();
+            assert_eq!(metrics.reached_state, 1);
+            assert!(samples.iter().all(|s| s.cam_x == 0));
+            assert!(samples.iter().any(|s| s.enemy_projectiles > 0));
+            assert!(samples.iter().any(|s| s.state == 1 && s.hp < 5));
+            makesnes::preview::capture_preview(&rom, &dir.join("iron.png"), "png", &sp.genre, None, 1).unwrap();
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn run_gun_authoring_rejects_unplayable_maps() {
+    use makesnes::{art, run_gun};
+    let mut sp = spec::plan_from_idea("top-down shooter", Some(0));
+    assert!(sp.validate().is_ok());
+    sp.levels = 9;
+    assert!(sp.validate().is_err());
+    sp.levels = 2;
+    for screens in [2,4,8] {
+        for seed in 0..5 {
+            let map = run_gun::generate(0, screens, seed);
+            let compiled = run_gun::compile_map(&map).unwrap();
+            assert_eq!(compiled.len(), map.width * 16);
+            assert_eq!(compiled[16+8], art::MT_EXIT);
+            assert_eq!(compiled[0], art::MT_GROUND_TOP);
+            assert!(level::lint_levels(&[map], &sp.genre).is_empty());
+        }
+    }
+    let original = run_gun::generate(0, 2, 0);
+    let mut bad = original.clone();
+    bad.start.0 = 20;
+    assert!(run_gun::compile_map(&bad).is_err());
+    bad = original.clone();
+    bad.set(4, 4, art::MT_ITEM);
+    assert!(run_gun::compile_map(&bad).is_err());
+    bad = original.clone();
+    for y in 0..14 { bad.set(15,y,art::MT_BRICK); }
+    assert!(run_gun::compile_map(&bad).is_err());
+    assert!(!level::lint_levels(&[bad.clone()], &sp.genre).is_empty());
+    assert!(build::build_rom(&sp, Some(&[bad]), None, None, None).is_err());
+    let too_many = vec![original; 9];
+    assert!(build::build_rom(&sp, Some(&too_many), None, None, None).is_err());
 }

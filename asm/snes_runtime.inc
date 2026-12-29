@@ -141,7 +141,11 @@ fast_reset:
     ; Configure Mode 1 triple-layer rendering (BG3 priority on top of BG1/BG2/OBJ!).
     lda #$09
     sta BGMODE
+    .if CFG_RUN_GUN
+    lda #$42
+    .else
     lda #$41
+    .endif
     sta BG1SC       ; BG1 64x32 @ $4000
     lda #$51
     sta BG2SC       ; BG2 64x32 @ $5000
@@ -290,6 +294,9 @@ nmi_fast:
 .if CFG_RACER
     jsr race_nmi
 .else
+    .if CFG_RUN_GUN
+    jsr rg_nmi_row
+    .else
     ; Optional BG1 scrolling metatile column upload (2 tile columns x 28 rows).
     lda col_q_dirty
     beq @no_col
@@ -365,6 +372,7 @@ nmi_fast:
     bcc @tile_patch
     stz patch_count
 @no_patch:
+    .endif
 
     ; Optional BG3 HUD / dialog tilemap upload (32x28 = 1792 bytes).
     lda bg3_dirty
@@ -388,10 +396,15 @@ nmi_fast:
 @no_bg3:
 
     ; Apply hardware scroll registers (BG2 parallax scrolls at cam_x >> 1!).
+    .if CFG_RUN_GUN
+    stz BG1HOFS
+    stz BG1HOFS
+    .else
     lda cam_x_lo
     sta BG1HOFS
     lda cam_x_hi
     sta BG1HOFS
+    .endif
     lda cam_y_lo
     sta BG1VOFS
     lda cam_y_hi

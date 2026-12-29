@@ -15,6 +15,7 @@ pub mod preview;
 pub mod quality;
 pub mod race;
 pub mod rules;
+pub mod run_gun;
 pub mod spc;
 pub mod spec;
 pub mod stage;

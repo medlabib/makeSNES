@@ -15,6 +15,7 @@ use std::path::Path;
 use std::process::Command;
 
 const PLATFORMER_ASM: &str = include_str!("../asm/platformer.s");
+const RUN_GUN_ASM: &str = include_str!("../asm/run_gun.s");
 const RACER_ASM: &str = include_str!("../asm/mode7_racer.s");
 const ACTION_RPG_ASM: &str = include_str!("../asm/action_rpg.s");
 const SNES_REGS_INC: &str = include_str!("../asm/snes_registers.inc");
@@ -250,6 +251,10 @@ pub fn build_rom(
         Some(levels.iter().enumerate().map(|(i, lvl)| crate::race::compile_track(lvl)
             .map_err(|e| format!("stage {}: {e}", i + 1))).collect::<Result<Vec<_>, _>>()?)
     } else { None };
+    let rg_maps = if spec.genre == "run-and-gun" {
+        if levels.len() > 8 { return Err("run-and-gun supports at most eight stages".into()); }
+        Some(levels.iter().map(crate::run_gun::compile_map).collect::<Result<Vec<_>, _>>()?)
+    } else { None };
     let goals: Vec<_> = (0..levels.len()).map(|i| stage::resolve_stage_goal(spec, i)).collect();
     let level_issues = level::lint_levels_with_goals(&levels, &spec.genre, &goals);
     let story_issues = story::analyze_story_graph(spec);
@@ -277,6 +282,7 @@ pub fn build_rom(
     let _ = writeln!(cfg_inc, "CFG_COLOR_MATH = {}", spec.video.color_math as u8);
     let _ = writeln!(cfg_inc, "CFG_MOSAIC = {}", spec.video.mosaic_transitions as u8);
     let _ = writeln!(cfg_inc, "CFG_SPRITE_BUDGET = {}", spec.sprite_budget);
+    let _ = writeln!(cfg_inc, "CFG_RUN_GUN = {}", (spec.genre == "run-and-gun") as u8);
     let _ = writeln!(cfg_inc, "CFG_RACER = {}", (spec.genre == "mode7-racer") as u8);
     let _ = writeln!(cfg_inc, "CFG_SHMUP = {}", (spec.genre == "shmup") as u8);
     let _ = writeln!(cfg_inc, "CFG_SRAM = {}", spec.sram as u8);
@@ -379,7 +385,7 @@ pub fn build_rom(
     let relic_goals: Vec<u8> = (0..levels.len()).map(|i| stage::resolve_relic_goal(spec, i)).collect();
     format_bytes(&mut data_inc, "STAGE_RELIC_GOAL", &relic_goals);
     for (i, lvl) in levels.iter().enumerate() {
-        format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), if race_tracks.is_some() { &[0] } else { &lvl.grid });
+        format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), if race_tracks.is_some() { &[0] } else if let Some(ref maps) = rg_maps { &maps[i] } else { &lvl.grid });
         let mut eb = Vec::new();
         for e in lvl.entities.iter().take(16) {
             eb.push(if e.kind == level::ENT_WALKER { stage::resolve_enemy_kind(spec, i) } else { e.kind });
@@ -451,7 +457,7 @@ pub fn build_rom(
     data_inc.push_str("    .word .loword(irq_handler)\n");
 
     let dir = crate::make_private_temp_dir("makesnes")?;
-    let engine_src = if spec.genre == "action-rpg" { ACTION_RPG_ASM } else if spec.genre == "mode7-racer" { RACER_ASM } else { PLATFORMER_ASM };
+    let engine_src = if spec.genre == "action-rpg" { ACTION_RPG_ASM } else if spec.genre == "mode7-racer" { RACER_ASM } else if spec.genre == "run-and-gun" { RUN_GUN_ASM } else { PLATFORMER_ASM };
     let cfg_txt = make_linker_cfg(&spec.mapper);
 
     fs::write(dir.join("game.s"), engine_src).map_err(crate::io_err)?;

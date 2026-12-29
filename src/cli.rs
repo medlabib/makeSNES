@@ -314,7 +314,7 @@ fn execute(cli: Cli) -> Result<i32, String> {
             Ok(0)
         }
         Commands::Level { genre, levels: n, screens, seed, room_cols, output } => {
-            if !["platformer", "action-rpg", "shmup", "mode7-racer"].contains(&genre.as_str()) {
+            if !["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"].contains(&genre.as_str()) {
                 return Err(format!("unknown level genre '{genre}'"));
             }
             let mut chunks = Vec::new();

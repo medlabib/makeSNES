@@ -104,7 +104,7 @@ impl Level {
                         art::MT_WATER => '~',
                         art::MT_DOOR => 'D',
                         art::MT_CHEST => if genre == "action-rpg" { 'C' } else { '?' },
-                        art::MT_TREE => 'T',
+                        art::MT_TREE => if genre == "run-and-gun" { 't' } else { 'T' },
                         art::MT_SWITCH => 'S',
                         art::MT_RUNE => 'R',
                         art::MT_BLADE => 'A',
@@ -191,6 +191,7 @@ pub fn parse_ascii_levels(text: &str, genre: &str) -> Result<Vec<Level>, String>
                     'C' => if rpg { art::MT_CHEST } else { art::MT_CHECKPOINT },
                     '~' => art::MT_WATER,
                     'D' => art::MT_DOOR,
+                    't' if genre == "run-and-gun" => art::MT_TREE,
                     'T' => {
                         if rpg {
                             art::MT_TREE
@@ -293,6 +294,8 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
     let rng = seed.wrapping_add((stage_idx as u64 + 1).wrapping_mul(0x9E3779B97F4A7C15));
     if genre == "mode7-racer" {
         crate::race::generate(stage_idx, screens, seed)
+    } else if genre == "run-and-gun" {
+        crate::run_gun::generate(stage_idx, screens, seed)
     } else if genre == "action-rpg" {
         // One to four horizontally connected 16x14 rooms.
         let rcols = room_cols.clamp(1, 4) as usize;
@@ -598,6 +601,12 @@ pub fn lint_levels_with_goals(levels: &[Level], genre: &str, goals: &[u8]) -> Ve
     let mut issues = Vec::new();
     for (i, lvl) in levels.iter().enumerate() {
         let num = i + 1;
+        if genre == "run-and-gun" {
+            if let Err(message) = crate::run_gun::compile_map(lvl) {
+                issues.push(LevelIssue { level: num, severity: "error".into(), message });
+            }
+            continue;
+        }
         let start_ok = (lvl.start.0 as usize) < lvl.width && (lvl.start.1 as usize) < lvl.height;
         let exit_ok = (lvl.exit.0 as usize) < lvl.width && (lvl.exit.1 as usize) < lvl.height;
         if !start_ok {

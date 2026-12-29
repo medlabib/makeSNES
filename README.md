@@ -166,7 +166,7 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
 
 ## Roadmap
 
-The project now supports **`platformer`**, **`action-rpg`**, **`shmup`**, and **`mode7-racer`** on LoROM/HiROM with pure-Rust SPC700 audio, MCP tooling, and the `snes-rs` WASM browser player. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for upcoming `jrpg`, `tactics`, `fighting`, `beatemup`, `football`, and `basketball` engines.
+The project now supports **`platformer`**, **`action-rpg`**, **`shmup`**, **`mode7-racer`**, and **`run-and-gun`** (P22 foundation) on LoROM/HiROM with pure-Rust SPC700 audio, MCP tooling, and the `snes-rs` WASM browser player. See [the run-and-gun authoring guide](docs/RUN-AND-GUN.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md) for upcoming `jrpg`, `tactics`, `fighting`, `beatemup`, `football`, and `basketball` engines.
 
 ## License
 

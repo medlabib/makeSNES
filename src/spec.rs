@@ -140,9 +140,9 @@ pub fn validate_ascii_text(text: &str, field: &str, max_len: usize) -> Result<()
 impl GameSpec {
     pub fn validate(&self) -> Result<(), String> {
         validate_ascii_text(&self.title, "title", 28)?;
-        if !["platformer", "action-rpg", "shmup", "mode7-racer"].contains(&self.genre.as_str()) {
+        if !["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"].contains(&self.genre.as_str()) {
             return Err(format!(
-                "unknown genre '{}' (supported: platformer, action-rpg, shmup, mode7-racer)",
+                "unknown genre '{}' (supported: platformer, action-rpg, shmup, mode7-racer, run-and-gun)",
                 self.genre
             ));
         }
@@ -173,7 +173,7 @@ impl GameSpec {
                 return Err(format!("unknown enemy '{}' (have: {})", e, art::ENEMIES.join(", ")));
             }
         }
-        if self.collectibles.is_empty() && self.genre != "mode7-racer" {
+        if self.collectibles.is_empty() && !matches!(self.genre.as_str(), "mode7-racer" | "run-and-gun") {
             return Err("collectibles must contain at least one item".into());
         }
         for item in &self.collectibles {
@@ -214,6 +214,7 @@ impl GameSpec {
         }
         crate::rules::validate_rules(self)?;
         if self.genre == "mode7-racer" { crate::race::validate_spec(self)?; }
+        if self.genre == "run-and-gun" { crate::run_gun::validate_spec(self)?; }
         if let Some(ref mech) = self.mechanics {
             let early_win = self.rules.as_ref().and_then(|r| r.win_score_thousands).is_some();
             mech.validate(&self.genre, early_win)?;
@@ -241,6 +242,8 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
 
     let genre = if ["mode7", "mode 7", "racer", "racing", "time trial", "time attack"].iter().any(|k| lower.contains(k)) {
         "mode7-racer"
+    } else if ["run-and-gun", "run and gun", "top-down shooter", "top down shooter"].iter().any(|k| lower.contains(k)) {
+        "run-and-gun"
     } else if ["shmup", "shoot-em-up", "shoot 'em up", "shoot 'em-up", "space shooter", "scrolling shooter", "starfighter"]
         .iter().any(|k| lower.contains(k))
     {
@@ -276,6 +279,8 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
 
     let player_sprite = if genre == "mode7-racer" {
         "car"
+    } else if genre == "run-and-gun" {
+        "ranger"
     } else if genre == "shmup" {
         "ship"
     } else if lower.contains("cat") || lower.contains("fox") {
@@ -304,6 +309,8 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
 
     let (enemies, collectible, room_cols) = if genre == "mode7-racer" {
         (vec![], "crystal", None)
+    } else if genre == "run-and-gun" {
+        (vec!["guard".into(), "drone".into()], "crystal", None)
     } else if genre == "action-rpg" {
         (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2))
     } else if genre == "shmup" {
@@ -314,6 +321,14 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
 
     let procedural = genre == "action-rpg" && ["dungeon", "relic", "puzzle", "progression"].iter().any(|k| lower.contains(k));
     let mut story = crate::story::template_story(genre, 3);
+    if genre == "run-and-gun" {
+        story.story_line = "Restore the Meridian relay".into();
+        story.npc_text = "D-pad moves. A or X fires.".into();
+        story.ending_text = "The relay is secure.".into();
+        story.dialogues.clear();
+        story.cutscenes.clear();
+        story.endings.clear();
+    }
     if procedural {
         story.story_line = "Recover the vault relics".into();
         story.npc_text = "Y uses switches, chests and shrines. B strikes. With the Rune, A casts magic.".into();
@@ -330,6 +345,8 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
             sprite: player_sprite.into(),
             abilities: if genre == "mode7-racer" {
                 vec!["accelerate".into(), "brake".into(), "steer".into()]
+            } else if genre == "run-and-gun" {
+                vec!["move_8way".into(), "shoot".into()]
             } else if genre == "action-rpg" {
                 vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()]
             } else if genre == "shmup" {
@@ -339,9 +356,9 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
             },
         },
         enemies,
-        collectibles: if genre == "mode7-racer" { vec![] } else { vec![collectible.into()] },
-        levels: 3,
-        screens: 4,
+        collectibles: if matches!(genre, "mode7-racer" | "run-and-gun") { vec![] } else { vec![collectible.into()] },
+        levels: if genre == "run-and-gun" { 2 } else { 3 },
+        screens: if genre == "run-and-gun" { 2 } else { 4 },
         mapper: "lorom".into(),
         sram: true,
         seed,
