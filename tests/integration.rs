@@ -1523,7 +1523,15 @@ fn native_run_gun_vertical_campaign() {
         assert!(replay.samples.iter().any(|s| s.vertical_row_uploads > 32 && s.cam_x > 512));
         assert!(replay.samples.iter().any(|s| s.stage_items > 0 && s.score >= 25 && s.shots_fired > 0));
         assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1));
-        assert!(replay.samples.iter().any(|s| s.vertical_camera == 16 && s.vertical_ring_tile != 0));
+        // A two-frame sample advances four pixels: compare the whole exit row
+        // against the actual ROM metatile, not one arbitrarily aligned pixel.
+        let symbols = makesnes::validate::parse_dbg_symbols(&built.dbg);
+        let off = makesnes::validate::cpu_to_file_offset(symbols["MT_TILES"], mapper)
+            + usize::from(makesnes::art::MT_EXIT) * 8;
+        let expected = u16::from_le_bytes([built.rom[off], built.rom[off+1]]);
+        assert_ne!(expected, 0);
+        assert!(replay.samples.iter().any(|s| (16..32).contains(&s.vertical_camera)
+            && s.vertical_ring_tile == expected), "exit PPU row did not match ROM tile {expected:#06x}");
         if mapper == "lorom" {
             let mut idle = rp.clone();
             idle.frames = 250;
@@ -1548,6 +1556,11 @@ fn run_gun_authoring_rejects_unplayable_maps() {
     sp.levels = 9;
     assert!(sp.validate().is_err());
     sp.levels = 2;
+    sp.stage_overrides.push(makesnes::stage::StageOverride { stage: 1, enemy_hp: Some(2), ..Default::default() });
+    assert!(sp.validate().is_ok());
+    sp.stage_overrides[0].pickup_goal = Some(1);
+    assert!(sp.validate().is_err());
+    sp.stage_overrides.clear();
     for screens in [2,4,8] {
         for seed in 0..5 {
             let map = run_gun::generate(0, screens, seed);
@@ -1555,6 +1568,8 @@ fn run_gun_authoring_rejects_unplayable_maps() {
             assert_eq!(compiled.len(), map.width * 16);
             assert_eq!(compiled[16+8], art::MT_EXIT);
             assert_eq!(compiled[0], art::MT_GROUND_TOP);
+            let parsed = level::parse_ascii_levels(&map.to_ascii(&sp.genre), &sp.genre).unwrap();
+            assert_eq!(parsed[0].grid, map.grid);
             assert!(level::lint_levels(&[map], &sp.genre).is_empty());
         }
     }

@@ -234,6 +234,12 @@ pub fn verify_recording(quality: &mut QualityReport, original: &validate::Record
     if !matched {
         quality.accepted = false;
         quality.findings.push("Independent controller-only replay did not reproduce the native observations.".into());
+        if &original.metrics != metrics {
+            quality.findings.push(format!("Pilot metrics {:?}; replay metrics {:?}", original.metrics, metrics));
+        }
+        if let Some((a, b)) = original.samples.iter().zip(samples).find(|(a,b)| a != b) {
+            quality.findings.push(format!("First differing sample: pilot {a:?}; replay {b:?}"));
+        }
     }
     matched
 }

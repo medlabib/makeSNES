@@ -63,7 +63,7 @@ pub fn compile_map(lvl: &Level) -> Result<Vec<u8>, String> {
     while let Some(p) = q.pop_front() {
         if p == exit { break; }
         let (x, y) = (p % w, p / w);
-        for (nx, ny) in [(x.wrapping_sub(1), y), (x+1, y), (x, y.wrapping_sub(1)), (x, y+1)] {
+        for (nx, ny) in [(x+1, y), (x, y.wrapping_sub(1)), (x, y+1)] {
             if nx < w && ny < 14 {
                 let next = ny*w+nx;
                 if !seen[next] && !solid(lvl.grid[next]) {
@@ -73,7 +73,7 @@ pub fn compile_map(lvl: &Level) -> Result<Vec<u8>, String> {
             }
         }
     }
-    if !seen[exit] { return Err("run-and-gun extraction is unreachable".into()); }
+    if !seen[exit] { return Err("run-and-gun extraction has no northbound route".into()); }
     let mut map = Vec::with_capacity(w*16);
     for x in (0..w).rev() {
         map.push(MT_GROUND_TOP);

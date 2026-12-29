@@ -24,7 +24,7 @@ a start in cells 1–12 (zero-based), one exit in the penultimate column, and up
 12 enemies. Use `.` for open terrain, `#` or `B` for walls, `t` for trees,
 `~` for water, `c` and `b` for decoration, `P` for entry, `X` for extraction,
 `E` for lateral-moving pursuer and `T` for stationary sentry. The compiler rejects
-unsupported entities, pickups, impossible routes, and missing markers.
+unsupported entities, pickups, routes that require retreat behind the camera, and missing markers.
 
 Native rules: lives, health, movement speed and difficulty-dependent invulnerability;
 stage overrides: theme, song, enemy HP. Up to eight stages fit in the LoROM level

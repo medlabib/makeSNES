@@ -16,7 +16,6 @@ rg_aim_y     = $B8
 rg_steps     = $B9
 rg_scroll_delta = $BA
 rg_ey        = $BB
-rg_probe     = $BC
 rg_shot_slot = $BD ; word
 rg_uploads   = $BF
 RG_ROW_BUF   = COL_BUF_L
@@ -1038,10 +1037,10 @@ rg_render:
     sta tmp1
     lda #$0E
     sta tmp2
-    lda #$28
+    lda #$2A
     cpx #3
     bne :+
-    lda #$2A
+    lda #$24
 :
     sta tmp3
     phx

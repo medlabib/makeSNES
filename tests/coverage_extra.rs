@@ -1156,6 +1156,12 @@ fn quality_evidence_and_replay_compression() {
     assert!(quality::verify_recording(&mut q, &run, &m, &samples));
     assert!(!quality::verify_recording(&mut q, &run, &m, &samples[..3]));
     assert!(!q.accepted && q.findings[0].contains("Independent"));
+    let differing_metrics = ReplayMetrics { frames_run: m.frames_run + 1, ..m.clone() };
+    let mut differing_samples = samples.clone();
+    differing_samples[0].hp = 1;
+    assert!(!quality::verify_recording(&mut q, &run, &differing_metrics, &differing_samples));
+    assert!(q.findings.iter().any(|f| f.contains("Pilot metrics")));
+    assert!(q.findings.iter().any(|f| f.contains("First differing sample")));
     assert!(quality::analyze(&m, &samples, 0).is_err());
     assert!(quality::analyze(&m, &samples, 33).is_err());
     m.reached_state = 4;
