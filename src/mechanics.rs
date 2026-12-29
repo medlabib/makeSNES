@@ -80,6 +80,9 @@ pub struct Mechanics {
     pub boss_phases: Vec<BossPhase>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enemy_combat: Option<EnemyCombat>,
+    /// Native action-RPG relics, magic economy and switch puzzles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progression: Option<bool>,
 }
 
 impl Mechanics {
@@ -124,6 +127,9 @@ impl Mechanics {
             if !(8..=60).contains(&c.windup_ticks) || !(12..=120).contains(&c.recovery_ticks) || !(4..=30).contains(&c.stagger_ticks) {
                 return Err("enemy_combat requires windup_ticks 8..=60, recovery_ticks 12..=120, stagger_ticks 4..=30".into());
             }
+        }
+        if self.progression == Some(true) && genre != "action-rpg" {
+            return Err("mechanics.progression requires action-rpg".into());
         }
         if self.boss_phases.len() > 3 {
             return Err("mechanics.boss_phases allows at most 3 phases".into());
@@ -172,6 +178,7 @@ impl Mechanics {
         let _ = writeln!(out, "MECH_ENEMY_WINDUP = {}", combat.windup_ticks);
         let _ = writeln!(out, "MECH_ENEMY_RECOVERY = {}", combat.recovery_ticks);
         let _ = writeln!(out, "MECH_ENEMY_STAGGER = {}", combat.stagger_ticks);
+        let _ = writeln!(out, "MECH_PROGRESSION = {}", m.progression.unwrap_or(false) as u8);
         let authored_boss = !m.boss_phases.is_empty();
         let mut phase_hp = [8, 0, 0];
         let mut phase_ticks = [64, 64, 64];

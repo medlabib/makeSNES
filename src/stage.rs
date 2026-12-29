@@ -5,6 +5,24 @@ use std::collections::BTreeSet;
 use crate::spec::GameSpec;
 use serde::{Deserialize, Serialize};
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Relic {
+    Rune,
+    Blade,
+    Ward,
+}
+
+impl Relic {
+    pub fn bit(self) -> u8 {
+        match self {
+            Self::Rune => 1,
+            Self::Blade => 2,
+            Self::Ward => 4,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct StageOverride {
@@ -29,6 +47,9 @@ pub struct StageOverride {
     /// Mode 7 time limit in 60 Hz gameplay updates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub race_time_limit: Option<u16>,
+    /// Required RPG inventory relics for this stage's exit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub required_relics: Vec<Relic>,
 }
 
 pub fn validate_stage_overrides(spec: &GameSpec) -> Result<(), String> {
@@ -51,6 +72,18 @@ pub fn validate_stage_overrides(spec: &GameSpec) -> Result<(), String> {
         }
         if ov.race_time_limit.is_some_and(|limit| spec.genre != "mode7-racer" || !(180..=1800).contains(&limit)) {
             return Err("race_time_limit requires mode7-racer and 180..=1800 updates".into());
+        }
+        if !ov.required_relics.is_empty() {
+            if spec.genre != "action-rpg" || !spec.mechanics.as_ref().is_some_and(|m| m.progression == Some(true)) {
+                return Err("required_relics needs action-rpg mechanics.progression".into());
+            }
+            let mut mask = 0;
+            for relic in &ov.required_relics {
+                if mask & relic.bit() != 0 {
+                    return Err(format!("stage {} has duplicate required relic", ov.stage));
+                }
+                mask |= relic.bit();
+            }
         }
         if let Some(ref th) = ov.theme {
             if !art::THEMES.iter().any(|t| t.name == th) {
@@ -129,4 +162,40 @@ pub fn resolve_enemy_kind(spec: &GameSpec, stage_idx: usize) -> u8 {
         Some(EnemyBehavior::Turret) => level::ENT_TURRET,
         _ => level::ENT_WALKER,
     }
+}
+
+/// Resolve the native inventory gate for a stage.
+pub fn resolve_relic_goal(spec: &GameSpec, stage_idx: usize) -> u8 {
+    spec.stage_overrides.iter().find(|o| o.stage as usize == stage_idx + 1)
+        .map_or(0, |o| o.required_relics.iter().fold(0, |mask, r| mask | r.bit()))
+}
+
+/// Check that a required relic is either offered locally or guaranteed by a
+/// previous exit. An optional relic left behind must never softlock a later stage.
+pub fn validate_progression_levels(spec: &GameSpec, levels: &[level::Level]) -> Result<(), String> {
+    let enabled = spec.genre == "action-rpg" && spec.mechanics.as_ref().is_some_and(|m| m.progression == Some(true));
+    let mut guaranteed = 0u8;
+    for (i, lvl) in levels.iter().enumerate() {
+        if !enabled {
+            if lvl.grid.iter().any(|&t| t >= art::MT_RUNE) {
+                return Err(format!("stage {} progression tiles require action-rpg mechanics.progression", i + 1));
+            }
+            continue;
+        }
+        let switches = lvl.grid.iter().filter(|&&t| t == art::MT_SWITCH).count();
+        let seals = lvl.grid.contains(&art::MT_SEAL);
+        if switches > 1 || (switches == 1) != seals || lvl.grid.contains(&art::MT_SWITCH_ON) {
+            return Err(format!("stage {} requires one S switch paired with its L seals (no preactivated switches)", i + 1));
+        }
+        let mut local = 0;
+        for (tile, relic) in [(art::MT_RUNE, Relic::Rune), (art::MT_BLADE, Relic::Blade), (art::MT_WARD, Relic::Ward)] {
+            if lvl.grid.contains(&tile) { local |= relic.bit(); }
+        }
+        let required = resolve_relic_goal(spec, i);
+        if required & !(guaranteed | local) != 0 {
+            return Err(format!("stage {} required relic must be offered locally or guaranteed by an earlier exit", i + 1));
+        }
+        guaranteed |= required;
+    }
+    Ok(())
 }

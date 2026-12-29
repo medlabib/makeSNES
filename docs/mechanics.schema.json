@@ -4,6 +4,7 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "progression": { "type": "boolean" },
     "ability": { "enum": ["air_jump", "wall_jump", "air_dash", "charge_shot", "spin_slash", "magic_bolt", "dash_roll"] },
     "enemy_behavior": { "enum": ["walker", "flyer", "jumper", "turret", "patrol", "wisp", "guard"] },
     "interaction": { "enum": ["heal_on_pickup", "drop_on_kill"] },

@@ -968,3 +968,97 @@ fn platformer_late_checkpoint_restores_world_and_vram() {
     assert!(m.forced_blank_updates >= 2 && m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
     fs::remove_dir_all(tmp).unwrap();
 }
+
+#[test]
+fn native_rpg_relic_switch_and_checkpoint_roundtrip() {
+    use makesnes::{art, mechanics, rules, stage, validate};
+    let dir = makesnes::make_private_temp_dir("ms_progression").unwrap();
+    let mut sp = spec::plan_from_idea("action-rpg", Some(77));
+    sp.levels = 2;
+    sp.room_cols = Some(1);
+    sp.sram = true;
+    sp.mechanics = Some(mechanics::Mechanics { progression: Some(true), ..Default::default() });
+    sp.rules = Some(rules::GameRules { player_hp: Some(5), player_mp: Some(4), magic_cost: Some(2), speed_preset: Some("normal".into()), ..Default::default() });
+    sp.dialogues.clear();
+    sp.endings.clear();
+    sp.cutscenes = serde_json::from_value(serde_json::json!([
+        {"after_level":0,"flag_set":3,"text":"Find the relics."}
+    ])).unwrap();
+    sp.stage_overrides = vec![
+        stage::StageOverride { stage: 1, required_relics: vec![stage::Relic::Rune, stage::Relic::Blade, stage::Relic::Ward], ..Default::default() },
+        stage::StageOverride { stage: 2, required_relics: vec![stage::Relic::Rune], ..Default::default() },
+    ];
+    let mut first = level::Level {
+        width: 16, height: 14, grid: vec![art::MT_GROUND_TOP; 16 * 14],
+        start: (3, 7), exit: (13, 7), entities: vec![], has_boss: false,
+    };
+    for x in 1..15 { first.set(x, 7, art::MT_EMPTY); }
+    first.set(4, 7, art::MT_RUNE);
+    first.set(5, 7, art::MT_BLADE);
+    first.set(6, 7, art::MT_WARD);
+    first.set(7, 7, art::MT_SWITCH);
+    first.set(9, 7, art::MT_SEAL);
+    first.set(10, 7, art::MT_ITEM);
+    first.set(13, 7, art::MT_EXIT);
+    let mut second = first.clone();
+    for x in 4..=10 { second.set(x, 7, art::MT_EMPTY); }
+    second.set(3, 7, art::MT_SHRINE);
+    for mapper in ["lorom", "hirom"] {
+        sp.mapper = mapper.into();
+        let built = build::build_rom(&sp, Some(&[first.clone(), second.clone()]), None, None, None).unwrap();
+        assert!(built.level_issues.is_empty(), "{:?}", built.level_issues);
+        let rom = dir.join(format!("relic-{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let input = |start, end, buttons: &[&str]| serde_json::json!({"start":start,"end":end,"buttons":buttons});
+        let run = |frames, inputs: &[serde_json::Value]| {
+            let replay = serde_json::from_value(serde_json::json!({"frames":frames,"sample_every":1,"inputs":inputs})).unwrap();
+            validate::run_replay(&rom, Some(&built.dbg), &replay, None).unwrap()
+        };
+        let initial = vec![input(22, 26, &["start"]), input(42, 46, &["a"]), input(51, 54, &["a"])];
+        let mut walk = initial.clone();
+        walk.push(input(60, 155, &["right"]));
+        let (metrics, blocked, _) = run(165, &walk);
+        assert_eq!(metrics.lag_total, 0);
+        assert_eq!(metrics.final_level, 0);
+        assert!(blocked.iter().any(|s| s.state == 1 && s.relics == 0 && s.mp == 4));
+        assert!(blocked.iter().filter(|s| s.state == 1 && s.relics == 0).all(|s| s.shots_fired == 0));
+        assert!(blocked.iter().any(|s| s.state == 1 && s.relics == 7 && s.relic_goal == 7 && s.px == 135 && s.switch_on == 0));
+        let at_switch = blocked.iter().find(|s| s.state == 1 && s.relics == 7 && (108..=112).contains(&s.px)).expect("walk never reached switch").frame;
+        let mut solved = initial.clone();
+        solved.push(input(60, at_switch, &["right"]));
+        solved.push(input(at_switch+8, at_switch+12, &["y"]));
+        solved.push(input(at_switch+17, at_switch+20, &["a"]));
+        solved.push(input(at_switch+26, at_switch+90, &["right"]));
+        let (m, trace, _) = run(at_switch+110, &solved);
+        assert_eq!(m.lag_total, 0);
+        assert!(trace.iter().any(|s| s.switch_on == 1 && s.relics == 7), "switch never activated");
+        assert!(trace.iter().any(|s| s.level == 0 && s.shots_fired == 1 && s.mp == 2), "successful cast did not charge MP");
+        let checkpoint = trace.iter().find(|s| s.state == 1 && s.level == 1).expect("exit remained blocked");
+        assert_eq!(checkpoint.relics, 7);
+        assert_eq!(checkpoint.mp, 4);
+        assert_ne!(checkpoint.story_flags0 & 8, 0);
+        assert!(checkpoint.score > 0);
+        // Replay the same controller route, then abandon and resume from SRAM.
+        // Truncate the long right input so the player remains near stage 2 entry.
+        solved.pop();
+        solved.push(input(at_switch+26, checkpoint.frame, &["right"]));
+        let saved_score = checkpoint.score;
+        let t = checkpoint.frame + 12;
+        solved.push(input(t, t+3, &["start","select"]));
+        solved.push(input(t+14, t+17, &["b"]));
+        solved.push(input(t+30, t+33, &["a"]));
+        solved.push(input(t+50, t+53, &["a"]));
+        solved.push(input(t+70, t+73, &["a"]));
+        solved.push(input(t+85, t+88, &["y"]));
+        let (m, trace, _) = run(t+105, &solved);
+        assert!(trace.iter().any(|s| s.frame >= t && s.state == 0 && s.relics == 0 && s.story_flags0 == 0 && s.sram_valid == 1));
+        assert!(trace.iter().any(|s| s.frame >= t+18 && s.state == 1 && s.level == 1 && s.relics == 7 && s.story_flags0 & 8 != 0 && s.score == saved_score));
+        assert!(trace.iter().any(|s| s.frame >= t+74 && s.frame < t+85 && s.mp == 0 && s.shots_fired == 2), "empty MP did not stop a third cast");
+        assert!(trace.iter().any(|s| s.frame >= t+89 && s.mp == 4 && s.shots_fired == 2), "shrine did not refill magic");
+        assert_eq!(m.lag_total, 0);
+        assert!(m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        println!("progression {mapper}: rendered {}, NMI {}, forced blank {}", m.max_rendered_logic_cycles, m.max_nmi_cycles, m.forced_blank_updates);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

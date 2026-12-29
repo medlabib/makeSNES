@@ -106,6 +106,12 @@ impl Level {
                         art::MT_CHEST => if genre == "action-rpg" { 'C' } else { '?' },
                         art::MT_TREE => 'T',
                         art::MT_SWITCH => 'S',
+                        art::MT_RUNE => 'R',
+                        art::MT_BLADE => 'A',
+                        art::MT_WARD => 'V',
+                        art::MT_SHRINE => 'H',
+                        art::MT_SEAL => 'L',
+                        art::MT_SWITCH_ON => 's',
                         art::MT_ITEM => 'o',
                         _ => '.',
                     }
@@ -174,6 +180,12 @@ pub fn parse_ascii_levels(text: &str, genre: &str) -> Result<Vec<Level>, String>
                     '=' => art::MT_ONEWAY,
                     '^' => art::MT_SPIKE,
                     'S' => if rpg { art::MT_SWITCH } else { art::MT_SPRING },
+                    'R' if rpg => art::MT_RUNE,
+                    'A' if rpg => art::MT_BLADE,
+                    'V' if rpg => art::MT_WARD,
+                    'H' if rpg => art::MT_SHRINE,
+                    'L' if rpg => art::MT_SEAL,
+                    's' if rpg => art::MT_SWITCH_ON,
                     '?' => art::MT_QBLOCK,
                     'U' => art::MT_USED,
                     'C' => if rpg { art::MT_CHEST } else { art::MT_CHECKPOINT },
@@ -517,14 +529,24 @@ fn rpg_reachability(lvl: &Level) -> RpgReachability {
         let mut visited = vec![false; lvl.grid.len()];
         let mut frontier = BTreeSet::new();
         let mut stack = vec![start];
+        let mut switch_on = false;
+        let mut seals = Vec::new();
         while let Some(pos) = stack.pop() {
             if visited[pos] || rpg_solid(lvl.grid[pos]) { continue; }
             if lvl.grid[pos] == art::MT_DOOR && opened.binary_search(&pos).is_err() {
                 frontier.insert(pos);
                 continue;
             }
+            if lvl.grid[pos] == art::MT_SEAL && !switch_on {
+                seals.push(pos);
+                continue;
+            }
             visited[pos] = true;
             result.any_reachable[pos] = true;
+            if lvl.grid[pos] == art::MT_SWITCH && !switch_on {
+                switch_on = true;
+                stack.append(&mut seals);
+            }
             let x = pos % lvl.width;
             let y = pos / lvl.width;
             if x > 0 { stack.push(pos - 1); }
@@ -610,6 +632,9 @@ pub fn lint_levels_with_goals(levels: &[Level], genre: &str, goals: &[u8]) -> Ve
                 .filter(|(tile, seen)| !**seen && matches!(**tile, art::MT_ITEM | art::MT_CHEST)).count();
             if unreachable > 0 {
                 warn(format!("{unreachable} pickups/chests may be unreachable from start"));
+            }
+            if lvl.grid.iter().zip(&route.any_reachable).any(|(t, seen)| !*seen && matches!(*t, art::MT_RUNE | art::MT_BLADE | art::MT_WARD)) {
+                warn("a relic may be unreachable from start".into());
             }
             if lvl.entities.iter().any(|e| matches!(e.kind, ENT_BOSS | ENT_KEY) && !route.any_reachable[e.y as usize * lvl.width + e.x as usize]) {
                 warn("a key or boss spawn may be unreachable from start".into());

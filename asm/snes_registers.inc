@@ -133,6 +133,15 @@ MT_TREE        = 17
 MT_SWITCH      = 18
 MT_ITEM        = 19
 MT_MOVING      = 20
+MT_RUNE        = 21
+MT_BLADE       = 22
+MT_WARD        = 23
+MT_SHRINE      = 24
+MT_SEAL        = 25
+MT_SWITCH_ON   = 26
+RELIC_RUNE     = 1
+RELIC_BLADE    = 2
+RELIC_WARD     = 4
 
 ; Entity types (matches src/level.rs)
 ENT_WALKER = 1
@@ -263,6 +272,10 @@ boss_vy = $96
 boss_shots_before = $97
 boss_phase_mask = $98 ; bit per entered phase
 check_x_hi = $99 ; platformer checkpoint world X high byte
+relics = $A8
+stage_relic_goal = $A9
+switch_on = $AA
+resume_game = $AB
 
 
 ; Low WRAM buffers ($0200..$1EFF)

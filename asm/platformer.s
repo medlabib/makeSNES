@@ -98,25 +98,14 @@ do_title:
     sep #$20
     .a8
     beq @done
-    lda f:SRAM_LONG+2
-    cmp #LEVEL_COUNT
-    bcc @lvl_ok
-    lda #0
-@lvl_ok:
-    sta cur_level
+    jsr sram_restore
+    lda #1
+    sta resume_game
     bra @begin_play
-
 @start_new:
     stz cur_level
-    stz score_lo
-    stz score_hi
-    ldx #0
-@clr_sf:
-    stz story_flags, x
-    inx
-    cpx #16
-    bne @clr_sf
-
+    stz resume_game
+    jsr sram_reset_progress
 @begin_play:
     lda #RULE_LIVES
     sta lives
@@ -133,8 +122,11 @@ do_title:
     jsr spc_play_sfx
     ; Check intro cutscene (after_level == 0).
     stz cs_after_win
+    lda resume_game
+    bne @resume
     jsr try_start_cutscene
     bne @done
+@resume:
     jsr start_stage
 @done:
     jmp main_loop
@@ -261,7 +253,7 @@ show_win_screen:
     sta ptr_bank
     jsr draw_dialog_box
     stz cur_level
-    jsr sram_save
+    jsr sram_invalidate
     rts
 
 draw_title_hud:

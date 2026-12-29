@@ -132,14 +132,7 @@ frame_logic_start:
     sep #$20
     .a8
     beq @render
-    lda f:SRAM_LONG+2
-    cmp #LEVEL_COUNT
-    bcs @new_game
-    sta cur_level
-    lda f:SRAM_LONG+3
-    sta score_lo
-    lda f:SRAM_LONG+4
-    sta score_hi
+    jsr sram_restore
     bra @start
 @new:
     rep #$20
@@ -150,8 +143,7 @@ frame_logic_start:
     .a8
     beq @render
 @new_game:
-    stz score_lo
-    stz score_hi
+    jsr sram_reset_progress
     stz cur_level
     bra @start
 @retry:

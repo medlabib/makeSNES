@@ -34,7 +34,13 @@ pub const MT_TREE: u8 = 17;
 pub const MT_SWITCH: u8 = 18;
 pub const MT_ITEM: u8 = 19;
 pub const MT_MOVING: u8 = 20;
-pub const MT_COUNT: usize = 21;
+pub const MT_RUNE: u8 = 21;
+pub const MT_BLADE: u8 = 22;
+pub const MT_WARD: u8 = 23;
+pub const MT_SHRINE: u8 = 24;
+pub const MT_SEAL: u8 = 25;
+pub const MT_SWITCH_ON: u8 = 26;
+pub const MT_COUNT: usize = 27;
 
 /// Full 16-bit SNES theme definition.
 pub struct Theme {
@@ -648,6 +654,53 @@ pub fn builtin_metatile(mt: u8) -> ([u8; 256], u8) {
                     }
                 }
             }
+            outline_nonzero(&mut p, 16, 16, 1);
+            4
+        }
+        MT_RUNE => {
+            // Cyan crystal with a bright cut in the center.
+            for y in 2..14 {
+                for x in 3..13 {
+                    let d = (x as i32 - 8).abs() + (y as i32 - 8).abs();
+                    if d <= 6 { p[y * 16 + x] = if d < 3 { 15 } else { 13 }; }
+                }
+            }
+            fill_rect(&mut p, 16, 7, 4, 2, 8, 11);
+            outline_nonzero(&mut p, 16, 16, 1);
+            3
+        }
+        MT_BLADE => {
+            fill_rect(&mut p, 16, 7, 2, 3, 9, 14);
+            fill_rect(&mut p, 16, 4, 10, 9, 2, 8);
+            fill_rect(&mut p, 16, 7, 12, 3, 3, 6);
+            outline_nonzero(&mut p, 16, 16, 1);
+            4
+        }
+        MT_WARD => {
+            fill_rect(&mut p, 16, 3, 3, 10, 8, 10);
+            fill_rect(&mut p, 16, 5, 11, 6, 2, 11);
+            fill_rect(&mut p, 16, 7, 13, 2, 1, 11);
+            fill_rect(&mut p, 16, 7, 4, 2, 7, 15);
+            outline_nonzero(&mut p, 16, 16, 1);
+            4
+        }
+        MT_SHRINE => {
+            fill_rect(&mut p, 16, 3, 11, 10, 4, 12);
+            fill_rect(&mut p, 16, 6, 3, 4, 8, 14);
+            fill_rect(&mut p, 16, 3, 6, 10, 3, 15);
+            outline_nonzero(&mut p, 16, 16, 1);
+            3
+        }
+        MT_SEAL => {
+            fill_rect(&mut p, 16, 0, 0, 16, 16, 3);
+            for x in [2, 7, 12] { fill_rect(&mut p, 16, x, 1, 2, 14, 13); }
+            fill_rect(&mut p, 16, 0, 7, 16, 2, 14);
+            4
+        }
+        MT_SWITCH_ON => {
+            fill_rect(&mut p, 16, 2, 11, 12, 4, 13);
+            fill_rect(&mut p, 16, 4, 9, 8, 2, 11);
+            fill_rect(&mut p, 16, 6, 8, 4, 2, 15);
             outline_nonzero(&mut p, 16, 16, 1);
             4
         }

@@ -141,3 +141,31 @@ excess spawns rather than silently dropping them.
 Replay samples expose slot-zero enemy HP, action (0 idle, 1 windup,
 2 recovery, 3 stagger), countdown, and player invulnerability. These are
 WRAM snapshots, not simulated combat outside the ROM.
+
+### Native RPG progression (opt-in)
+
+Set `"mechanics": {"progression": true}` for an action-RPG with collectible
+relics and limited magic. Existing games without the profile retain unlimited
+magic. Walk over `R` (Rune: unlock A/X bolts), `A` (Blade: two sword damage
+against ordinary enemies; boss phases still require separate hits), and
+`V` (Ward: 72 instead of 48 invulnerability updates after damage).
+Magic bolts deduct `rules.magic_cost` MP only when actually spawned; the
+sword never costs MP. A shrine (`H`) restores HP and MP on Y, once per stage
+visit; MP also refills at stage entry and on losing a life. Activate the
+single stage switch (`S`) with Y to open every linked seal (`L`), even in
+another room. Ordinary key doors are independent.
+
+A stage override can declare `"required_relics": ["rune", "blade"]`.
+The exit also requires the inventory mask, alongside any pickup and boss
+goals. A relic must appear locally or have been required at an earlier exit.
+The HUD shows MP, held relics, missing requirements and switch activation.
+Use the topology linter and actual controller replays to verify puzzles.
+
+Battery SRAM saves a **stage-entry checkpoint**, not a mid-stage snapshot:
+stage, score, story flags, relic inventory and carried keys, protected by a
+versioned CRC-16 record. Legacy SN checksummed stage/score saves remain
+readable. Start begins a new campaign; B on the title restores a valid
+checkpoint, skipping the introduction. On progression RPGs, Start+Select
+returns to the title to abandon unsaved stage changes. Continue resets
+health, lives, MP and stage-local tiles/entities, including seals and shrines.
+Completing a Mode 1 campaign invalidates its checkpoint.

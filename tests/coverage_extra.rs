@@ -284,6 +284,7 @@ fn spec_rules_mechanics_stage_story_level_coverage() {
         animation: Some(mechanics::Animation { player_ticks: 6, enemy_ticks: 10 }),
         boss_phases: vec![mechanics::BossPhase { hp: 4, attack_ticks: 60 }],
         enemy_combat: Some(mechanics::EnemyCombat { windup_ticks: 24, recovery_ticks: 48, stagger_ticks: 12 }),
+        progression: None,
     };
     m.validate("platformer", false).unwrap();
     assert!(m.validate("platformer", true).is_err());
@@ -970,4 +971,60 @@ fn generated_levels_have_teaching_routes_and_valid_markers() {
     ] {
         assert!(matches!(level::parse_ascii_levels(&bad, "platformer"), Err(e) if e.contains(msg)));
     }
+}
+
+#[test]
+fn rpg_progression_authoring_and_switch_topology() {
+    use stage::Relic::*;
+    let mut sp = spec::plan_from_idea("action-rpg", Some(1));
+    sp.levels = 2;
+    let mut lv = level::Level {
+        width: 16, height: 14, grid: vec![art::MT_GROUND_TOP; 16 * 14],
+        start: (2, 7), exit: (13, 7), entities: vec![], has_boss: false,
+    };
+    for x in 1..15 { lv.set(x, 7, art::MT_EMPTY); }
+    lv.set(13, 7, art::MT_EXIT);
+    lv.set(3, 7, art::MT_RUNE);
+    lv.set(4, 7, art::MT_BLADE);
+    lv.set(5, 7, art::MT_WARD);
+    lv.set(6, 7, art::MT_SHRINE);
+    lv.set(7, 7, art::MT_SWITCH);
+    lv.set(8, 7, art::MT_SEAL);
+    let roundtrip = level::parse_ascii_levels(&lv.to_ascii("action-rpg"), "action-rpg").unwrap();
+    assert_eq!(roundtrip[0].grid, lv.grid);
+    sp.stage_overrides = vec![stage::StageOverride { stage: 1, required_relics: vec![Rune, Blade, Ward], ..Default::default() }];
+    assert!(stage::validate_stage_overrides(&sp).is_err());
+    assert!(stage::validate_progression_levels(&sp, &[lv.clone()]).is_err());
+    let m = mechanics::Mechanics { progression: Some(true), ..Default::default() };
+    assert!(m.validate("platformer", false).is_err());
+    m.validate("action-rpg", false).unwrap();
+    sp.mechanics = Some(m);
+    let mut inc = String::new();
+    mechanics::Mechanics::emit_inc(&mut inc, sp.mechanics.as_ref());
+    assert!(inc.contains("MECH_PROGRESSION = 1"));
+    stage::validate_stage_overrides(&sp).unwrap();
+    assert_eq!(stage::resolve_relic_goal(&sp, 0), 7);
+    assert_eq!(stage::resolve_relic_goal(&sp, 1), 0);
+    assert!(stage::validate_progression_levels(&sp, &[lv.clone()]).is_ok());
+    assert!(level::lint_levels(&[lv.clone()], "action-rpg").is_empty());
+    sp.stage_overrides[0].required_relics.push(Rune);
+    assert!(stage::validate_stage_overrides(&sp).is_err());
+    assert_eq!(sp.stage_overrides[0].required_relics.pop(), Some(Rune));
+    let mut blocked = lv.clone();
+    blocked.set(7, 7, art::MT_EMPTY);
+    blocked.set(9, 7, art::MT_SWITCH);
+    blocked.set(5, 7, art::MT_EMPTY);
+    blocked.set(10, 7, art::MT_WARD);
+    assert!(level::lint_levels(&[blocked], "action-rpg").iter().any(|i| i.message.contains("relic may be unreachable")));
+    let mut bad = lv.clone();
+    bad.set(7, 7, art::MT_SWITCH_ON);
+    let text = bad.to_ascii("action-rpg");
+    let parsed = level::parse_ascii_levels(&text, "action-rpg").unwrap();
+    assert!(stage::validate_progression_levels(&sp, &parsed).is_err());
+    let mut later = lv.clone();
+    for x in 3..=8 { later.set(x, 7, art::MT_EMPTY); }
+    sp.stage_overrides.push(stage::StageOverride { stage: 2, required_relics: vec![Rune], ..Default::default() });
+    assert!(stage::validate_progression_levels(&sp, &[lv.clone(), later.clone()]).is_ok());
+    sp.stage_overrides[0].required_relics.clear();
+    assert!(stage::validate_progression_levels(&sp, &[lv, later]).unwrap_err().contains("offered locally"));
 }

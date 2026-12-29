@@ -77,23 +77,14 @@ do_title:
     sep #$20
     .a8
     beq @done
-    lda f:SRAM_LONG+2
-    cmp #LEVEL_COUNT
-    bcc @ok
-    lda #0
-@ok:
-    sta cur_level
+    jsr sram_restore
+    lda #1
+    sta resume_game
     bra @begin
 @start_new:
     stz cur_level
-    stz score_lo
-    stz score_hi
-    ldx #0
-@csf:
-    stz story_flags, x
-    inx
-    cpx #16
-    bne @csf
+    stz resume_game
+    jsr sram_reset_progress
 @begin:
     lda #RULE_LIVES
     sta lives
@@ -101,7 +92,6 @@ do_title:
     sta hp
     lda #RULE_PLAYER_MP
     sta mp
-    stz keys
     stz items_got
     stz shots_fired
     stz interact_cnt
@@ -110,8 +100,11 @@ do_title:
     lda #1
     jsr spc_play_sfx
     stz cs_after_win
+    lda resume_game
+    bne @resume
     jsr try_start_cutscene
     bne @done
+@resume:
     jsr start_stage
 @done:
     jmp main_loop
@@ -231,7 +224,7 @@ show_win_screen:
     sta ptr_bank
     jsr draw_dialog_box
     stz cur_level
-    jsr sram_save
+    jsr sram_invalidate
     rts
 
 draw_title_hud:
@@ -288,6 +281,10 @@ start_stage:
     stz fire_cd
     stz slash_t
     stz invuln_t
+.if MECH_PROGRESSION
+    lda #RULE_PLAYER_MP
+    sta mp
+.endif
     jsr load_stage
     jsr draw_play_hud
     lda cur_level
@@ -298,6 +295,27 @@ start_stage:
     rts
 
 do_play:
+.if MECH_PROGRESSION
+    ; Return to the title/checkpoint without retaining unsaved stage changes.
+    rep #$20
+    .a16
+    lda joy1_cur
+    and #(BTN_START | BTN_SELECT)
+    cmp #(BTN_START | BTN_SELECT)
+    sep #$20
+    .a8
+    bne @keep_playing
+    jsr sram_reset_progress
+    jsr sram_load
+    stz resume_game
+    lda #ST_TITLE
+    sta state
+    jsr draw_title_hud
+    lda #0
+    jsr spc_play_song
+    jmp main_loop
+@keep_playing:
+.endif
     inc anim_t
     lda invuln_t
     beq @ni
@@ -462,7 +480,22 @@ update_player_rpg:
     sep #$20
     .a8
     beq @chk_talk
+.if MECH_PROGRESSION
+    lda relics
+    and #RELIC_RUNE
+    beq @chk_talk
+    lda mp
+    cmp #RULE_MAGIC_COST
+    bcc @chk_talk
+.endif
     jsr spawn_magic_bolt
+    bcc @chk_talk
+.if MECH_PROGRESSION
+    lda mp
+    sec
+    sbc #RULE_MAGIC_COST
+    sta mp
+.endif
     lda #14
     sta fire_cd
     inc shots_fired
@@ -624,6 +657,8 @@ check_solid_rpg:
     beq @yes
     cmp #MT_WATER
     beq @yes
+    cmp #MT_SEAL
+    beq @yes
     cmp #MT_DOOR
     beq @door
     lda #0
@@ -690,6 +725,15 @@ sword_strike:
     jsr boss_sync_hit
     bra @nb
 @normal_hit:
+.if MECH_PROGRESSION
+    lda relics
+    and #RELIC_BLADE
+    beq @base_damage
+    lda ent_hp, x
+    beq @base_damage
+    dec ent_hp, x
+@base_damage:
+.endif
 .if MECH_ENEMY_COMBAT
     lda ent_hp, x
     beq @nb
@@ -711,6 +755,17 @@ sword_strike:
 
 try_interact_rpg:
     inc interact_cnt
+.if MECH_PROGRESSION
+    jsr grid_idx_player
+    cmp #MT_SWITCH
+    bne :+
+    jmp activate_switch
+:
+    cmp #MT_SHRINE
+    bne :+
+    jmp restore_shrine
+:
+.endif
     ; Check nearby NPC entity first.
     ldx #$0000
 @nl:
@@ -755,6 +810,58 @@ try_interact_rpg:
     jsr spc_play_sfx
 @done:
     rts
+
+.if MECH_PROGRESSION
+activate_switch:
+    lda #MT_SWITCH_ON
+    sta f:LEVEL_GRID, x
+    lda #1
+    sta switch_on
+    ; One authored switch opens all linked seals, including other rooms.
+    lda lvl_width
+    sta WRMPYA
+    lda #14
+    sta WRMPYB
+    nop
+    nop
+    nop
+    nop
+    ldx $4216
+@scan:
+    dex
+    lda f:LEVEL_GRID, x
+    cmp #MT_SEAL
+    bne @next
+    lda #MT_EMPTY
+    sta f:LEVEL_GRID, x
+@next:
+    cpx #0
+    bne @scan
+    jsr upload_active_room
+    lda #5
+    jsr spc_play_sfx
+    rts
+
+restore_shrine:
+    lda hp
+    cmp #RULE_PLAYER_HP
+    bne @use
+    lda mp
+    cmp #RULE_PLAYER_MP
+    beq @done
+@use:
+    lda #RULE_PLAYER_HP
+    sta hp
+    lda #RULE_PLAYER_MP
+    sta mp
+    lda #MT_EMPTY
+    sta f:LEVEL_GRID, x
+    jsr upload_active_room
+    lda #2
+    jsr spc_play_sfx
+@done:
+    rts
+.endif
 
 open_npc_dialog:
     ldx #.loword(STR_NPC_DEFAULT)
@@ -803,6 +910,31 @@ open_npc_dialog:
 
 check_room_tiles:
     jsr grid_idx_player
+.if MECH_PROGRESSION
+    cmp #MT_RUNE
+    bne :+
+    lda #RELIC_RUNE
+    bra @relic
+:
+    cmp #MT_BLADE
+    bne :+
+    lda #RELIC_BLADE
+    bra @relic
+:
+    cmp #MT_WARD
+    bne @item
+    lda #RELIC_WARD
+@relic:
+    ora relics
+    sta relics
+    lda #MT_EMPTY
+    sta f:LEVEL_GRID, x
+    jsr upload_active_room
+    lda #2
+    jsr spc_play_sfx
+    rts
+@item:
+.endif
     cmp #MT_ITEM
     bne @chk_exit
     lda #MT_EMPTY
@@ -820,6 +952,12 @@ check_room_tiles:
     lda stage_items
     cmp stage_goal
     bcc @done
+.if MECH_PROGRESSION
+    lda relics
+    and stage_relic_goal
+    cmp stage_relic_goal
+    bne @done
+.endif
     lda lvl_has_boss
     beq @adv
     lda boss_hp
@@ -850,6 +988,7 @@ spawn_magic_bolt:
     inx
     cpx #MAX_PROJ
     bne @f
+    clc
     rts
 @u:
     lda #1
@@ -883,6 +1022,7 @@ spawn_magic_bolt:
 @ttl:
     lda #40
     sta proj_ttl, x
+    sec
     rts
 
 update_projectiles:
@@ -1030,7 +1170,16 @@ update_projectiles:
 hurt_player_rpg:
     lda invuln_t
     bne @done
+.if MECH_PROGRESSION
+    lda relics
+    and #RELIC_WARD
+    beq @normal
+    lda #72
+    bra @shield
+@normal:
+.endif
     lda #48
+@shield:
     sta invuln_t
     lda #4
     jsr spc_play_sfx
@@ -1040,6 +1189,10 @@ hurt_player_rpg:
     beq @go
     lda #RULE_PLAYER_HP
     sta hp
+.if MECH_PROGRESSION
+    lda #RULE_PLAYER_MP
+    sta mp
+.endif
     rts
 @go:
     lda #ST_GAMEOVER
@@ -1336,6 +1489,8 @@ enemy_room_step:
     cmp #MT_TREE
     beq @blocked
     cmp #MT_WATER
+    beq @blocked
+    cmp #MT_SEAL
     beq @blocked
     cmp #MT_DOOR
     beq @blocked
@@ -1702,7 +1857,81 @@ update_play_hud_dynamic:
     jsr bg3_put_hex4
     jsr draw_stage_goal
     jsr boss_hud
+.if MECH_PROGRESSION
+    jsr draw_progression_hud
+.endif
     rts
+
+.if MECH_PROGRESSION
+draw_progression_hud:
+    lda #3
+    sta tmp1
+    lda #1
+    sta tmp0
+    lda #4
+    sta tmp2
+    lda #'M'
+    jsr bg3_putc
+    inc tmp0
+    lda #'P'
+    jsr bg3_putc
+    inc tmp0
+    lda #':'
+    jsr bg3_putc
+    inc tmp0
+    lda mp
+    jsr bg3_put_u8_2d
+    lda #8
+    sta tmp0
+    lda #RELIC_RUNE
+    ldy #'R'
+    jsr relic_hud_glyph
+    lda #RELIC_BLADE
+    ldy #'A'
+    jsr relic_hud_glyph
+    lda #RELIC_WARD
+    ldy #'V'
+    jsr relic_hud_glyph
+    lda #14
+    sta tmp0
+    lda switch_on
+    beq :+
+    lda #'S'
+    bra @draw_switch
+:
+    lda #'-'
+@draw_switch:
+    jsr bg3_putc
+    rts
+
+; Owned glyph bright; required-but-missing glyph alternate palette;
+; optional missing relic displayed as a dash.
+relic_hud_glyph:
+    pha
+    and relics
+    bne @owned
+    pla
+    and stage_relic_goal
+    beq @missing
+    lda #1
+    sta tmp2
+    tya
+    bra @put
+@owned:
+    pla
+    lda #4
+    sta tmp2
+    tya
+    bra @put
+@missing:
+    lda #0
+    sta tmp2
+    lda #'-'
+@put:
+    jsr bg3_putc
+    inc tmp0
+    rts
+.endif
 
 render_sprites:
     jsr oam_clear

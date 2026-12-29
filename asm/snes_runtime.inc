@@ -194,6 +194,9 @@ load_stage_rules:
     sta stage_enemy_hp
     lda f:STAGE_DROP, x
     sta stage_drop
+    lda f:STAGE_RELIC_GOAL, x
+    sta stage_relic_goal
+    stz switch_on
     rts
 
 ; Called only with NMI/HDMA disabled and INIDISP forced blank.
@@ -609,25 +612,42 @@ oam_push_16:
 
 SRAM_LONG = (SRAM_BANK << 16) + SRAM_ADDR
 
-; Checksummed battery SRAM save/load (magic "SN", level, score, story_flags[16]).
+; Version 2 stage-entry checkpoint. Commit magic last; CRC covers every
+; payload byte. Accept legacy SN saves, which contain only stage and score.
 sram_save:
 .if CFG_SRAM
-    lda #$53
+    lda #0
     sta f:SRAM_LONG
-    lda #$4E
-    sta f:SRAM_LONG+1
     lda cur_level
     sta f:SRAM_LONG+2
     lda score_lo
     sta f:SRAM_LONG+3
     lda score_hi
     sta f:SRAM_LONG+4
-    lda #$A5
-    clc
-    adc cur_level
-    adc score_lo
-    adc score_hi
-    sta f:SRAM_LONG+5
+    ldx #0
+@flags:
+    lda story_flags, x
+    sta f:SRAM_LONG+5, x
+    inx
+    cpx #16
+    bne @flags
+    lda relics
+    sta f:SRAM_LONG+21
+    lda keys
+    sta f:SRAM_LONG+22
+    jsr sram_crc
+    rep #$20
+    .a16
+    lda tmp_w0
+    sta f:SRAM_LONG+23
+    sep #$20
+    .a8
+    lda #$32
+    sta f:SRAM_LONG+1
+    lda #$53
+    sta f:SRAM_LONG
+    lda #1
+    sta sram_valid
 .endif
     rts
 
@@ -637,7 +657,12 @@ sram_load:
     lda f:SRAM_LONG
     cmp #$53
     bne @done
+    lda f:SRAM_LONG+2
+    cmp #LEVEL_COUNT
+    bcs @done
     lda f:SRAM_LONG+1
+    cmp #$32
+    beq @v2
     cmp #$4E
     bne @done
     lda #$A5
@@ -647,8 +672,98 @@ sram_load:
     adc f:SRAM_LONG+4
     cmp f:SRAM_LONG+5
     bne @done
+    bra @valid
+@v2:
+    jsr sram_crc
+    rep #$20
+    .a16
+    lda tmp_w0
+    cmp f:SRAM_LONG+23
+    sep #$20
+    .a8
+    bne @done
+@valid:
     lda #1
     sta sram_valid
 @done:
+.endif
+    rts
+
+.if CFG_SRAM
+; CRC-16/CCITT-FALSE, initial FFFF, polynomial 1021, 21 payload bytes.
+sram_crc:
+    rep #$20
+    .a16
+    lda #$FFFF
+    sta tmp_w0
+    ldx #2
+@byte:
+    lda f:SRAM_LONG, x
+    and #$00FF
+    xba
+    eor tmp_w0
+    ldy #8
+@bit:
+    asl a
+    bcc :+
+    eor #$1021
+:
+    dey
+    bne @bit
+    sta tmp_w0
+    inx
+    cpx #23
+    bne @byte
+    sep #$20
+    .a8
+    rts
+.endif
+
+sram_reset_progress:
+    stz score_lo
+    stz score_hi
+    stz relics
+    stz keys
+    ldx #0
+@flags:
+    stz story_flags, x
+    inx
+    cpx #16
+    bne @flags
+    rts
+
+sram_restore:
+    jsr sram_reset_progress
+.if CFG_SRAM
+    lda f:SRAM_LONG+2
+    sta cur_level
+    lda f:SRAM_LONG+3
+    sta score_lo
+    lda f:SRAM_LONG+4
+    sta score_hi
+    lda f:SRAM_LONG+1
+    cmp #$32
+    bne @done
+    ldx #0
+@flags:
+    lda f:SRAM_LONG+5, x
+    sta story_flags, x
+    inx
+    cpx #16
+    bne @flags
+    lda f:SRAM_LONG+21
+    and #7
+    sta relics
+    lda f:SRAM_LONG+22
+    sta keys
+@done:
+.endif
+    rts
+
+sram_invalidate:
+    stz sram_valid
+.if CFG_SRAM
+    lda #0
+    sta f:SRAM_LONG
 .endif
     rts

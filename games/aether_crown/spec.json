@@ -51,7 +51,7 @@
       "room": 0,
       "flag_req": 0,
       "speaker": "Elder",
-      "text": "Press B to slash and A for Magic Bolt!"
+      "text": "B slashes. Find the Rune to cast magic."
     }
   ],
   "cutscenes": [
@@ -98,6 +98,7 @@
     "dash_speed": 4
   },
   "mechanics": {
+    "progression": true,
     "ability": "magic_bolt",
     "enemy_combat": {
       "windup_ticks": 24,
@@ -118,6 +119,7 @@
   "stage_overrides": [
     {
       "stage": 1,
+      "required_relics": ["rune"],
       "theme": "emerald",
       "song": 0,
       "pickup_goal": 1,

@@ -111,3 +111,21 @@ at most one row. No enemy, wall or NPC markers are valid. The compiler
 rejects malformed tracks rather than silently substituting a default.
 The native engine expands a nine-tile-wide curved road around these centres;
 its collision sampler uses exactly the same track table as the renderer.
+
+### Progression dungeon markers
+
+Enable `mechanics.progression` in an action-RPG before using these markers:
+
+| Marker | Native behavior |
+| --- | --- |
+| `R` | Rune, unlocks castable magic |
+| `A` | Blade, doubles ordinary-enemy sword damage |
+| `V` | Ward, extends post-hit invulnerability |
+| `H` | One-use HP/MP shrine (Y) |
+| `S` | One switch per stage (Y) |
+| `L` | Solid seal, opened by the stage switch |
+
+Use exactly one switch if the stage contains seals; do not author the
+runtime-only activated switch marker `s`. The reachability linter models
+switch activation and warns about unreachable relics. Relics are separate
+from the ordinary pickup quota and persist into subsequent stages.

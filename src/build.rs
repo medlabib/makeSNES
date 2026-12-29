@@ -256,6 +256,7 @@ pub fn build_rom(
             return Err(format!("stage {} pickup_goal {goal} exceeds {available} authored pickups", i + 1));
         }
     }
+    stage::validate_progression_levels(spec, &levels)?;
     let race_tracks = if spec.genre == "mode7-racer" {
         Some(levels.iter().enumerate().map(|(i, lvl)| crate::race::compile_track(lvl)
             .map_err(|e| format!("stage {}: {e}", i + 1))).collect::<Result<Vec<_>, _>>()?)
@@ -382,6 +383,8 @@ pub fn build_rom(
     format_bytes(&mut data_inc, "STAGE_GOAL", &goals);
     format_bytes(&mut data_inc, "STAGE_ENEMY_HP", &enemy_hp);
     format_bytes(&mut data_inc, "STAGE_DROP", &drop_through);
+    let relic_goals: Vec<u8> = (0..levels.len()).map(|i| stage::resolve_relic_goal(spec, i)).collect();
+    format_bytes(&mut data_inc, "STAGE_RELIC_GOAL", &relic_goals);
     for (i, lvl) in levels.iter().enumerate() {
         format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), if race_tracks.is_some() { &[0] } else { &lvl.grid });
         let mut eb = Vec::new();
