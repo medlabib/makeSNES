@@ -1,6 +1,6 @@
 {
   "frames": 850,
-  "sample_every": 8,
+  "sample_every": 4,
   "inputs": [
     {
       "start": 22,
@@ -82,6 +82,10 @@
     {
       "metric": "forced_blank_updates",
       "min": 1
+    },
+    {
+      "metric": "boss_phase_mask",
+      "eq": 7
     }
   ]
 }

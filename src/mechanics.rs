@@ -148,11 +148,14 @@ impl Mechanics {
             None => (0, 0),
         };
         let anim = m.animation.unwrap_or(Animation { player_ticks: 8, enemy_ticks: 12 });
-        let boss_hp: u8 = if m.boss_phases.is_empty() {
-            8
-        } else {
-            m.boss_phases.iter().map(|p| p.hp).sum::<u8>().min(32)
-        };
+        let authored_boss = !m.boss_phases.is_empty();
+        let mut phase_hp = [8, 0, 0];
+        let mut phase_ticks = [64, 64, 64];
+        for (i, p) in m.boss_phases.iter().take(3).enumerate() {
+            phase_hp[i] = p.hp;
+            phase_ticks[i] = p.attack_ticks;
+        }
+        let boss_hp: u8 = phase_hp.iter().sum();
         let _ = writeln!(out, "MECH_ABILITY = {ab}");
         let _ = writeln!(out, "MECH_ENEMY_DEFAULT = {eb}");
         let _ = writeln!(out, "MECH_HEAL_PICKUP = {heal_pickup}");
@@ -162,5 +165,10 @@ impl Mechanics {
         let _ = writeln!(out, "MECH_ANIM_P = {}", anim.player_ticks);
         let _ = writeln!(out, "MECH_ANIM_E = {}", anim.enemy_ticks);
         let _ = writeln!(out, "MECH_BOSS_HP = {boss_hp}");
+        let _ = writeln!(out, "MECH_BOSS_AUTHORED = {}", authored_boss as u8);
+        for i in 0..3 {
+            let _ = writeln!(out, "MECH_BOSS_HP{} = {}", i + 1, phase_hp[i]);
+            let _ = writeln!(out, "MECH_BOSS_T{} = {}", i + 1, phase_ticks[i]);
+        }
     }
 }

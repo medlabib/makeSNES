@@ -289,6 +289,14 @@ fn spec_rules_mechanics_stage_story_level_coverage() {
     assert!(m.validate("action-rpg", false).is_err());
     let mut out = String::new();
     mechanics::Mechanics::emit_inc(&mut out, Some(&m));
+    let mut phases = String::new();
+    mechanics::Mechanics::emit_inc(&mut phases, Some(&mechanics::Mechanics {
+        boss_phases: vec![mechanics::BossPhase { hp: 32, attack_ticks: 180 }; 3],
+        ..Default::default()
+    }));
+    assert!(phases.contains("MECH_BOSS_HP = 96"));
+    assert!(phases.contains("MECH_BOSS_T3 = 180"));
+    assert!(phases.contains("MECH_BOSS_HP3 = 32"));
     m.ability = Some(mechanics::Ability::SpinSlash);
     m.enemy_behavior = Some(mechanics::EnemyBehavior::Guard);
     m.interaction = Some(mechanics::Interaction::HealOnPickup);
@@ -774,6 +782,16 @@ fn shmup_planning_and_flight_level_contract() {
     assert_eq!((chr.len(), map.len()), (8192, 4096));
     assert_ne!(art::builtin_sprite_16("ship", 0), art::builtin_sprite_16("ship", 1));
     assert_ne!(art::builtin_sprite_16("drone", 0), art::builtin_sprite_16("skimmer", 0));
+}
+
+#[test]
+fn boss_authoring_rejects_ambiguous_gate() {
+    let mut sp = spec::plan_from_idea("platformer", Some(7));
+    sp.levels = 1;
+    let mut lv = level::generate_campaign_level("platformer", 0, 1, 2, 7, 2);
+    let boss = lv.entities.iter().find(|e| e.kind == level::ENT_BOSS).unwrap().clone();
+    lv.entities.push(boss);
+    assert!(matches!(build::build_rom(&sp, Some(&[lv]), None, None, None), Err(e) if e.contains("exactly one in-pool boss")));
 }
 
 #[test]

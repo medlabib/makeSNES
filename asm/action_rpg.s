@@ -11,6 +11,8 @@
 .include "spc_boot.inc"
 .include "snes_runtime.inc"
 .include "story_runtime.inc"
+BOSS_RPG = 1
+.include "boss_runtime.inc"
 
 game_boot:
     lda #ST_TITLE
@@ -340,7 +342,13 @@ do_play:
 @active:
     jsr update_player_rpg
     jsr update_projectiles
+    lda state
+    cmp #ST_PLAY
+    bne @render
     jsr update_entities_rpg
+    lda state
+    cmp #ST_PLAY
+    bne @render
     jsr check_room_tiles
     lda state
     cmp #ST_PLAY
@@ -668,8 +676,7 @@ sword_strike:
     lda ent_kind, x
     cmp #ENT_BOSS
     bne @nb
-    lda ent_hp, x
-    sta boss_hp
+    jsr boss_sync_hit
 @nb:
     lda ent_hp, x
     bne @hit_only
@@ -829,6 +836,9 @@ spawn_magic_bolt:
 @u:
     lda #1
     sta proj_act, x
+    stz proj_from_e, x
+    lda cur_room
+    sta proj_room, x
     lda px_lo
     sta proj_x_lo, x
     lda py_lo
@@ -858,25 +868,81 @@ spawn_magic_bolt:
     rts
 
 update_projectiles:
-    ldx #$0000
+    ldx #0
 @loop:
     lda proj_act, x
     bne :+
     jmp @next
 :
+    lda proj_room, x
+    cmp cur_room
+    beq :+
+    jmp @kill
+:
     dec proj_ttl, x
-    beq @kill
-    lda proj_x_lo, x
+    bne :+
+    jmp @kill
+:
+    lda proj_vx, x
+    bmi @neg_x
     clc
-    adc proj_vx, x
+    adc proj_x_lo, x
+    bcc @store_x
+    jmp @kill
+@neg_x:
+    clc
+    adc proj_x_lo, x
+    bcs @store_x
+    jmp @kill
+@store_x:
     sta proj_x_lo, x
-    lda proj_y, x
+    lda proj_vy, x
+    bmi @neg_y
     clc
-    adc proj_vy, x
+    adc proj_y, x
+    bcc @store_y
+    jmp @kill
+@neg_y:
+    clc
+    adc proj_y, x
+    bcs @store_y
+    jmp @kill
+@store_y:
+    cmp #224
+    bcc :+
+    jmp @kill
+:
     sta proj_y, x
+    lda proj_from_e, x
+    beq @player_shot
+    ; Enemy bolts are never tested against NPCs or other enemies.
+    lda proj_x_lo, x
+    sec
+    sbc px_lo
+    clc
+    adc #10
+    cmp #20
+    bcc :+
+    jmp @next
+:
+    lda proj_y, x
+    sec
+    sbc py_lo
+    clc
+    adc #10
+    cmp #20
+    bcc :+
+    jmp @next
+:
+    stz proj_act, x
+    phx
+    jsr hurt_player_rpg
+    plx
+    jmp @next
+@player_shot:
     phx
     stx tmp_w2
-    ldx #$0000
+    ldx #0
 @el:
     lda ent_kind, x
     beq @en
@@ -908,19 +974,21 @@ update_projectiles:
     lda ent_kind, x
     cmp #ENT_BOSS
     bne @nb
-    lda ent_hp, x
-    sta boss_hp
+    jsr boss_sync_hit
 @nb:
     lda ent_hp, x
-    bne @en
+    bne @hit_done
     stz ent_kind, x
     jsr add_score_25
+@hit_done:
     lda #4
     jsr spc_play_sfx
+    bra @shot_done
 @en:
     inx
     cpx #MAX_ENTS
     bne @el
+@shot_done:
     plx
     bra @next
 @kill:
@@ -931,6 +999,39 @@ update_projectiles:
     beq :+
     jmp @loop
 :
+    rts
+
+; Common contact/projectile damage, preserving the original life contract.
+hurt_player_rpg:
+    lda invuln_t
+    bne @done
+    lda #48
+    sta invuln_t
+    lda #4
+    jsr spc_play_sfx
+    dec hp
+    bne @done
+    dec lives
+    beq @go
+    lda #RULE_PLAYER_HP
+    sta hp
+    rts
+@go:
+    lda #ST_GAMEOVER
+    sta state
+    jsr bg3_clear
+    lda #11
+    sta tmp0
+    lda #12
+    sta tmp1
+    lda #1
+    sta tmp2
+    lda #.bankbyte(STR_GAMEOVER)
+    sta ptr_bank
+    ldx #.loword(STR_GAMEOVER)
+    stx ptr_lo
+    jsr bg3_puts
+@done:
     rts
 
 update_entities_rpg:
@@ -955,6 +1056,10 @@ update_entities_rpg:
     jmp @next
 :
     inc ent_timer, x
+    cmp #ENT_BOSS
+    bne :+
+    jsr boss_tick
+:
     lda ent_timer, x
     and #$03
     bne @chk_hit
@@ -974,34 +1079,14 @@ update_entities_rpg:
     adc #10
     cmp #20
     bcs @next
-    lda invuln_t
-    bne @next
-    lda #48
-    sta invuln_t
-    lda #4
-    jsr spc_play_sfx
-    dec hp
-    bne @next
-    dec lives
-    beq @go
-    lda #RULE_PLAYER_HP
-    sta hp
+    phx
+    jsr hurt_player_rpg
+    plx
+    lda state
+    cmp #ST_PLAY
+    bne @ended
     bra @next
-@go:
-    lda #ST_GAMEOVER
-    sta state
-    jsr bg3_clear
-    lda #11
-    sta tmp0
-    lda #12
-    sta tmp1
-    lda #1
-    sta tmp2
-    lda #.bankbyte(STR_GAMEOVER)
-    sta ptr_bank
-    ldx #.loword(STR_GAMEOVER)
-    stx ptr_lo
-    jsr bg3_puts
+@ended:
     rts
 @chk_key:
     lda ent_x_lo, x
@@ -1229,7 +1314,7 @@ load_stage:
     stz cam_x_hi
     lda f:STAGE_HAS_BOSS, x
     sta lvl_has_boss
-    stz boss_hp
+    jsr boss_reset
 
     lda cur_level
     asl a
@@ -1304,9 +1389,7 @@ load_stage:
     lda ent_kind, x
     cmp #ENT_BOSS
     bne @n1
-    lda #MECH_BOSS_HP
-    sta ent_hp, x
-    sta boss_hp
+    jsr boss_spawn
     bra @en
 @n1:
     lda stage_enemy_hp
@@ -1521,6 +1604,7 @@ update_play_hud_dynamic:
     sta tmp_w1+1
     jsr bg3_put_hex4
     jsr draw_stage_goal
+    jsr boss_hud
     rts
 
 render_sprites:
@@ -1630,7 +1714,7 @@ render_sprites:
 @eboss:
     lda #$28
     sta tmp2
-    lda #$26
+    jsr boss_palette
     sta tmp3
     lda #0
     jsr oam_push_16
@@ -1682,7 +1766,13 @@ render_sprites:
     sta tmp1
     lda #$0E
     sta tmp2
+    lda proj_from_e, x
+    beq @friendly
+    lda #$24
+    bra @color
+@friendly:
     lda #$2A
+@color:
     sta tmp3
     lda #0
     jsr oam_push_16

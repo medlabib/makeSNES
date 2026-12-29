@@ -63,6 +63,26 @@ pub struct ReplaySample {
     pub race_boosts: u8,
     #[serde(default)]
     pub race_map_tile: u8,
+    #[serde(default)]
+    pub boss_hp: u8,
+    #[serde(default)]
+    pub boss_phase: u8,
+    #[serde(default)]
+    pub boss_phase_hp: u8,
+    #[serde(default)]
+    pub boss_warning: u8,
+    #[serde(default)]
+    pub boss_attack_clock: u8,
+    #[serde(default)]
+    pub boss_attack_period: u8,
+    #[serde(default)]
+    pub boss_shots: u8,
+    #[serde(default)]
+    pub boss_attack_events: u8,
+    #[serde(default)]
+    pub boss_phase_mask: u8,
+    #[serde(default)]
+    pub enemy_diagonal_shots: u8,
 }
 
 #[derive(Serialize, Clone, Debug, Default, Deserialize)]
@@ -80,6 +100,12 @@ pub struct ReplayMetrics {
     pub reached_state: u8,
     pub final_level: u8,
     pub final_score: u16,
+    #[serde(default)]
+    pub boss_phase_mask: u8,
+    #[serde(default)]
+    pub boss_shots: u8,
+    #[serde(default)]
+    pub boss_attack_events: u8,
     /// One-based stage slots, counts of completed non-dialogue gameplay updates.
     pub stage_updates: Vec<u32>,
     /// Main-loop work on frames without an intentional forced-blank upload.
@@ -593,9 +619,12 @@ emu.addEventCallback(function()
   local lag = emu.read({lag_a}, emu.memType.snesWorkRam)
   if lag ~= prev_lag then lag_total = lag_total + ((lag - prev_lag) % 256); prev_lag = lag end
   if {sample_ev} > 0 and (f % {sample_ev} == 0 or f == {target_f}) then
-    local enemy_shots = 0
+    local enemy_shots, enemy_diagonal = 0, 0
     for j=0,3 do
-      if emu.read(0x0DA0+j, emu.memType.snesWorkRam) ~= 0 and emu.read(0x0DBC+j, emu.memType.snesWorkRam) ~= 0 then enemy_shots=enemy_shots+1 end
+      if emu.read(0x0DA0+j, emu.memType.snesWorkRam) ~= 0 and emu.read(0x0DBC+j, emu.memType.snesWorkRam) ~= 0 then
+        enemy_shots=enemy_shots+1
+        if emu.read(0x0DB0+j, emu.memType.snesWorkRam) ~= 0 and emu.read(0x0DB4+j, emu.memType.snesWorkRam) ~= 0 then enemy_diagonal=enemy_diagonal+1 end
+      end
     end
     local patches=emu.read(0x8F, emu.memType.snesWorkRam)
     local patch_vram_tile=0
@@ -612,7 +641,8 @@ emu.addEventCallback(function()
         race_map_tile=emu.read(va, emu.memType.snesVideoRam)
       end
     end
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d}}',
+    local function boss_byte(a) return bg_mode == 1 and emu.read(a, emu.memType.snesWorkRam) or 0 end
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -628,7 +658,9 @@ emu.addEventCallback(function()
       emu.read(0x0D30, emu.memType.snesWorkRam), enemy_shots, patches, patch_vram_tile,
       emu.read(0x90, emu.memType.snesWorkRam),
       emu.read(0x91, emu.memType.snesWorkRam)+256*emu.read(0x92, emu.memType.snesWorkRam),
-      emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam), race_map_tile))
+      emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam), race_map_tile,
+      boss_byte(0x0E), boss_byte(0x7A), boss_byte(0x90), boss_byte(0x91),
+      boss_byte(0x7B), boss_byte(0x94), boss_byte(0x92), boss_byte(0x93), boss_byte(0x98), enemy_diagonal))
   end
   if f == {shot_f} and shot_file then
     local fh = io.open(shot_file, "wb")
@@ -656,12 +688,15 @@ emu.addEventCallback(function()
   if f >= {target_f} then
     local fh = io.open(out_file, "w")
     fh:write(string.format(
-      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s]}}\n',
+      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"boss_phase_mask":%d,"boss_shots":%d,"boss_attack_events":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s]}}\n',
       f, lag_total, max_spr, max_tiles, logic_peak, nmi_peak,
       emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
       bg_mode, tostring(hdma_seen),
       emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({sc_a}, emu.memType.snesWorkRam) + emu.read({sc_a}+1, emu.memType.snesWorkRam)*256,
+      bg_mode == 1 and emu.read(0x98, emu.memType.snesWorkRam) or 0,
+      bg_mode == 1 and emu.read(0x92, emu.memType.snesWorkRam) or 0,
+      bg_mode == 1 and emu.read(0x93, emu.memType.snesWorkRam) or 0,
       table.concat(stage_updates, ","), rendered_peak, rendered_updates, peak_state, peak_level, blank_updates, "{timing_instrumented}", table.concat(samples, ",")
     ))
     fh:close()
@@ -687,6 +722,9 @@ end, emu.eventType.endFrame)
             "reached_state" => Some(metrics.reached_state as u32),
             "final_level" => Some(metrics.final_level as u32),
             "final_score" => Some(metrics.final_score as u32),
+            "boss_phase_mask" => Some(metrics.boss_phase_mask as u32),
+            "boss_shots" => Some(metrics.boss_shots as u32),
+            "boss_attack_events" => Some(metrics.boss_attack_events as u32),
             "spc_heartbeat" => Some(metrics.spc_heartbeat as u32),
             "spc_kon_count" => Some(metrics.spc_kon_count as u32),
             "lag_total" => Some(metrics.lag_total),

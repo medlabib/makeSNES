@@ -92,3 +92,21 @@ and custom player art/audio are supported. An optional per-stage
 otherwise the engine uses track width and difficulty. Combat mechanics, scripted dialog
 and RPG/physics rules are explicitly rejected. This is a point-to-point
 time trial, not a free-roaming circuit or opponent AI simulation.
+
+
+### Native boss phases (Mode 1)
+
+Place one `G` boss in a combat stage. An authored `mechanics.boss_phases`
+array gives each successive phase its own HP (1–32) and attack interval
+(16–180 active gameplay updates). A three-phase fight can have up to 96 HP:
+the exit stays locked until every phase is defeated. Phase one fires a
+straight bolt, phase two aims a diagonal bolt, and phase three fires a
+three-way spread when projectile slots permit. The final 12 updates of an
+attack clock change the boss palette and add an exclamation mark to the HUD.
+The clock advances only while the boss is visible in the arena or in the
+active RPG room. Default (unauthored) bosses retain their original behavior.
+
+Strict replay assertions support `boss_phase_mask` (bits 1, 2, 4 are entered
+phases), `boss_shots` and `boss_attack_events` for the final active stage.
+Replay samples expose phase HP, countdown, period, warning and diagonal
+projectile evidence.

@@ -63,3 +63,13 @@ Further native genre expansion and physical-hardware verification remain separat
 - The measured replay completes 124 and 160 gameplay updates; pacing gates are 110–145 and 145–185.
 - Strict replay samples verify the Mode 7 map tile under the vehicle and actual road/shoulder contact.
 - Next: multi-phase bosses and advanced combat.
+
+
+### P15 — Native multi-phase bosses
+
+- Shared Mode 1 boss runtime consumes each authored HP pool and attack clock,
+  with a visible phase/health HUD, 12-update warning and straight/aimed/spread
+  patterns. One guardian per stage; bounded enemy projectile slots.
+- RPG enemy bolts have room ownership and cannot damage their own side; player
+  magic bolts stop at the first target.
+- Orbit Lantern demonstrates three native phases with strict replay evidence.

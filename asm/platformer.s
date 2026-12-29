@@ -11,6 +11,8 @@
 .include "spc_boot.inc"
 .include "snes_runtime.inc"
 .include "story_runtime.inc"
+BOSS_RPG = 0
+.include "boss_runtime.inc"
 
 ; --- Game boot & Title Screen ---
 game_boot:
@@ -321,7 +323,6 @@ start_stage:
     stz fire_cd
     stz invuln_t
     stz slash_t
-    stz boss_hp
     lda #RULE_PLAYER_HP
     sta hp
     jsr load_level
@@ -1132,9 +1133,13 @@ update_projectiles:
     ldx #$0000
 @loop:
     lda proj_act, x
-    beq @next
+    bne :+
+    jmp @next
+:
     dec proj_ttl, x
-    beq @kill
+    bne :+
+    jmp @kill
+:
     lda proj_vx, x
     bmi @sub
     clc
@@ -1152,6 +1157,22 @@ update_projectiles:
     beq @kill
     dec proj_x_hi, x
 @chk_e:
+    lda proj_vy, x
+    beq @viewport
+    bmi @negative_y
+    clc
+    adc proj_y, x
+    bcs @kill
+    bra @store_y
+@negative_y:
+    clc
+    adc proj_y, x
+    bcc @kill
+@store_y:
+    cmp #224
+    bcs @kill
+    sta proj_y, x
+@viewport:
 .if CFG_SHMUP
     ; Shots beyond the current viewport cannot damage invisible formations.
     lda proj_x_lo, x
@@ -1183,7 +1204,9 @@ update_projectiles:
 @next:
     inx
     cpx #MAX_PROJ
-    bne @loop
+    beq :+
+    jmp @loop
+:
     rts
 
 hit_enemies_with_proj:
@@ -1228,8 +1251,7 @@ hit_enemies_with_proj:
     cmp #ENT_BOSS
     bne @normal_hit
     dec ent_hp, x
-    lda ent_hp, x
-    sta boss_hp
+    jsr boss_sync_hit
     lda #4
     jsr spc_play_sfx
     lda boss_hp
@@ -1419,6 +1441,21 @@ update_entities:
     dec ent_y, x
     bra @col_p
 @boss:
+    lda ent_x_lo, x
+    sta tmp_w0
+    lda ent_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    lda tmp_w0
+    sec
+    sbc cam_x_lo
+    cmp #256
+    sep #$20
+    .a8
+    bcs @boss_move
+    jsr boss_tick
+@boss_move:
     lda ent_timer, x
     and #$01
     bne @col_p
@@ -1459,6 +1496,7 @@ update_entities:
 
 ; --- Load Level into WRAM and stream initial 32 columns into VRAM ---
 load_level:
+    jsr boss_reset
     stz patch_count             ; discard mutations to the old stage's tilemap
     jsr load_stage_rules
     ; Clear entities & projectiles.
@@ -1580,9 +1618,7 @@ load_level:
     lda ent_kind, x
     cmp #ENT_BOSS
     bne @nhp
-    lda #MECH_BOSS_HP
-    sta ent_hp, x
-    sta boss_hp
+    jsr boss_spawn
     bra @ent_n
 @nhp:
     lda stage_enemy_hp
@@ -1917,6 +1953,7 @@ update_play_hud_dynamic:
 .if CFG_SHMUP
     jsr shmup_hud
 .endif
+    jsr boss_hud
     rts
 
 ; --- Render all sprites via OAM shadow buffer ---
@@ -2056,7 +2093,7 @@ render_sprites:
     ; Render 32x32 boss as four 16x16 hardware sprites ($28, $2A, $48, $4A).
     lda #$28
     sta tmp2
-    lda #$26            ; pal 3
+    jsr boss_palette
     sta tmp3
     lda #0
     jsr oam_push_16
@@ -2125,8 +2162,6 @@ render_sprites:
     sta tmp1
     lda #$0E
     sta tmp2
-    lda #$2A            ; pal 5
-.if CFG_SHMUP
     lda proj_from_e, x
     beq @friendly
     lda #$24            ; enemy palette
@@ -2134,7 +2169,6 @@ render_sprites:
 @friendly:
     lda #$2A
 @shot_color:
-.endif
     sta tmp3
     lda #0
     jsr oam_push_16

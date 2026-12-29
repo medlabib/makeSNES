@@ -225,17 +225,47 @@ fn shmup_native_campaign() {
     assert!(replay.samples.iter().any(|s| s.enemy_projectiles > 0), "no enemy fire");
     let metrics = replay.replay_metrics.as_ref().unwrap();
     assert_eq!(metrics.frames_run, camp.frames);
+    assert_eq!(metrics.boss_phase_mask, 7, "guardian phases were skipped");
+    for (phase, clock) in [(1, 64), (2, 32), (3, 16)] {
+        assert!(replay.samples.iter().any(|s| s.level == 1 && s.boss_phase == phase && s.boss_attack_period == clock && s.boss_phase_hp == 1), "phase {phase} was not active");
+    }
     println!("Orbit Lantern pacing: {:?}", &metrics.stage_updates[..2]);
     // Removing all gameplay fire must not bypass the guardian gate.
     let mut no_fire = camp.clone();
     no_fire.frames = 740;
     no_fire.assertions.clear();
+    no_fire.assertions.extend([
+        makesnes::validate::ReplayAssertion { metric: "boss_shots".into(), min: Some(1), max: None, eq: None },
+        makesnes::validate::ReplayAssertion { metric: "boss_attack_events".into(), min: Some(1), max: None, eq: None },
+    ]);
     no_fire.inputs.retain(|i| i.start < 60);
-    let (blocked, samples, _) = makesnes::validate::run_replay(&rom, Some(&built.dbg), &no_fire, None).unwrap();
+    let (blocked, samples, assertions) = makesnes::validate::run_replay(&rom, Some(&built.dbg), &no_fire, None).unwrap();
+    assert!(assertions.iter().all(|a| a.passed));
     assert_eq!((blocked.reached_state, blocked.final_level), (1, 1), "boss gate bypassed without fire");
     assert!(samples.iter().any(|s| s.state == 1 && s.level == 1 && s.cam_x == 256));
+    assert!(samples.iter().any(|s| s.boss_phase == 1 && s.boss_warning == 1 && s.boss_attack_clock <= 12));
+    assert!(blocked.boss_shots > 0 && blocked.boss_attack_events > 0, "boss clock did not fire a real attack");
+    // Deliberately leave each phase alive long enough to perform its authored
+    // attack, instead of holding fire and skipping straight through the fight.
+    let mut phases = no_fire.clone();
+    phases.frames = 1000;
+    phases.inputs.extend([
+        makesnes::validate::ReplayInput { start: 620, end: 620, buttons: vec!["a".into()] },
+        makesnes::validate::ReplayInput { start: 625, end: 640, buttons: vec!["up".into()] },
+        makesnes::validate::ReplayInput { start: 701, end: 716, buttons: vec!["down".into()] },
+        makesnes::validate::ReplayInput { start: 730, end: 730, buttons: vec!["a".into()] },
+    ]);
+    let (slow, trace, _) = makesnes::validate::run_replay(&rom, Some(&built.dbg), &phases, None).unwrap();
+    assert_eq!(slow.reached_state, 1, "a partially defeated guardian must still guard the exit");
+    assert_eq!(slow.boss_phase_mask, 7, "controlled hits did not reach the last phase");
+    for phase in [2, 3] {
+        let start = trace.iter().find(|s| s.boss_phase == phase).expect("phase entry");
+        assert!(trace.iter().any(|s| s.boss_phase == phase && s.boss_attack_events > start.boss_attack_events && s.enemy_diagonal_shots > 0),
+            "phase {phase} did not launch its actual diagonal attack: {:?}", trace.iter().filter(|s| s.level == 1 && s.boss_phase == phase).map(|s| (s.frame, s.boss_hp, s.boss_attack_clock, s.boss_shots, s.boss_attack_events, s.enemy_diagonal_shots)).collect::<Vec<_>>());
+    }
     // A missed crystal is not a softlock: the final arena remains open.
     let mut missed = no_fire;
+    missed.assertions.clear();
     missed.frames = 470;
     missed.inputs.extend([
         makesnes::validate::ReplayInput { start: 60, end: 158, buttons: vec!["up".into()] },

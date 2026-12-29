@@ -252,6 +252,17 @@ patch_addr_lo = $89 ; 2 bytes
 patch_addr_hi = $8B ; 2 bytes
 patch_tile   = $8D ; 2 bytes, MT_TILES byte offsets
 patch_applied = $8F ; diagnostic count (wrapping) of VBlank tile patches
+; Mode 1 boss runtime; the independent Mode 7 racer reuses this space.
+boss_phase_hp = $90
+boss_warn     = $91
+boss_shots    = $92 ; actual spawned projectiles (saturating)
+boss_atk_events = $93 ; attacks that successfully spawned at least one projectile
+boss_tick_period = $94
+boss_vx = $95
+boss_vy = $96
+boss_shots_before = $97
+boss_phase_mask = $98 ; bit per entered phase
+
 
 ; Low WRAM buffers ($0200..$1EFF)
 OAM_BUF      = $0200 ; 544 bytes ($0200..$041F)
@@ -281,6 +292,7 @@ proj_vx      = $0DB0 ; 4B (signed)
 proj_vy      = $0DB4 ; 4B (signed)
 proj_ttl     = $0DB8 ; 4B
 proj_from_e  = $0DBC ; 4B
+proj_room    = $0DC0 ; 4B (action RPG room ownership)
 
 ; Active level metatile grid in WRAM bank $7E (up to 128 x 14 = 1792 bytes)
 LEVEL_GRID   = $7E2000

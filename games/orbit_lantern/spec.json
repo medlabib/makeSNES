@@ -56,8 +56,16 @@
     "interaction": "heal_on_pickup",
     "boss_phases": [
       {
-        "hp": 3,
+        "hp": 1,
         "attack_ticks": 64
+      },
+      {
+        "hp": 1,
+        "attack_ticks": 32
+      },
+      {
+        "hp": 1,
+        "attack_ticks": 16
       }
     ]
   }

@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
+- Real native multi-phase boss HP, attack cadence, warning palette and HUD; bounded straight, aimed and spread projectile patterns. Orbit Lantern now has a three-phase guardian.
+
 - Native `mode7-racer` engine and Dawn Relay, hardware affine road projection, validated track authoring, vehicle handling, configurable leg clocks and timed campaign.
 - Scanline checks now count actual OAM 8×8/16×16 sizes and wrapped Y; smoke timing distinguishes intentional stage uploads.
 

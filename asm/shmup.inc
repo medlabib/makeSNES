@@ -177,6 +177,10 @@ shmup_enemies:
     sec
     sbc tmp0
     sta ent_y, x
+.if MECH_BOSS_AUTHORED
+    jsr boss_tick
+    bra @collide
+.endif
 @shoot:
     jsr turret_fire
 @collide:
@@ -251,18 +255,6 @@ shmup_hud:
     jsr bg3_putc
     inc tmp0
     lda lives
-    jsr bg3_put_u8_2d
-    lda lvl_has_boss
-    beq @hud_done
-    lda #20
-    sta tmp0
-    lda #'B'
-    jsr bg3_putc
-    inc tmp0
-    lda #':'
-    jsr bg3_putc
-    inc tmp0
-    lda boss_hp
     jsr bg3_put_u8_2d
 @hud_done:
     rts

@@ -17,6 +17,16 @@
         "enemy_ticks": { "type": "integer", "minimum": 2, "maximum": 30 }
       }
     },
-    "boss_phases": { "type": "array", "maxItems": 3 }
+    "boss_phases": {
+      "type": "array", "maxItems": 3,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["hp", "attack_ticks"],
+        "properties": {
+          "hp": {"type": "integer", "minimum": 1, "maximum": 32},
+          "attack_ticks": {"type": "integer", "minimum": 16, "maximum": 180}
+        }
+      }
+    }
   }
 }
