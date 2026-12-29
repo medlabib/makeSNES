@@ -215,10 +215,10 @@ physics.
 `makesnes sweep --spec game.json --seeds 3 --frames 1800 -o sweep.json`
 (or `--idea "emerald relic dungeon RPG"`) tests consecutive seeds starting at
 the input seed, without changing the design's authored rules. It supports
-generated action-RPGs with `mechanics.progression: true`; no custom level or
-asset paths are read. Bounds are 1–8 seeds and 120–7200 emulator frames each.
+generated action-RPGs with `mechanics.progression: true` and `mode7-racer`;
+no custom level or asset paths are read. Bounds are 1–8 seeds and 120–7200 emulator frames each.
 
-The pilot reads the native WRAM map, keys, relics, health and enemy positions,
+The RPG pilot reads the native WRAM map, keys, relics, health and enemy positions,
 then presses normal controller buttons in Mesen 2.1.1. It cannot write game
 memory, teleport, or skip stages. It is map-aware, not a human simulator.
 Each candidate contains its ROM SHA-256, real controller replay, observed
@@ -226,7 +226,7 @@ victory frame, native timing/OAM/audio metrics and per-stage evidence (tiles,
 active updates, HP/MP minima, observed damage/life loss and longest stationary
 interval without objective progress). Four-frame sampling can miss events.
 
-A candidate must win, show real gameplay in every stage, meet the existing
+An RPG candidate must win, show real gameplay in every stage, meet the existing
 hardware limits, score at least 60/100, and have no observed stall over 240
 frames. The heuristic deducts bounded penalties for damage, life loss, long
 stalls and stages with over 900 active updates. Accepted candidates must also
@@ -241,3 +241,27 @@ selected candidate's `replay` JSON object into a separate file to use with
 `makesnes validate --strict --genre action-rpg --replay replay.json game.sfc`.
 The report is evidence of one controller route, not a guarantee of every route,
 subjective enjoyment, or physical-console behavior.
+
+#### Mode 7 race sweeps
+
+`makesnes sweep --idea "twilight Mode 7 time trial" --seeds 3 -o race-sweep.json`
+uses the same bounded seed selection and independent controller replay.
+The driver locates the native road in the actual uploaded Mode 7 VRAM map,
+anticipates bends, stays near boost strips and can brake to recover from wide
+turns. It only sends ordinary A, Y, Left, Right and Start controller inputs.
+
+Per-leg `race` evidence includes farthest longitudinal distance, sampled
+remaining clock, peak speed, boost activations, road and off-road sample counts,
+and off-road proportion in per mille. The last observed clock is exact on the
+retained final victory screen; intermediate legs are sampled, not exact finish
+clocks. Acceptance requires the real final win, every leg's road and movement
+evidence, native Mode 7/HDMA and the existing hardware limits, no observed
+stationary interval exceeding 120 frames, at most 25% off-road samples, a
+diagnostic score of at least 60, and identical independent replay evidence.
+The score penalizes stationary intervals over 30 frames, off-road samples,
+missed boosts and small observed timer margins.
+
+Generated paired seeds mirror courses, while higher seed bits vary curve
+rhythm, initial approach and boost spacing. Seed 0/1 retain the original
+profile; other previously generated tracks may change. Authored maps and
+existing showcase cartridges are not regenerated from these seed rules.

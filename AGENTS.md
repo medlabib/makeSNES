@@ -16,6 +16,7 @@ cargo run -q -- plan --idea "emerald knight platformer" -o game.json
 cargo run -q -- build --idea "emerald knight platformer" -o out.sfc --validate --strict --screenshot out.png --report report.md
 cargo run -q -- validate out.sfc --genre platformer --strict --replay replay.json
 cargo run -q -- sweep --idea "emerald relic dungeon RPG" --seeds 3 -o sweep.json
+cargo run -q -- sweep --idea "twilight Mode 7 time trial" --seeds 3 -o race-sweep.json
 cargo run -q -- preview out.sfc -o preview.gif --format gif --frames 12
 cargo run -q -- flash out.sfc --target fxpak_pro
 cargo clippy --locked --all-targets -- -D warnings

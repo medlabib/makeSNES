@@ -151,7 +151,7 @@ enum Commands {
         #[arg(long)]
         levels_out: PathBuf,
     },
-    /// Compare generated progression-RPG seeds with native controller replays
+    /// Compare generated RPG or Mode 7 racing seeds with native controller replays
     Sweep {
         #[arg(long, conflicts_with = "spec")]
         idea: Option<String>,

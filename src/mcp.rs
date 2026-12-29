@@ -62,7 +62,7 @@ pub fn tool_definitions() -> Value {
             { "name": "makesnes_audit", "description": "Audit VRAM tile budgets, SPC700 BRR/song sizes, and story graph issues for a GameSpec.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" } }, "required": ["spec"] } },
             { "name": "makesnes_inspect", "description": "Inspect SNES internal header, checksum, mapper, SHA-256, and symbol counts.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" } }, "required": ["rom"] } },
             { "name": "makesnes_playtest", "description": "Run a targeted controller replay with assertions in headless Mesen 2.1.1.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "replay": { "type": "object" } }, "required": ["rom", "replay"] } },
-            { "name": "makesnes_sweep", "description": "Compare up to eight generated RPG seeds through bounded native controller playtests and independently verify winning replays.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "seeds": { "type": "integer", "minimum": 1, "maximum": 8 }, "frames": { "type": "integer", "minimum": 120, "maximum": 7200 } }, "required": ["spec"] } }
+            { "name": "makesnes_sweep", "description": "Compare up to eight generated progression-RPG or Mode 7 racing seeds through bounded native controller playtests and independently verify winning replays.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "seeds": { "type": "integer", "minimum": 1, "maximum": 8 }, "frames": { "type": "integer", "minimum": 120, "maximum": 7200 } }, "required": ["spec"] } }
         ]
     })
 }

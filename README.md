@@ -83,8 +83,9 @@ cargo run -q -- campaign --idea "emerald relic dungeon RPG" --seed 77 \
   --spec-out quest.json --levels-out quest-levels.json
 cargo run -q -- build --spec quest.json --levels quest-levels.json -o quest.sfc
 
-# Compare candidate quest seeds using real controller inputs in Mesen
+# Compare candidate quest or racing seeds using real controller inputs in Mesen
 cargo run -q -- sweep --idea "emerald relic dungeon RPG" --seeds 3 --frames 1800 -o sweep.json
+cargo run -q -- sweep --idea "twilight Mode 7 time trial" --seeds 3 -o race-sweep.json
 
 # Audit a 4bpp sprite PNG
 cargo run -q -- art examples/knight_sprite.png --audit-only
@@ -99,9 +100,10 @@ cargo run -q -- flash out.sfc --target fxpak_pro
 cargo run -q -- mcp --root .
 ```
 
-The sweep is an opt-in authoring check for generated progression RPGs. It ranks
-seeds by sampled exploration, damage, stalls and pace, then independently replays
-the winning controller recording. Its JSON includes each ROM hash, observed
+The sweep is an opt-in authoring check for generated progression RPGs and
+Mode 7 racers. It ranks quest seeds by sampled exploration, damage, stalls and
+pace, and race seeds by road contact, boosts, clock margin and stalls. Winning
+controller recordings are independently replayed. Its JSON includes each ROM hash, observed
 stage metrics, a reusable replay and any rejection reason. A failed pilot run is
 not proof that a human cannot beat the game; the score is a diagnostic, not a
 measure of fun. See [Gameplay QA](docs/wiki/GameSpec-Reference.md#gameplay-qa-and-seed-selection).

@@ -1270,3 +1270,81 @@ fn v020_contract_and_audit_coverage() {
     sp.endings = vec![story::EndingVariant { min_score_thousands: 66, flag_req: None, text: "end".into() }];
     assert!(story::validate_story(&sp).unwrap_err().contains("min_score_thousands"));
 }
+
+#[test]
+fn race_seed_profiles_and_sampled_quality() {
+    use makesnes::{quality, race, validate::{ReplayMetrics, ReplaySample}};
+    // Multiple seeds must represent distinct routes, not just different ROM hashes.
+    let mut profiles = std::collections::BTreeSet::new();
+    for seed in 0..8 {
+        let map = race::generate(2, 8, seed);
+        let track = race::compile_track(&map).unwrap();
+        let repeat = race::compile_track(&race::generate(2, 8, seed)).unwrap();
+        assert_eq!(track.centers, repeat.centers);
+        assert_eq!(track.flags, repeat.flags);
+        assert!(profiles.insert((track.centers, track.flags)));
+    }
+    for stage in [0, 1, 2, 31] {
+        for seed in [0, 1, 7, 77, 65535, u64::MAX] {
+            for screens in [2, 4, 8] {
+                let map = race::generate(stage, screens, seed);
+                let track = race::compile_track(&map).unwrap();
+                assert_eq!(track.centers[0], 64);
+                assert!(track.flags.contains(&1));
+                assert_eq!(track.flags[map.width - 1], 2);
+                assert!(track.centers.windows(2).all(|pair| pair[0].abs_diff(pair[1]) <= 1));
+            }
+        }
+    }
+    let mut m = ReplayMetrics {
+        reached_state: 3, final_level: 1, timing_instrumented: true, rendered_updates: 180,
+        max_rendered_logic_cycles: 70_000, max_nmi_cycles: 15_000, spc_heartbeat: 1,
+        spc_kon_count: 3, bg_mode: 7, hdma_seen: true, stage_updates: vec![80, 100],
+        ..Default::default()
+    };
+    let first = ReplaySample {
+        state: 1, frame: 28, race_speed: 4, cam_x: 8, px: 516,
+        race_time: 250, race_map_tile: 5, ..Default::default()
+    };
+    let next = ReplaySample {
+        frame: 32, race_speed: 8, race_boosts: 1, cam_x: 40, race_time: 246,
+        ..first.clone()
+    };
+    let leg2 = ReplaySample { frame: 40, level: 1, ..first.clone() };
+    let leg2_progress = ReplaySample { frame: 44, level: 1, ..next.clone() };
+    let win = ReplaySample { state: 3, frame: 80, cam_x: 504, race_time: 210, ..leg2_progress.clone() };
+    let good = quality::analyze_race(&m, &[first.clone(), next, leg2, leg2_progress, win], 2).unwrap();
+    assert!(good.accepted && good.completed && good.hardware_ok);
+    assert_eq!(good.score, 100);
+    assert_eq!(good.completion_frame, Some(80));
+    assert_eq!(good.stages[0].unique_tiles, 2);
+    let last = good.stages[1].race.as_ref().unwrap();
+    assert_eq!(last.distance_reached, 504);
+    assert_eq!(last.last_observed_clock, Some(210));
+    assert_eq!(last.peak_speed, 8);
+    assert_eq!(last.boosts, 1);
+    assert_eq!(last.road_samples, 2);
+    assert_eq!(last.offroad_permille, 0);
+    assert!(good.stages[1].min_hp.is_none());
+    assert!(quality::analyze_race(&m, &[], 0).is_err());
+    assert!(quality::analyze_race(&m, &[], 33).is_err());
+    m.reached_state = 4;
+    m.hdma_seen = false;
+    m.stage_updates = vec![150];
+    let off = ReplaySample {
+        frame: 40, race_map_tile: 1, race_speed: 2, race_offroad: 1, cam_x: 8,
+        race_time: 16, ..first.clone()
+    };
+    let stuck = ReplaySample { frame: 180, race_time: 0, ..off.clone() };
+    let bad = quality::analyze_race(&m, &[first, off, stuck], 2).unwrap();
+    assert!(!bad.accepted && !bad.completed && !bad.hardware_ok);
+    assert!(bad.score < 60);
+    assert_eq!(bad.stages[0].longest_stall_frames, 152);
+    let leg = bad.stages[0].race.as_ref().unwrap();
+    assert_eq!(leg.offroad_permille, 666);
+    assert_eq!(leg.offroad_samples, 2);
+    assert_eq!(bad.stages[1].race.as_ref().unwrap().last_observed_clock, None);
+    for finding in ["victory", "HDMA", "off-road", "without forward", "clock margin", "no observed boost", "missing native", "below 60"] {
+        assert!(bad.findings.iter().any(|f| f.contains(finding)), "{finding}: {:?}", bad.findings);
+    }
+}

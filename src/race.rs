@@ -15,18 +15,25 @@ pub fn generate(stage: usize, screens: u8, seed: u64) -> Level {
     let mut l = Level { width, height: LEVEL_HEIGHT, grid: vec![art::MT_EMPTY; width * LEVEL_HEIGHT],
         start: (0, 7), exit: ((width - 1) as u8, 7), entities: vec![], has_boss: false };
     let amplitude = (2 + stage.min(2)) as i32;
-    let period = (12 - stage.min(3) * 2) as i32;
+    // Paired seeds mirror the same track; higher bits change bend rhythm,
+    // the first bend's approach, and boost spacing. Seed 0/1 keep the
+    // original profile, and authored tracks never pass through this function.
+    let variant = seed >> 1;
+    let period = (12 - stage.min(3) * 2) as i32 + (variant % 3) as i32;
+    let phase = ((variant / 3) % period as u64) as i32;
+    let boost_interval = 17 + (variant / 9 % 4) as usize;
+    let boost_offset = 9 + (variant / 36 % 4) as usize;
     let direction = if (seed.wrapping_add(stage as u64) & 1) == 0 { 1 } else { -1 };
     for x in 1..width {
         // Gradual changes: no adjacent centreline jumps greater than one tile.
-        let t = (x as i32 / period) % (amplitude * 4);
+        let t = ((x as i32 + phase) / period) % (amplitude * 4);
         let wave = if t <= amplitude { t } else if t <= amplitude * 3 { amplitude * 2 - t } else { t - amplitude * 4 };
         let row = (7 + wave * direction) as usize;
         if x == width - 1 {
             l.exit = (x as u8, row as u8);
             l.set(x, row, art::MT_EXIT);
         } else {
-            l.set(x, row, if x % 17 == 9 { art::MT_ITEM } else { art::MT_DECOR_ARCH });
+            l.set(x, row, if x % boost_interval == boost_offset { art::MT_ITEM } else { art::MT_DECOR_ARCH });
         }
     }
     l

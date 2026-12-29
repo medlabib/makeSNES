@@ -82,3 +82,14 @@ Further native genre expansion and physical-hardware verification remain separat
   pacing rather than theoretical reachability alone. CLI/MCP return reproducible
   candidates and explicit rejection reasons; no authored rule is changed.
 - Next: broader genre pilots, authored difficulty curves and human playtesting.
+
+### P21 — Native Mode 7 driving QA and seeded course variety
+
+- The generated racer now varies bend approach/rhythm and boost spacing by seed
+  instead of using mirror direction alone; existing authored tracks stay intact.
+- A read-only VRAM-aware driver performs real throttle, steering and braking,
+  and compares independent controller-only replays on both mappers.
+- Seed selection measures real road contact, boost triggers, distance, observed
+  clock margin and stalls, in addition to the existing native hardware bounds.
+- Next: broader pilots for platformers and shmups, authored difficulty curves,
+  and human playtesting.

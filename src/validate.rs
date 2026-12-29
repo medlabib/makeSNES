@@ -580,7 +580,7 @@ pub fn run_replay(
     replay: &ReplaySpec,
     screenshot: Option<&Path>,
 ) -> Result<(ReplayMetrics, Vec<ReplaySample>, Vec<AssertionResult>), String> {
-    let run = replay_inner(rom, dbg, replay, screenshot, false)?;
+    let run = replay_inner(rom, dbg, replay, screenshot, None)?;
     Ok((run.metrics, run.samples, run.assertions))
 }
 
@@ -595,13 +595,23 @@ pub struct RecordedRun {
 /// Run a bounded, read-only test player against a compiled action-RPG.
 /// This is an authoring tool, not part of the cartridge.
 pub fn run_rpg_autoplay(rom: &Path, dbg: &str, frames: u32) -> Result<RecordedRun, String> {
+    run_autoplay(rom, dbg, frames, include_str!("../scripts/rpg_autoplay.lua"))
+}
+
+/// Drive a native Mode 7 time trial using the actual VRAM road and controller.
+pub fn run_race_autoplay(rom: &Path, dbg: &str, frames: u32) -> Result<RecordedRun, String> {
+    run_autoplay(rom, dbg, frames, include_str!("../scripts/race_autoplay.lua"))
+}
+
+fn run_autoplay(rom: &Path, dbg: &str, frames: u32, pilot: &str) -> Result<RecordedRun, String> {
     let replay = ReplaySpec { frames, inputs: vec![], inputs_p2: vec![], sample_every: 4, assertions: vec![] };
-    replay_inner(rom, Some(dbg), &replay, None, true)
+    replay_inner(rom, Some(dbg), &replay, None, Some(pilot))
 }
 
 fn replay_inner(
-    rom: &Path, dbg: Option<&str>, replay: &ReplaySpec, screenshot: Option<&Path>, auto: bool,
+    rom: &Path, dbg: Option<&str>, replay: &ReplaySpec, screenshot: Option<&Path>, pilot: Option<&str>,
 ) -> Result<RecordedRun, String> {
+    let auto = pilot.is_some();
     let mesen = find_mesen().ok_or("Mesen 2.1.1 not found (run ./scripts/setup.sh)")?;
     let syms = dbg.map(parse_dbg_symbols).unwrap_or_default();
     let st_a = syms.get("state").copied().unwrap_or(0x00);
@@ -648,8 +658,8 @@ fn replay_inner(
         let _ = writeln!(lua, "emu.addMemoryCallback(function() if nmi_s then local d = emu.getState().masterClock - nmi_s; if d > nmi_peak then nmi_peak = d end; nmi_s = nil end end, emu.callbackType.exec, 0x{nret_a:06X})");
     }
     let _ = writeln!(lua, "local auto_records, auto_mode, terminal_f, finished = {{}}, {auto}, nil, false");
-    if auto {
-        lua.push_str(include_str!("../scripts/rpg_autoplay.lua"));
+    if let Some(pilot) = pilot {
+        lua.push_str(pilot);
         lua.push('\n');
     }
     lua.push_str("emu.addEventCallback(function()\n  local inp = {a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}\n");

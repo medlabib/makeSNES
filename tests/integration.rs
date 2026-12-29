@@ -1447,3 +1447,44 @@ end, emu.eventType.endFrame)
 
     fs::remove_dir_all(tmp).unwrap();
 }
+
+#[test]
+fn native_race_seed_sweep_drives_both_mappers() {
+    use makesnes::quality;
+    let mut sp = spec::plan_from_idea("twilight mode7 time trial", Some(0));
+    let dir = makesnes::make_private_temp_dir("ms_race_sweep").unwrap();
+    // Three generated legs exercise real steering, stripe contact and rising
+    // bend frequency. Paired and non-mirrored seed variants are tested.
+    let report = quality::sweep(&sp, 3, 1200).unwrap();
+    println!("Mode 7 sweep: {:?}", report.candidates.iter().map(|c| (&c.seed, &c.quality, c.replay_verified)).collect::<Vec<_>>());
+    assert!(report.selected_seed.is_some());
+    for c in &report.candidates {
+        let q = c.quality.as_ref().unwrap();
+        assert!(c.replay_verified && q.accepted && q.completed && q.hardware_ok, "seed {}: {q:?}", c.seed);
+        assert_eq!(q.stages.len(), 3);
+        assert!(q.stages.iter().all(|s| {
+            let r = s.race.as_ref().unwrap();
+            s.unique_tiles >= 20 && r.peak_speed == 8 && r.boosts > 0 && r.road_samples > 0 && r.offroad_permille <= 50
+        }), "{q:?}");
+        assert!(c.replay.as_ref().unwrap().inputs.iter().any(|i| i.buttons.iter().any(|b| b == "left" || b == "right")));
+        let m = c.metrics.as_ref().unwrap();
+        assert_eq!(m.final_level, 2);
+        assert_eq!(m.bg_mode, 7);
+        assert!(m.hdma_seen);
+    }
+    sp.mapper = "hirom".into();
+    sp.seed = 77;
+    sp.screens = 8;
+    // Exercise MCP at a different length and seed on HiROM.
+    let req = serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"makesnes_sweep","arguments":{"spec":sp,"seeds":1,"frames":1800}}});
+    let response: serde_json::Value = serde_json::from_str(&mcp::handle_message(&dir, &req.to_string()).unwrap()).unwrap();
+    let payload: serde_json::Value = serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(payload["selected_seed"], 77, "{payload}");
+    assert_eq!(payload["candidates"][0]["replay_verified"], true);
+    assert!(payload["candidates"][0]["quality"]["stages"].as_array().unwrap().iter().all(|s| s["race"]["boosts"].as_u64().unwrap() > 0));
+    let incomplete = quality::sweep(&sp, 1, 120).unwrap();
+    assert!(incomplete.selected_seed.is_none());
+    assert!(!incomplete.candidates[0].replay_verified);
+    assert!(!incomplete.candidates[0].quality.as_ref().unwrap().completed);
+    fs::remove_dir_all(dir).unwrap();
+}

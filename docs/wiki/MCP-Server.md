@@ -17,7 +17,7 @@ Registry metadata lives in [`server.json`](../../server.json) (`io.github.medlab
 | `makesnes_audit` | `spec` | Audit VRAM tile budgets, SPC700 BRR/song sizes, and story graph issues |
 | `makesnes_inspect` | `rom` | Inspect SNES header, checksum, mapper, SHA-256, and symbol counts |
 | `makesnes_playtest` | `rom`, `replay` | Run a targeted controller replay with assertions in headless Mesen 2.1.1 |
-| `makesnes_sweep` | `spec` | Rank 1–8 generated progression-RPG seeds with independent native controller replay verification (`seeds`, `frames`) |
+| `makesnes_sweep` | `spec` | Rank 1–8 generated progression-RPG or Mode 7 racing seeds with independent native controller replay verification (`seeds`, `frames`) |
 
 ## Sandboxing & Bounds
 

@@ -1,7 +1,7 @@
 -- Host-side QA only. Read the native WRAM grid and entities; the sole input
 -- to the game is a normal SNES controller. No RAM writes, fast-forward hacks,
 -- invulnerability overrides, or injected stage transitions.
-local auto_last_f, auto_last_mask = -1, 0
+local auto_last_f, auto_last_mask, auto_max_hp = -1, 0, 0
 local auto_buttons = {"a","b","x","y","l","r","start","select","up","down","left","right"}
 local function rd(a) return emu.read(a, emu.memType.snesWorkRam) end
 local function hasbit(n, bit) return math.floor(n / bit) % 2 == 1 end
@@ -12,6 +12,7 @@ local function rpg_decide(f)
         return f % 8 == 0 and 1 or 0
     end
     if state ~= 1 then return 0 end
+    auto_max_hp=math.max(auto_max_hp,rd(7))
     local w, room, px, py = rd(0x3D), rd(2), rd(0x10), rd(0x12)
     if w < 16 or w > 64 or w % 16 ~= 0 or room >= w/16 then return 0 end
     local x, y = room*16+math.floor((px+8)/16), math.floor((py+8)/16)
@@ -104,7 +105,7 @@ local function rpg_decide(f)
     local route=bfs(false)
     -- Only use a nearby shrine if health is low. Do not spend keys to heal.
     local p, interact
-    if rd(7)<=2 then
+    if rd(7)<=2 and rd(7)<auto_max_hp then
         p=find(route,function(pos,t) return t==24 and route.dist[pos]<=4 end)
         interact=p~=nil
     end

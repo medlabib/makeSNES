@@ -1,4 +1,4 @@
-//! Bounded gameplay QA for generated native RPG campaigns. Scores are
+//! Bounded gameplay QA for generated native RPG and racing campaigns. Scores are
 //! diagnostic heuristics, not predictions of enjoyment or proof for all players.
 use crate::{build, campaign, spec::GameSpec, validate::{self, ReplayMetrics, ReplaySample, ReplaySpec}};
 use serde::Serialize;
@@ -15,6 +15,21 @@ pub struct StageQuality {
     pub lives_lost: u32,
     pub min_hp: Option<u8>,
     pub min_mp: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub race: Option<RaceStageQuality>,
+}
+
+/// Race-specific measurements based on the native clock, speed, course
+/// position and the map tile under the vehicle at each sample.
+#[derive(Debug, Serialize, Default)]
+pub struct RaceStageQuality {
+    pub distance_reached: u16,
+    pub last_observed_clock: Option<u16>,
+    pub peak_speed: u8,
+    pub boosts: u8,
+    pub road_samples: u32,
+    pub offroad_samples: u32,
+    pub offroad_permille: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -28,6 +43,15 @@ pub struct QualityReport {
     pub findings: Vec<String>,
 }
 
+fn native_hardware_ok(metrics: &ReplayMetrics, mode: u8) -> bool {
+    metrics.timing_instrumented && metrics.rendered_updates > 0
+        && (1..=validate::MAX_NTSC_LOGIC_CYCLES).contains(&metrics.max_rendered_logic_cycles)
+        && metrics.max_nmi_cycles > 0
+        && metrics.max_nmi_cycles.saturating_add(validate::NMI_EDGE_ALLOWANCE) <= validate::MAX_NTSC_NMI_CYCLES
+        && metrics.lag_total == 0 && metrics.max_scanline_sprites <= 32 && metrics.max_scanline_tiles <= 34
+        && metrics.spc_heartbeat > 0 && metrics.spc_kon_count > 0 && metrics.bg_mode == mode
+}
+
 /// Analyze only observed gameplay samples, excluding menus and dialogue.
 /// Damage and exploration counts are lower bounds at the sampling interval.
 pub fn analyze(metrics: &ReplayMetrics, samples: &[ReplaySample], expected_stages: u8) -> Result<QualityReport, String> {
@@ -36,12 +60,7 @@ pub fn analyze(metrics: &ReplayMetrics, samples: &[ReplaySample], expected_stage
     }
     let completion_frame = samples.iter().find(|s| s.state == 3).map(|s| s.frame);
     let completed = metrics.reached_state == 3 && completion_frame.is_some();
-    let hardware_ok = metrics.timing_instrumented && metrics.rendered_updates > 0
-        && (1..=validate::MAX_NTSC_LOGIC_CYCLES).contains(&metrics.max_rendered_logic_cycles)
-        && metrics.max_nmi_cycles > 0
-        && metrics.max_nmi_cycles.saturating_add(validate::NMI_EDGE_ALLOWANCE) <= validate::MAX_NTSC_NMI_CYCLES
-        && metrics.lag_total == 0 && metrics.max_scanline_sprites <= 32 && metrics.max_scanline_tiles <= 34
-        && metrics.spc_heartbeat > 0 && metrics.spc_kon_count > 0 && metrics.bg_mode == 1;
+    let hardware_ok = native_hardware_ok(metrics, 1);
     let mut findings = Vec::new();
     if !completed { findings.push("No observed final victory within the controller budget.".into()); }
     if !hardware_ok { findings.push("Native timing, lag, OAM, Mode 1, or SPC evidence failed.".into()); }
@@ -53,7 +72,7 @@ pub fn analyze(metrics: &ReplayMetrics, samples: &[ReplaySample], expected_stage
         let mut report = StageQuality {
             stage, updates: metrics.stage_updates.get(usize::from(stage - 1)).copied().unwrap_or(0),
             observed_samples: 0, unique_tiles: 0, longest_stall_frames: 0,
-            damage_events: 0, lives_lost: 0, min_hp: None, min_mp: None,
+            damage_events: 0, lives_lost: 0, min_hp: None, min_mp: None, race: None,
         };
         let mut tiles = BTreeSet::new();
         let mut previous: Option<&ReplaySample> = None;
@@ -104,6 +123,94 @@ pub fn analyze(metrics: &ReplayMetrics, samples: &[ReplaySample], expected_stage
     Ok(QualityReport { accepted, completed, hardware_ok, score, completion_frame, stages, findings })
 }
 
+/// Race QA deliberately does not interpret the RPG HP/MP fields. The last
+/// observed clock is a sampled value, not an exact intermediate-leg finish.
+pub fn analyze_race(metrics: &ReplayMetrics, samples: &[ReplaySample], expected_stages: u8) -> Result<QualityReport, String> {
+    if !(1..=32).contains(&expected_stages) {
+        return Err("expected stages must be 1..=32".into());
+    }
+    let victory = samples.iter().find(|s| s.state == 3 && s.level == expected_stages - 1);
+    let completion_frame = victory.map(|s| s.frame);
+    let completed = metrics.reached_state == 3 && metrics.final_level == expected_stages - 1 && victory.is_some();
+    let hardware_ok = native_hardware_ok(metrics, 7) && metrics.hdma_seen;
+    let mut findings = Vec::new();
+    if !completed { findings.push("No observed final race victory within the controller budget.".into()); }
+    if !hardware_ok { findings.push("Native timing, lag, OAM, Mode 7, HDMA, or SPC evidence failed.".into()); }
+    let mut stages = Vec::new();
+    let mut score = 100u32;
+    let mut acceptable = true;
+    for stage in 1..=expected_stages {
+        let mut report = StageQuality {
+            stage, updates: metrics.stage_updates.get(usize::from(stage - 1)).copied().unwrap_or(0),
+            observed_samples: 0, unique_tiles: 0, longest_stall_frames: 0,
+            damage_events: 0, lives_lost: 0, min_hp: None, min_mp: None, race: None,
+        };
+        let mut race = RaceStageQuality::default();
+        let mut tiles = BTreeSet::new();
+        let mut previous: Option<&ReplaySample> = None;
+        let mut stall = 0u32;
+        for s in samples {
+            if s.state != 1 || s.level != stage - 1 {
+                previous = None;
+                stall = 0;
+                continue;
+            }
+            report.observed_samples += 1;
+            tiles.insert((s.px / 8, s.cam_x / 8));
+            race.distance_reached = race.distance_reached.max(s.cam_x);
+            race.last_observed_clock = Some(s.race_time);
+            race.peak_speed = race.peak_speed.max(s.race_speed);
+            race.boosts = race.boosts.max(s.race_boosts);
+            race.road_samples += u32::from((2..=7).contains(&s.race_map_tile));
+            race.offroad_samples += u32::from(s.race_offroad != 0);
+            if let Some(p) = previous {
+                if s.cam_x <= p.cam_x {
+                    stall = stall.saturating_add(s.frame.saturating_sub(p.frame));
+                    report.longest_stall_frames = report.longest_stall_frames.max(stall);
+                } else {
+                    stall = 0;
+                }
+            }
+            previous = Some(s);
+        }
+        // Only the last leg is retained by the native ST_WIN screen.
+        if let Some(win) = victory.filter(|_| stage == expected_stages) {
+            race.distance_reached = race.distance_reached.max(win.cam_x);
+            race.last_observed_clock = Some(win.race_time);
+            race.peak_speed = race.peak_speed.max(win.race_speed);
+            race.boosts = race.boosts.max(win.race_boosts);
+        }
+        report.unique_tiles = tiles.len();
+        race.offroad_permille = race.offroad_samples.saturating_mul(1000).checked_div(report.observed_samples).unwrap_or(0);
+        if report.updates == 0 || report.observed_samples == 0 || race.distance_reached == 0 || race.road_samples == 0 {
+            acceptable = false;
+            findings.push(format!("Leg {stage}: missing native road/progress evidence."));
+        }
+        if race.offroad_permille > 150 {
+            findings.push(format!("Leg {stage}: {} per mille of active samples off-road.", race.offroad_permille));
+        }
+        if report.longest_stall_frames > 30 {
+            findings.push(format!("Leg {stage}: {} observed frames without forward movement.", report.longest_stall_frames));
+            score = score.saturating_sub((report.longest_stall_frames / 6).min(25));
+        }
+        if race.last_observed_clock.is_some_and(|ticks| ticks <= 16) {
+            findings.push(format!("Leg {stage}: narrow or exhausted observed clock margin."));
+            score = score.saturating_sub(10);
+        }
+        if race.boosts == 0 {
+            findings.push(format!("Leg {stage}: no observed boost activation."));
+            score = score.saturating_sub(5);
+        }
+        score = score.saturating_sub((race.offroad_permille / 10).min(40));
+        acceptable &= race.offroad_permille <= 250 && report.longest_stall_frames <= 120;
+        report.race = Some(race);
+        stages.push(report);
+    }
+    if score < 60 { findings.push("Diagnostic race score below 60; inspect driving evidence.".into()); }
+    let accepted = completed && hardware_ok && acceptable && score >= 60;
+    Ok(QualityReport { accepted, completed, hardware_ok, score, completion_frame, stages, findings })
+}
+
 #[derive(Debug, Serialize)]
 pub struct SeedTrial {
     pub seed: u64,
@@ -135,8 +242,9 @@ pub fn verify_recording(quality: &mut QualityReport, original: &validate::Record
 /// route-generation failures are retained as rejected candidates.
 pub fn sweep(spec: &GameSpec, count: u32, frames: u32) -> Result<SweepReport, String> {
     spec.validate()?;
-    if spec.genre != "action-rpg" || !spec.mechanics.as_ref().is_some_and(|m| m.progression == Some(true)) {
-        return Err("sweep supports generated action-RPGs with mechanics.progression enabled".into());
+    let racing = spec.genre == "mode7-racer";
+    if !racing && (spec.genre != "action-rpg" || !spec.mechanics.as_ref().is_some_and(|m| m.progression == Some(true))) {
+        return Err("sweep supports generated Mode 7 racers or action-RPGs with mechanics.progression enabled".into());
     }
     if !(1..=8).contains(&count) || !(120..=7200).contains(&frames) {
         return Err("sweep requires 1..=8 seeds and 120..=7200 frames per candidate".into());
@@ -160,8 +268,16 @@ pub fn sweep(spec: &GameSpec, count: u32, frames: u32) -> Result<SweepReport, St
             let built = build::build_rom(&effective, Some(&maps), None, None, None)?;
             let rom = dir.join(format!("{i}.sfc"));
             std::fs::write(&rom, &built.rom).map_err(crate::io_err)?;
-            let mut run = validate::run_rpg_autoplay(&rom, &built.dbg, frames)?;
-            let mut quality = analyze(&run.metrics, &run.samples, effective.levels)?;
+            let mut run = if racing {
+                validate::run_race_autoplay(&rom, &built.dbg, frames)?
+            } else {
+                validate::run_rpg_autoplay(&rom, &built.dbg, frames)?
+            };
+            let mut quality = if racing {
+                analyze_race(&run.metrics, &run.samples, effective.levels)?
+            } else {
+                analyze(&run.metrics, &run.samples, effective.levels)?
+            };
             if quality.accepted {
                 run.replay.assertions.push(validate::ReplayAssertion {
                     metric: "reached_state".into(), min: None, max: None, eq: Some(3),
