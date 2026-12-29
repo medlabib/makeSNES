@@ -125,7 +125,7 @@ fn furnish(lvl: &mut Level, offered: u8, sealed: bool, stage_idx: usize, seed: u
     }
     // Move the original first walker clear of the relic and switch route.
     // Preserve the boss and every other room's authored spawn.
-    if let Some(e) = lvl.entities.iter_mut().find(|e| e.kind == level::ENT_WALKER && e.x < 16) {
+    for e in lvl.entities.iter_mut().filter(|e| e.kind == level::ENT_WALKER && e.x < 16) {
         *e = EntitySpawn { kind: level::ENT_WALKER, x: 10, y: if sealed { 5 } else { 9 } };
     }
 }
