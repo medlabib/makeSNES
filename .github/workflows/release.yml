@@ -88,6 +88,8 @@ jobs:
         run: ./scripts/setup.sh
       - name: Build makesnes release binary
         run: cargo build --locked --release
+      - name: Verify P28 native weapon and interceptor mechanics
+        run: cargo test --locked --test integration run_gun_p28_ -- --test-threads=1
       - name: Build and verify showcase ROMs
         run: python3 scripts/build_showcases.py --output release_dist --verify
       - name: Upload verified ROM collection

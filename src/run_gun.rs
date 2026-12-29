@@ -1,5 +1,5 @@
 //! Vertical run-and-gun maps: authored columns advance north, rows are lanes.
-use crate::{art::*, level::{EntitySpawn, Level, ENT_BOSS, ENT_TURRET, ENT_WALKER}, spec::GameSpec};
+use crate::{art::*, level::{EntitySpawn, Level, ENT_BOSS, ENT_FLYER, ENT_TURRET, ENT_WALKER}, spec::GameSpec};
 
 pub fn validate_spec(spec: &GameSpec) -> Result<(), String> {
     if spec.levels > 8 || spec.sprite_budget < 20 || spec.enemies.len() != 2
@@ -30,7 +30,8 @@ pub fn generate(stage: usize, screens: u8, seed: u64) -> Level {
         lvl.set(x + 1, lane, MT_DECOR_BUSH);
     }
     for (i, x) in (8..width - 3).step_by(10).take(12).enumerate() {
-        let (kind, y) = if i.is_multiple_of(2) { (ENT_TURRET, 7) } else { (ENT_WALKER, 9) };
+        let (kind, y) = if stage >= 2 && i % 4 == 2 { (ENT_FLYER, 7) }
+            else if i.is_multiple_of(2) { (ENT_TURRET, 7) } else { (ENT_WALKER, 9) };
         lvl.entities.push(EntitySpawn { kind, x: x as u8, y });
     }
     lvl
@@ -67,7 +68,7 @@ pub fn compile_map_with_goal(lvl: &Level, goal: u8) -> Result<Vec<u8>, String> {
         || lvl.grid.iter().filter(|&&t| t == MT_EXIT).count() != 1
         || lvl.get(lvl.exit.0 as usize, lvl.exit.1 as usize) != MT_EXIT
         || solid(lvl.get(lvl.start.0 as usize, lvl.start.1 as usize))
-        || lvl.entities.iter().any(|e| !matches!(e.kind, ENT_WALKER | ENT_TURRET | ENT_BOSS) || e.x as usize >= w || e.y >= 14 || solid(lvl.get(e.x as usize, e.y as usize)) || (e.kind == ENT_BOSS && (e.x as usize + 10 < w || e.y > 12)))
+        || lvl.entities.iter().any(|e| !matches!(e.kind, ENT_WALKER | ENT_FLYER | ENT_TURRET | ENT_BOSS) || e.x as usize >= w || e.y >= 14 || solid(lvl.get(e.x as usize, e.y as usize)) || (e.kind == ENT_BOSS && (e.x as usize + 10 < w || e.y > 12)))
     {
         return Err("run-and-gun map has an unsupported tile/entity, blocked spawn, or invalid extraction marker".into());
     }

@@ -52,6 +52,8 @@ rg_win_pending = $E0
 rg_guard_view = $E1
 rg_veteran   = $E2 ; selected on the native title; shared difficulty
 rg_hp_cap    = $E3 ; computed on start/continue; applied to both players
+rg_flux      = $E4 ; shared unlock: first relay core or second zone
+rg_flux_drawn = $E5 ; HUD cache, reset during each stage upload
 ; Dedicated six-slot projectile pool (4 friendly, 2 hostile); each is 8x8.
 RG_PROJS     = 6
 rg_proj_act  = $0F00
@@ -155,6 +157,12 @@ frame_logic_start:
 @resume:
     jsr sram_restore
 @start:
+    ; A stage-entry checkpoint in zone 2+ restores the weapon license.
+    stz rg_flux
+    lda cur_level
+    beq :+
+    inc rg_flux
+:
     lda #RULE_LIVES
     sta lives
     lda #RULE_PLAYER_HP
@@ -339,6 +347,13 @@ level_force_blank:
     lda #$80
     sta INIDISP
     jsr load_stage_rules
+    lda cur_level
+    beq :+
+    lda #1
+    sta rg_flux
+:
+    lda #$FF
+    sta rg_flux_drawn
     stz rg_kills
     stz rg_gate_wait
     stz rg_gate_drawn
@@ -899,6 +914,8 @@ rg_collect_one:
     stz patch_tile,x
     inc patch_count
     inc stage_items
+    lda #1
+    sta rg_flux
     lda hp
     cmp rg_hp_cap
     bcs :+
@@ -968,9 +985,11 @@ rg_select_weapon:
     inc rg_weapon
     lda rg_weapon
     cmp #3
-    bcs :+
-    jmp @done
-:
+    bcc @done
+    bne @wrap
+    lda rg_flux
+    bne @done
+@wrap:
     stz rg_weapon
 @done:
     rts
@@ -1250,7 +1269,8 @@ rg_extraction:
     rts
 
 ; Y cycles Pulse (single), Twin (two divergent bolts) and Lance (fast,
-; two damage). Each player owns two slots; enemies can never starve them.
+; two damage), then unlocked Flux (slow, three damage). Each player owns
+; two slots; enemies can never starve them.
 rg_fire:
     lda fire_cd
     bne :+
@@ -1341,6 +1361,11 @@ rg_spawn_shot:
     sta rg_proj_act,x
     sta rg_proj_dmg,x
     lda rg_weapon
+    cmp #3
+    bne :+
+    ; Tile/type 3 belongs to hostile shots; Flux has its own tile 4.
+    lda #4
+:
     sta rg_proj_type,x
     lda px_lo
     sta rg_proj_x,x
@@ -1355,10 +1380,25 @@ rg_spawn_shot:
     asl a
     sta rg_proj_vy,x
     lda rg_weapon
+    cmp #3
+    bne @lance
+    ; Heavy Flux: three damage at three pixels per axis per update.
+    lda #3
+    sta rg_proj_dmg,x
+    lda rg_aim_x
+    asl a
+    clc
+    adc rg_aim_x
+    sta rg_proj_vx,x
+    lda rg_aim_y
+    asl a
+    clc
+    adc rg_aim_y
+    sta rg_proj_vy,x
+    bra @count
+@lance:
     cmp #2
-    beq :+
-    jmp @count
-:
+    bne @count
     lda #2
     sta rg_proj_dmg,x
     lda rg_aim_x
@@ -1385,8 +1425,8 @@ rg_spawn_shot:
     inc rg_p2_shots
     rts
 
-RG_COOLDOWN: .byte 12,20,18
-RG_BIT: .byte 1,2,4
+RG_COOLDOWN: .byte 12,20,18,28
+RG_BIT: .byte 1,2,4,8
 
 ; Convert enemy world Y (hi:lo) to screen Y. Carry set if outside viewport.
 rg_visible:
@@ -1519,10 +1559,18 @@ rg_enemies:
     jmp @guard_move
 :
     cmp #ENT_WALKER
-    beq :+
+    beq @common_move
+    ; F-marked interceptors use the sentry behavior in Standard.
+    ; Veteran interceptors close horizontally while still firing.
+    cmp #ENT_FLYER
+    bne @fixed_sentry
+    lda rg_veteran
+    beq @fixed_sentry
+    lda frame
+    and #1
+    jmp @move_test
+@fixed_sentry:
     jmp @contact
-:
-    jmp @common_move
 @guard_move:
     lda cur_song
     cmp #2
@@ -1635,6 +1683,8 @@ rg_enemies:
 @sentry:
     lda ent_kind,x
     cmp #ENT_TURRET
+    beq :+
+    cmp #ENT_FLYER
     beq :+
     jmp @next
 :
@@ -2053,15 +2103,24 @@ rg_render:
     jmp @guardian
 :
     cmp #ENT_TURRET
-    beq :+
-    jmp @walker
-:
+    beq @sentry_draw
+    cmp #ENT_FLYER
+    bne @walker
+@sentry_draw:
     lda frame
     and #8
     lsr a
     lsr a
     ora #$20
     sta tmp2
+    lda ent_kind,x
+    cmp #ENT_FLYER
+    bne @regular_sentry
+    lda rg_veteran
+    beq @regular_sentry
+    lda #$2E
+    bra @enemy_draw
+@regular_sentry:
     lda #$24
     jmp @enemy_draw
 @walker:
@@ -2337,6 +2396,26 @@ rg_hud:
     sta tmp2
     jsr bg3_puts
 @done:
+    lda rg_flux
+    cmp rg_flux_drawn
+    beq @return
+    sta rg_flux_drawn
+    ldx #.loword(RG_FLUX_LOCK)
+    cmp #0
+    beq :+
+    ldx #.loword(RG_FLUX_READY)
+:
+    lda #.bankbyte(RG_FLUX_READY)
+    sta ptr_bank
+    stx ptr_lo
+    lda #16
+    sta tmp0
+    lda #2
+    sta tmp1
+    lda #4
+    sta tmp2
+    jmp bg3_puts
+@return:
     rts
 rg_hud_weapon:
     tax8
@@ -2345,17 +2424,19 @@ rg_hud_weapon:
 
 RG_LOCK: .byte "CORE LOCK",0
 RG_LOCK_CLEAR: .byte "         ",0
-RG_WEAPON_GLYPH: .byte "PTL"
+RG_WEAPON_GLYPH: .byte "PTLF"
+RG_FLUX_LOCK: .byte "F LOCK ",0
+RG_FLUX_READY: .byte "F READY",0
 RG_HUD: .byte "P1 H00 L00 W0 S00  C00/00 K00",0
 RG_HUD2: .byte "P2 H00 L00 W0",0
 RG_BOSS_HUD: .byte "BOSS 00",0
 RG_START: .byte "P1 START: SOLO",0
 RG_COOP: .byte "P2 START: CO-OP",0
-RG_CONTROLS: .byte "A/X FIRE  Y: WEAPON P/T/L",0
+RG_CONTROLS: .byte "A/X FIRE  Y: P/T/L+F",0
 RG_CONTINUE: .byte "B: CONTINUE SAVE",0
 RG_STANDARD: .byte "SELECT: STANDARD",0
 RG_VETERAN: .byte "SELECT: VETERAN ",0
-RG_STRAFE: .byte "L/R: HOLD AIM",0
+RG_STRAFE: .byte "L/R AIM   CORE UNLOCKS F",0
 RG_VETERAN_HUD: .byte "VETERAN",0
 RG_VICTORY: .byte "RELAY SECURED - START: TITLE",0
 RG_OVER: .byte "SIGNAL LOST - START: TITLE",0

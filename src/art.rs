@@ -1300,14 +1300,15 @@ pub fn pack_assets_for_genre(
     }
 
     if genre == "run-and-gun" {
-        // Four purpose-built 8x8 projectile tiles. Single tile projectiles
+        // Five purpose-built 8x8 projectile tiles. Single tile projectiles
         // leave the 16x16 team/enemy sprite budget intact.
-        obj_tiles.resize(100, [0; 32]);
+        obj_tiles.resize(101, [0; 32]);
         for (i, mask) in [
             ["........","........","...##...","..#++#..","..#++#..","...##...","........","........"],
             ["........","..#..#..","..#..#..","..+..+..","..+..+..","..#..#..","..#..#..","........"],
             ["...##...","...++...","...++...","...++...","...++...","...++...","...##...","........"],
             ["........","...##...","..#++#..",".#++++#.",".#++++#.","..#++#..","...##...","........"],
+            ["..####..",".#++++#.","##+##+##","#+#++#+#","#+#++#+#","##+##+##",".#++++#.","..####.."],
         ].iter().enumerate() {
             let mut px = [0; 64];
             for (y,row) in mask.iter().enumerate() {

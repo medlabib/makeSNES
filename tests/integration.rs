@@ -1573,6 +1573,10 @@ fn run_gun_authoring_rejects_unplayable_maps() {
             assert!(level::lint_levels(&[map], &sp.genre).is_empty());
         }
     }
+    let interceptors = run_gun::generate(3, 8, 0);
+    assert!(interceptors.entities.iter().any(|e| e.kind == level::ENT_FLYER));
+    let authored = level::parse_ascii_levels(&interceptors.to_ascii(&sp.genre), &sp.genre).unwrap();
+    assert!(run_gun::compile_map(&authored[0]).is_ok());
     let original = run_gun::generate(0, 2, 0);
     let mut bad = original.clone();
     bad.start.0 = 20;
@@ -1826,6 +1830,100 @@ fn run_gun_veteran_and_independent_strafe() {
             assert!(metrics.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
             assert!(metrics.max_scanline_sprites <= 32 && metrics.max_scanline_tiles <= 34);
             assert!(metrics.spc_heartbeat_changes > 0 && metrics.spc_kon_count > 0);
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn run_gun_p28_flux_unlock_and_native_damage() {
+    use makesnes::{art, level::EntitySpawn, stage::StageOverride, validate::{self, ReplayInput, ReplaySpec}};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../examples/iron-meridian/spec.json")).unwrap();
+    sp.levels = 1;
+    sp.screens = 2;
+    sp.level_themes.clear();
+    sp.rules.as_mut().unwrap().player_hp = Some(8);
+    sp.stage_overrides = vec![StageOverride { stage: 1, enemy_hp: Some(8), pickup_goal: Some(1), ..Default::default() }];
+    let mut map = makesnes::run_gun::generate(0, 2, 7);
+    map.grid.fill(art::MT_EMPTY);
+    map.set(3, 7, art::MT_ITEM);
+    map.set(30, 7, art::MT_EXIT);
+    map.entities = vec![EntitySpawn { kind: level::ENT_TURRET, x: 10, y: 7 }];
+    let dir = makesnes::make_private_temp_dir("ms_iron_flux").unwrap();
+    let input = |start, end, buttons: &[&str]| ReplayInput {
+        start, end, buttons: buttons.iter().map(|b| (*b).into()).collect(),
+    };
+    for mapper in ["lorom", "hirom"] {
+        sp.mapper = mapper.into();
+        let built = build::build_rom(&sp, Some(std::slice::from_ref(&map)), None, None, None).unwrap();
+        let rom = dir.join(format!("{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let cycle = || vec![input(36,38,&["y"]),input(44,46,&["y"]),input(52,54,&["y"])];
+        let unlock_cycle = || vec![input(82,84,&["y"]),input(90,92,&["y"]),input(98,100,&["y"])];
+        let mut p1 = cycle();
+        p1.push(input(61,70,&["up"]));
+        p1.extend(unlock_cycle());
+        p1.push(input(110,112,&["a"]));
+        let mut p2 = vec![input(22,26,&["start"])];
+        p2.extend(cycle());
+        p2.extend(unlock_cycle());
+        p2.extend([input(151,158,&["left"]),input(164,165,&["up"]),input(170,172,&["a"])]);
+        let replay = ReplaySpec { frames: 245, sample_every: 1, assertions: vec![], inputs: p1, inputs_p2: p2 };
+        let (metrics, samples, _) = validate::run_replay(&rom, Some(&built.dbg), &replay, None).unwrap();
+        assert!(samples.iter().any(|s| (56..=60).contains(&s.frame) && s.run_gun_flux == 0
+            && s.p1_weapon == 0 && s.p2_weapon == 0), "{mapper}: locked cycle must wrap from Lance to Pulse");
+        assert!(samples.iter().any(|s| (73..=80).contains(&s.frame) && s.stage_items == 1 && s.run_gun_flux == 1),
+            "{mapper}: one player's real pickup must unlock the team's Flux");
+        assert!(samples.iter().any(|s| (103..=109).contains(&s.frame) && s.p1_weapon == 3 && s.p2_weapon == 3));
+        assert!(samples.iter().any(|s| s.p1_weapon_mask == 8 && s.p1_projectiles > 0));
+        assert!(samples.iter().any(|s| s.p2_weapon_mask == 8 && s.p2_projectiles > 0));
+        assert!(samples.iter().any(|s| s.first_enemy_hp == 5), "{mapper}: first Flux hit must reduce 8 HP to 5");
+        assert!(samples.iter().any(|s| s.first_enemy_hp == 2), "{mapper}: second port must also deal three damage");
+        assert_eq!(metrics.lag_total, 0, "{mapper}: {metrics:?}");
+        assert!(metrics.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(metrics.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        assert!(metrics.max_scanline_sprites <= 32 && metrics.max_scanline_tiles <= 34);
+        assert!(metrics.spc_heartbeat_changes > 0 && metrics.spc_kon_count > 0);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn run_gun_p28_mobile_sentry_veteran() {
+    use makesnes::{art, level::EntitySpawn, validate::{self, ReplayInput, ReplaySpec}};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../examples/iron-meridian/spec.json")).unwrap();
+    sp.levels = 1;
+    sp.screens = 2;
+    sp.level_themes.clear();
+    let mut map = makesnes::run_gun::generate(0, 2, 0);
+    map.grid.fill(art::MT_EMPTY);
+    map.set(30, 7, art::MT_EXIT);
+    map.entities = vec![EntitySpawn { kind: level::ENT_FLYER, x: 9, y: 4 }];
+    let dir = makesnes::make_private_temp_dir("ms_iron_interceptor").unwrap();
+    let input = |start, end, buttons: &[&str]| ReplayInput {
+        start, end, buttons: buttons.iter().map(|b| (*b).into()).collect(),
+    };
+    for mapper in ["lorom", "hirom"] {
+        sp.mapper = mapper.into();
+        let built = build::build_rom(&sp, Some(std::slice::from_ref(&map)), None, None, None).unwrap();
+        let rom = dir.join(format!("{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let base = ReplaySpec { frames: 150, sample_every: 1, assertions: vec![], inputs: vec![],
+            inputs_p2: vec![input(30, 34, &["start"])] };
+        let (standard, ns, _) = validate::run_replay(&rom, Some(&built.dbg), &base, None).unwrap();
+        let mut hard = base;
+        hard.inputs.push(input(22, 25, &["select"]));
+        let (veteran, vs, _) = validate::run_replay(&rom, Some(&built.dbg), &hard, None).unwrap();
+        let initial = ns.iter().find(|s| s.state == 1 && s.first_enemy_kind == level::ENT_FLYER).unwrap().first_enemy_x;
+        assert!(ns.iter().filter(|s| s.state == 1 && s.first_enemy_kind == level::ENT_FLYER).all(|s| s.first_enemy_x == initial));
+        assert!(vs.iter().any(|s| s.state == 1 && s.first_enemy_kind == level::ENT_FLYER && s.first_enemy_x >= initial + 16),
+            "{mapper}: Veteran interceptor must advance by at least one metatile");
+        for (metrics, samples) in [(standard, ns), (veteran, vs)] {
+            assert!(samples.iter().any(|s| s.state == 1 && s.coop == 1 && s.enemy_projectiles > 0));
+            assert_eq!(metrics.lag_total, 0);
+            assert!(metrics.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+            assert!(metrics.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+            assert!(metrics.max_scanline_sprites <= 32 && metrics.max_scanline_tiles <= 34);
         }
     }
     fs::remove_dir_all(dir).unwrap();

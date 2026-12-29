@@ -1,4 +1,4 @@
-# Native vertical run-and-gun (P22–P27)
+# Native vertical run-and-gun (P22–P28)
 
 Build an original two-stage cartridge using the deterministic planner:
 
@@ -10,7 +10,7 @@ makesnes preview iron.sfc --genre run-and-gun -o iron.png
 ```
 
 Each controller uses D-pad for eight-direction movement/aim, A or X to fire,
-and Y to cycle Pulse, Twin, and Lance (P/T/L in the HUD). Press Start on
+and Y to cycle Pulse, Twin, Lance, and unlocked Flux (P/T/L/F in the HUD). Press Start on
 controller 1 for solo or on controller 2 for simultaneous co-op. B on
 either controller resumes the saved stage-entry checkpoint in that mode.
 Players have separate lives, HP, weapons, aim, and cooldowns; score and stage
@@ -29,7 +29,7 @@ and transposes into PPU rows with solid side rails. Maps have 32–128 columns,
 a start in cells 1–12 (zero-based), one exit in the penultimate column, and up to
 12 enemies. Use `.` for open terrain, `#` or `B` for walls, `t` for trees,
 `~` for water, `c` and `b` for decoration, `P` for entry, `X` for extraction,
-`E` for lateral-moving pursuer and `T` for stationary sentry. The compiler rejects
+`E` for lateral-moving pursuer, `T` for stationary sentry and `F` for an interceptor (stationary in Standard, mobile in Veteran). The compiler rejects
 unsupported entities and tiles, routes that require retreat behind the camera, and missing markers.
 
 Native rules: lives, health, movement speed and difficulty-dependent invulnerability;
@@ -102,3 +102,24 @@ both couriers. Controller-driven Mesen tests sample the mode and each port's
 aim, verify the new health and enemy behavior, and preserve the original
 Standard solo/co-op replay gates. Human playtime and physical hardware
 compatibility still need testing.
+
+## P28a: weapon progression and interceptors
+
+The team earns the Flux license on the first collected relay core or when
+entering zone 2; stage-entry checkpoints in zone 2+ restore it. Before the
+license, cycling past Lance returns to Pulse. Afterward, F is the fourth
+selection for each courier independently. A Flux bolt is slower than Lance
+(three versus six pixels per axis per update), deals three HP damage, and
+has a 28-update cooldown. The HUD displays F LOCK or F READY; the projectile
+uses its own original 8×8 tile without adding a projectile slot.
+
+`F` is an authored interceptor that uses the existing sentry sprite and
+HP pool. In Standard it remains an ordinary stationary sentry. In Veteran,
+it changes palette, pursues horizontally at a faster cadence, and fires
+using the same two bounded hostile slots. Six later Iron Meridian zones
+use one interceptor in place of an existing sentry; geometry and entity
+counts stay unchanged. Generated run-and-gun maps can introduce interceptors
+from zone 3. The native controller regressions exercise both mapper variants
+and both player ports, including the locked/unlocked weapon cycle and actual
+three-HP hits. Longer authored encounters and human-duration tuning remain
+separate work.

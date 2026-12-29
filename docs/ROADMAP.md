@@ -113,3 +113,13 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
   and collision-aware pursuit, plus replay evidence for both ports and mappers.
 - Further campaign expansion should add authored encounters and objectives,
   not artificially inflate movement time; human playtesting remains necessary.
+
+### P28a — Native weapon progression and encounter variety
+
+- Four actual native weapons: relay/zone unlock of the heavy Flux bolt,
+  independent selection and bounded projectile pools, readable HUD status.
+- Authored interceptors advance and fire in Veteran, while Standard uses
+  the existing sentry behavior; six advanced campaign zones introduce them.
+- Next: purposeful longer encounters and stage objectives, full Veteran
+  co-op campaign replay, and human duration tuning; preserve the strict
+  Standard playback, mapper and hardware gates.

@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
+- P28a native combat progression: the first core (or second zone) unlocks Flux, a slow three-damage fourth weapon shared by the team but independently selectable. Authored interceptors are stationary sentries in Standard and moving ranged threats in Veteran, with a distinct palette and native replay tests.
+
 - Retro player refinement: original molded-plastic console shell, connected directional cross, colored 16-bit face buttons, viewport-fitted game and controls, mobile cartridge drawer, pausing options dialog, and Chromium viewport gates before Pages deployment.
 - P27 browser console: larger native game display, searchable screenshot-based cartridge library, mapper filter, mobile-first dual touch controllers with diagonal D-pad sliding, independent player ports, volume and fullscreen fallback, and broader Chromium regression checks.
 - P27 native run-and-gun: Select toggles Standard/Veteran, shoulder-button aim lock, tougher enemies, collision-checked pursuit and faster staggered attacks, with additional controller-replay evidence.
