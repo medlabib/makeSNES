@@ -209,3 +209,35 @@ unproven routes, including search exhaustion, rather than treating mere item
 presence as playability. This is a tile-level proof, not a claim that every
 seed has been controller-playtested or that relics unlock new traversal
 physics.
+
+### Gameplay QA and seed selection
+
+`makesnes sweep --spec game.json --seeds 3 --frames 1800 -o sweep.json`
+(or `--idea "emerald relic dungeon RPG"`) tests consecutive seeds starting at
+the input seed, without changing the design's authored rules. It supports
+generated action-RPGs with `mechanics.progression: true`; no custom level or
+asset paths are read. Bounds are 1–8 seeds and 120–7200 emulator frames each.
+
+The pilot reads the native WRAM map, keys, relics, health and enemy positions,
+then presses normal controller buttons in Mesen 2.1.1. It cannot write game
+memory, teleport, or skip stages. It is map-aware, not a human simulator.
+Each candidate contains its ROM SHA-256, real controller replay, observed
+victory frame, native timing/OAM/audio metrics and per-stage evidence (tiles,
+active updates, HP/MP minima, observed damage/life loss and longest stationary
+interval without objective progress). Four-frame sampling can miss events.
+
+A candidate must win, show real gameplay in every stage, meet the existing
+hardware limits, score at least 60/100, and have no observed stall over 240
+frames. The heuristic deducts bounded penalties for damage, life loss, long
+stalls and stages with over 900 active updates. Accepted candidates must also
+reproduce the same native metrics and samples using the ordinary controller
+replay, without the pilot. Ranking is score descending, observed victory
+frame ascending, then seed ascending. The command writes its report even if
+there is no winner, and returns exit status 1 in that case. Generation
+rejections have a reason but no ROM or replay.
+
+Set the input spec's seed to `selected_seed`, build it normally, and extract the
+selected candidate's `replay` JSON object into a separate file to use with
+`makesnes validate --strict --genre action-rpg --replay replay.json game.sfc`.
+The report is evidence of one controller route, not a guarantee of every route,
+subjective enjoyment, or physical-console behavior.

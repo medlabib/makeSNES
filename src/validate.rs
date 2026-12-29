@@ -28,7 +28,7 @@ pub struct CheckResult {
     pub assertion_results: Vec<AssertionResult>,
 }
 
-#[derive(Serialize, Clone, Debug, Default, Deserialize)]
+#[derive(Serialize, Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct ReplaySample {
     pub frame: u32,
     pub state: u8,
@@ -109,9 +109,13 @@ pub struct ReplaySample {
     pub story_flags0: u8,
     #[serde(default)]
     pub shots_fired: u8,
+    #[serde(default)]
+    pub lives: u8,
+    #[serde(default)]
+    pub dialog_open: u8,
 }
 
-#[derive(Serialize, Clone, Debug, Default, Deserialize)]
+#[derive(Serialize, Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct ReplayMetrics {
     pub frames_run: u32,
     pub lag_total: u32,
@@ -576,6 +580,28 @@ pub fn run_replay(
     replay: &ReplaySpec,
     screenshot: Option<&Path>,
 ) -> Result<(ReplayMetrics, Vec<ReplaySample>, Vec<AssertionResult>), String> {
+    let run = replay_inner(rom, dbg, replay, screenshot, false)?;
+    Ok((run.metrics, run.samples, run.assertions))
+}
+
+/// A recorded controller run. Ordinary replay verification never invokes the pilot.
+pub struct RecordedRun {
+    pub metrics: ReplayMetrics,
+    pub samples: Vec<ReplaySample>,
+    pub assertions: Vec<AssertionResult>,
+    pub replay: ReplaySpec,
+}
+
+/// Run a bounded, read-only test player against a compiled action-RPG.
+/// This is an authoring tool, not part of the cartridge.
+pub fn run_rpg_autoplay(rom: &Path, dbg: &str, frames: u32) -> Result<RecordedRun, String> {
+    let replay = ReplaySpec { frames, inputs: vec![], inputs_p2: vec![], sample_every: 4, assertions: vec![] };
+    replay_inner(rom, Some(dbg), &replay, None, true)
+}
+
+fn replay_inner(
+    rom: &Path, dbg: Option<&str>, replay: &ReplaySpec, screenshot: Option<&Path>, auto: bool,
+) -> Result<RecordedRun, String> {
     let mesen = find_mesen().ok_or("Mesen 2.1.1 not found (run ./scripts/setup.sh)")?;
     let syms = dbg.map(parse_dbg_symbols).unwrap_or_default();
     let st_a = syms.get("state").copied().unwrap_or(0x00);
@@ -621,7 +647,13 @@ pub fn run_replay(
         let _ = writeln!(lua, "emu.addMemoryCallback(function() nmi_s = emu.getState().masterClock end, emu.callbackType.exec, 0x{nmi_vec:06X})");
         let _ = writeln!(lua, "emu.addMemoryCallback(function() if nmi_s then local d = emu.getState().masterClock - nmi_s; if d > nmi_peak then nmi_peak = d end; nmi_s = nil end end, emu.callbackType.exec, 0x{nret_a:06X})");
     }
+    let _ = writeln!(lua, "local auto_records, auto_mode, terminal_f, finished = {{}}, {auto}, nil, false");
+    if auto {
+        lua.push_str(include_str!("../scripts/rpg_autoplay.lua"));
+        lua.push('\n');
+    }
     lua.push_str("emu.addEventCallback(function()\n  local inp = {a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}\n");
+    if auto { lua.push_str("  auto_apply(inp, f)\n"); }
     for ri in &replay.inputs {
         let _ = writeln!(lua, "  if f >= {} and f <= {} then {} end", ri.start, ri.end, btn_table_lua(&ri.buttons));
     }
@@ -637,14 +669,17 @@ pub fn run_replay(
     let _ = write!(lua, r#"
 emu.addEventCallback(function()
   -- Stop is asynchronous: preserve the first exact-frame snapshot.
-  if f >= {target_f} then return end
+  if finished or f >= {target_f} then return end
   f = f + 1
+  local s_now=emu.read({st_a}, emu.memType.snesWorkRam)
+  if auto_mode and (s_now==3 or s_now==4) and not terminal_f then terminal_f=f end
+  local complete = f >= {target_f} or (terminal_f and f >= terminal_f+20)
   local st = emu.getState()
   if st["ppu.bgMode"] and st["ppu.bgMode"] > 0 then bg_mode = st["ppu.bgMode"] end
   if st["dmaController.hdmaChannels"] and st["dmaController.hdmaChannels"] ~= 0 then hdma_seen = true end
   local lag = emu.read({lag_a}, emu.memType.snesWorkRam)
   if lag ~= prev_lag then lag_total = lag_total + ((lag - prev_lag) % 256); prev_lag = lag end
-  if {sample_ev} > 0 and (f % {sample_ev} == 0 or f == {target_f}) then
+  if {sample_ev} > 0 and (f % {sample_ev} == 0 or complete) then
     local enemy_shots, enemy_diagonal = 0, 0
     for j=0,3 do
       if emu.read(0x0DA0+j, emu.memType.snesWorkRam) ~= 0 and emu.read(0x0DBC+j, emu.memType.snesWorkRam) ~= 0 then
@@ -675,7 +710,7 @@ emu.addEventCallback(function()
       local va=2*(0x4000+math.floor(col/16)*0x400+22*32+(col%16)*2)
       camera_floor_tile=emu.read(va, emu.memType.snesVideoRam)+256*emu.read(va+1, emu.memType.snesVideoRam)
     end
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"checkpoint_x":%d,"camera_floor_tile":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d,"mp":%d,"relics":%d,"relic_goal":%d,"switch_on":%d,"sram_valid":%d,"story_flags0":%d,"shots_fired":%d}}',
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"checkpoint_x":%d,"camera_floor_tile":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d,"mp":%d,"relics":%d,"relic_goal":%d,"switch_on":%d,"sram_valid":%d,"story_flags0":%d,"shots_fired":%d,"lives":%d,"dialog_open":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -693,7 +728,7 @@ emu.addEventCallback(function()
       emu.read(0x91, emu.memType.snesWorkRam)+256*emu.read(0x92, emu.memType.snesWorkRam),
       emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam), race_map_tile,
       boss_byte(0x0E), boss_byte(0x7A), boss_byte(0x90), boss_byte(0x91),
-      boss_byte(0x7B), boss_byte(0x94), boss_byte(0x92), boss_byte(0x93), boss_byte(0x98), enemy_diagonal, boss_byte(0x08), boss_byte(0xA8), boss_byte(0xA9), boss_byte(0xAA), emu.read(0x34, emu.memType.snesWorkRam), boss_byte(0x60), boss_byte(0x0B)))
+      boss_byte(0x7B), boss_byte(0x94), boss_byte(0x92), boss_byte(0x93), boss_byte(0x98), enemy_diagonal, boss_byte(0x08), boss_byte(0xA8), boss_byte(0xA9), boss_byte(0xAA), emu.read(0x34, emu.memType.snesWorkRam), boss_byte(0x60), boss_byte(0x0B), emu.read(0x06, emu.memType.snesWorkRam), boss_byte(0x33)))
   end
   if f == {shot_f} and shot_file then
     local fh = io.open(shot_file, "wb")
@@ -718,10 +753,11 @@ emu.addEventCallback(function()
       end
     end
   end
-  if f >= {target_f} then
+  if complete then
+    finished=true
     local fh = io.open(out_file, "w")
     fh:write(string.format(
-      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"boss_phase_mask":%d,"boss_shots":%d,"boss_attack_events":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s]}}\n',
+      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"boss_phase_mask":%d,"boss_shots":%d,"boss_attack_events":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s],"auto":[%s]}}\n',
       f, lag_total, max_spr, max_tiles, logic_peak, nmi_peak,
       emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
       bg_mode, tostring(hdma_seen),
@@ -730,7 +766,7 @@ emu.addEventCallback(function()
       bg_mode == 1 and emu.read(0x98, emu.memType.snesWorkRam) or 0,
       bg_mode == 1 and emu.read(0x92, emu.memType.snesWorkRam) or 0,
       bg_mode == 1 and emu.read(0x93, emu.memType.snesWorkRam) or 0,
-      table.concat(stage_updates, ","), rendered_peak, rendered_updates, peak_state, peak_level, blank_updates, "{timing_instrumented}", table.concat(samples, ",")
+      table.concat(stage_updates, ","), rendered_peak, rendered_updates, peak_state, peak_level, blank_updates, "{timing_instrumented}", table.concat(samples, ","), table.concat(auto_records, ",")
     ))
     fh:close()
     emu.stop(0)
@@ -787,7 +823,31 @@ end, emu.eventType.endFrame)
             detail: format!("actual={actual}"),
         });
     }
-    Ok((metrics, samples, assertion_results))
+    let mut recorded = replay.clone();
+    if auto {
+        let keys: Vec<(u32, u16)> = serde_json::from_value(parsed["auto"].clone()).map_err(crate::err_str)?;
+        recorded.frames = metrics.frames_run;
+        recorded.inputs = compress_controller(&keys);
+    }
+    Ok(RecordedRun { metrics, samples, assertions: assertion_results, replay: recorded })
+}
+
+// Convert the pilot's frame-indexed button bitsets into the existing replay
+// format. Never fill an unobserved input-poll gap with a held button.
+pub fn compress_controller(keys: &[(u32, u16)]) -> Vec<ReplayInput> {
+    let names = ["a","b","x","y","l","r","start","select","up","down","left","right"];
+    let mut spans: Vec<ReplayInput> = Vec::new();
+    for &(frame, mask) in keys {
+        let buttons = names.iter().enumerate().filter(|(i,_)| mask & (1 << i) != 0)
+            .map(|(_,n)| (*n).to_string()).collect::<Vec<_>>();
+        if buttons.is_empty() { continue; }
+        if let Some(last) = spans.last_mut().filter(|s| s.end.checked_add(1)==Some(frame) && s.buttons==buttons) {
+            last.end=frame;
+        } else {
+            spans.push(ReplayInput { start: frame, end: frame, buttons });
+        }
+    }
+    spans
 }
 
 /// Full static + live Mesen 2.1.1 validation pipeline.

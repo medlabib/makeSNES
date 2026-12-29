@@ -6,7 +6,7 @@ makeSNES (`makesnes`) compiles a one-line idea or `GameSpec` JSON into a determi
 - **Mappers**: `lorom` (`$30` FastROM, 256 KB, up to 16 levels, 8 KB SRAM), `hirom` (`$31` FastROM, 512 KB, up to 32 levels, 8 KB SRAM)
 - **Video**: S-PPU Mode 7 affine/HDMA perspective racing and Mode 1 (`BG1` 4bpp playfield, `BG2` 4bpp scrolling parallax, `BG3` 2bpp high-priority HUD & translucent color-math dialog), HDMA Channel 7 per-scanline BGR555 sky gradients, hardware MOSAIC & INIDISP fades.
 - **Audio**: Pure-Rust Sony SPC700 assembler + BRR encoder + 6-channel S-DSP music (`lead`, `harm`, `pad`, `bass`, `arp`, `drum`) + 2 SFX voices + stereo echo/FIR reverb.
-- **MCP**: `cargo run -q -- mcp --root .` (`makesnes_plan`, `makesnes_build`, `makesnes_validate`, `makesnes_preview`, `makesnes_story`, `makesnes_level`, `makesnes_audit`, `makesnes_inspect`, `makesnes_playtest`)
+- **MCP**: `cargo run -q -- mcp --root .` (`makesnes_plan`, `makesnes_build`, `makesnes_validate`, `makesnes_preview`, `makesnes_story`, `makesnes_level`, `makesnes_audit`, `makesnes_inspect`, `makesnes_playtest`, `makesnes_sweep`)
 - **Skills (`skills/`)**: `snes-pixel-art`, `snes-spc700-music`, `snes-65816-physics`, `snes-level-design`, `snes-storytelling`, `snes-game-qa`
 
 ## Commands
@@ -15,6 +15,7 @@ makeSNES (`makesnes`) compiles a one-line idea or `GameSpec` JSON into a determi
 cargo run -q -- plan --idea "emerald knight platformer" -o game.json
 cargo run -q -- build --idea "emerald knight platformer" -o out.sfc --validate --strict --screenshot out.png --report report.md
 cargo run -q -- validate out.sfc --genre platformer --strict --replay replay.json
+cargo run -q -- sweep --idea "emerald relic dungeon RPG" --seeds 3 -o sweep.json
 cargo run -q -- preview out.sfc -o preview.gif --format gif --frames 12
 cargo run -q -- flash out.sfc --target fxpak_pro
 cargo clippy --locked --all-targets -- -D warnings

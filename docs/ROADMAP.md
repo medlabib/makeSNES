@@ -73,3 +73,12 @@ Further native genre expansion and physical-hardware verification remain separat
   magic bolts stop at the first target.
 - Orbit Lantern demonstrates three native phases; Chrono Blade and Aether Crown each demonstrate two. Strict campaign replays assert that every phase was entered and a boss projectile actually spawned. An isolated RPG replay compares a stationary player taking damage with a player dodging the same volley.
 - Next: deeper combat (enemy windups, hit reactions and arena design), then native JRPG/tactics.
+
+### P20 — Native gameplay evidence and seed selection
+
+- Bounded map-aware test player emits actual controller inputs for procedural
+  progression RPGs; independent ordinary replays must match winning runs.
+- Seed sweep ranks accepted campaigns by observed damage, life loss, stalls and
+  pacing rather than theoretical reachability alone. CLI/MCP return reproducible
+  candidates and explicit rejection reasons; no authored rule is changed.
+- Next: broader genre pilots, authored difficulty curves and human playtesting.

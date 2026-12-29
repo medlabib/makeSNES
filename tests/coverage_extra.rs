@@ -1128,3 +1128,94 @@ fn relic_gates_and_pickups_require_one_joint_route() {
     }
     assert!(!level::rpg_exit_route(&lv, 0, 0), "truncated search must not certify a route");
 }
+
+#[test]
+fn quality_evidence_and_replay_compression() {
+    use makesnes::{quality, validate::{RecordedRun, ReplayMetrics, ReplaySample, ReplaySpec}};
+    let mut m = ReplayMetrics {
+        reached_state: 3, timing_instrumented: true, rendered_updates: 350,
+        max_rendered_logic_cycles: 100_000, max_nmi_cycles: 10_000,
+        spc_heartbeat: 1, spc_kon_count: 1, bg_mode: 1,
+        stage_updates: vec![100, 200], ..Default::default()
+    };
+    let first = ReplaySample { state: 1, frame: 8, hp: 5, mp: 4, lives: 3, ..Default::default() };
+    let second = ReplaySample { px: 32, frame: 12, ..first.clone() };
+    let next = ReplaySample { level: 1, frame: 16, ..second.clone() };
+    let win = ReplaySample { state: 3, frame: 20, ..next.clone() };
+    let samples = vec![first.clone(), second.clone(), next.clone(), win.clone()];
+    let mut q = quality::analyze(&m, &samples, 2).unwrap();
+    assert!(q.accepted && q.completed && q.hardware_ok);
+    assert_eq!(q.completion_frame, Some(20));
+    assert_eq!(q.score, 100);
+    assert_eq!(q.stages[0].unique_tiles, 2);
+    assert_eq!(q.stages[1].min_hp, Some(5));
+    let run = RecordedRun {
+        metrics: m.clone(), samples: samples.clone(), assertions: vec![],
+        replay: ReplaySpec { frames: 20, inputs: vec![], inputs_p2: vec![], sample_every: 4, assertions: vec![] },
+    };
+    assert!(quality::verify_recording(&mut q, &run, &m, &samples));
+    assert!(!quality::verify_recording(&mut q, &run, &m, &samples[..3]));
+    assert!(!q.accepted && q.findings[0].contains("Independent"));
+    assert!(quality::analyze(&m, &samples, 0).is_err());
+    assert!(quality::analyze(&m, &samples, 33).is_err());
+    m.reached_state = 4;
+    m.lag_total = 1;
+    m.stage_updates = vec![2000];
+    let stalled = ReplaySample { frame: 450, hp: 1, lives: 0, ..first.clone() };
+    let worse = ReplaySample { frame: 800, ..stalled.clone() };
+    let resumed = ReplaySample { frame: 810, px: 80, ..worse.clone() };
+    let dialogue = ReplaySample { frame: 1000, dialog_open: 1, ..resumed.clone() };
+    let resumed_after_dialogue = ReplaySample { frame: 1200, ..resumed.clone() };
+    let bad = quality::analyze(&m, &[first, stalled, worse, resumed, dialogue, resumed_after_dialogue], 2).unwrap();
+    assert!(!bad.accepted && !bad.completed && !bad.hardware_ok);
+    assert!(bad.score < 60);
+    assert_eq!(bad.stages[0].longest_stall_frames, 792);
+    assert_eq!(bad.stages[0].lives_lost, 3);
+    assert_eq!(bad.stages[0].damage_events, 1);
+    assert_eq!(bad.stages[0].min_hp, Some(1));
+    assert_eq!(bad.stages[1].observed_samples, 0);
+    assert_eq!(bad.stages[1].min_hp, None);
+    for finding in ["victory", "Native timing", "pacing", "without movement", "missing native", "below 60"] {
+        assert!(bad.findings.iter().any(|f| f.contains(finding)), "{finding}");
+    }
+    let spans = validate::compress_controller(&[(0, 0), (1, 2), (2, 2), (4, 2), (5, 2049)]);
+    assert_eq!(spans.len(), 3);
+    assert_eq!((spans[0].start, spans[0].end), (1, 2));
+    assert_eq!(spans[1].start, 4);
+    assert_eq!(spans[2].buttons, vec!["a", "right"]);
+}
+
+#[test]
+fn bounded_seed_sweep_rejects_invalid_designs() {
+    use makesnes::quality;
+    let mut sp = spec::plan_from_idea("relic dungeon RPG", Some(u64::MAX));
+    assert!(quality::sweep(&sp, 0, 120).is_err());
+    assert!(quality::sweep(&sp, 9, 120).is_err());
+    assert!(quality::sweep(&sp, 1, 119).is_err());
+    assert!(quality::sweep(&sp, 1, 7201).is_err());
+    assert!(quality::sweep(&spec::GameSpec::default(), 1, 120).is_err());
+    sp.levels = 0;
+    assert!(quality::sweep(&sp, 1, 120).is_err());
+    sp.levels = 2;
+    sp.stage_overrides = vec![stage::StageOverride { stage: 1, pickup_goal: Some(99), ..Default::default() }];
+    let report = quality::sweep(&sp, 2, 120).unwrap();
+    assert!(report.selected_seed.is_none());
+    assert_eq!(report.candidates.iter().map(|c| c.seed).collect::<Vec<_>>(), vec![0, u64::MAX]);
+    assert!(report.candidates.iter().all(|c| c.error.as_ref().unwrap().contains("no proven route") && !c.replay_verified));
+    let dir = makesnes::make_private_temp_dir("ms_sweep_mcp").unwrap();
+    let call = |args: serde_json::Value| {
+        let req = serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"makesnes_sweep","arguments":args}});
+        serde_json::from_str::<serde_json::Value>(&mcp::handle_message(&dir, &req.to_string()).unwrap()).unwrap()
+    };
+    let r = call(serde_json::json!({"spec": sp}));
+    let data: serde_json::Value = serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(data["selected_seed"].is_null());
+    assert_eq!(data["candidates"].as_array().unwrap().len(), 3);
+    let r = call(serde_json::json!({"spec": sp, "seeds": 1, "frames": 120}));
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("no proven route"));
+    for args in [serde_json::json!({"spec": sp, "seeds": 4294967297u64}), serde_json::json!({"spec": sp, "frames": -1})] {
+        let r = call(args);
+        assert!(r.to_string().contains("must be an integer"), "{r}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -98,7 +98,7 @@ fn mcp_jsonrpc_and_sandbox() {
     let tools = mcp::handle_message(&root, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
     for name in [
         "makesnes_plan", "makesnes_build", "makesnes_validate", "makesnes_preview",
-        "makesnes_story", "makesnes_level", "makesnes_audit", "makesnes_inspect", "makesnes_playtest",
+        "makesnes_story", "makesnes_level", "makesnes_audit", "makesnes_inspect", "makesnes_playtest", "makesnes_sweep",
     ] {
         assert!(tools.contains(name), "missing MCP tool {name}");
     }
@@ -1146,5 +1146,48 @@ fn procedural_campaign_exports_and_native_quest() {
         assert!(m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
         assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
     }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn native_generated_seed_sweep_records_and_replays() {
+    use makesnes::{quality, rules};
+    let dir = makesnes::make_private_temp_dir("ms_native_sweep").unwrap();
+    let mut sp = spec::plan_from_idea("emerald relic dungeon RPG", Some(1));
+    sp.levels = 2;
+    sp.room_cols = Some(3);
+    sp.rules = Some(rules::GameRules {
+        player_hp: Some(8), player_mp: Some(8), lives: Some(8),
+        speed_preset: Some("normal".into()), ..Default::default()
+    });
+    let report = quality::sweep(&sp, 2, 1800).unwrap();
+    println!("LoROM sweep: {:?}", report.candidates.iter().map(|c| (&c.seed, &c.quality, c.replay_verified)).collect::<Vec<_>>());
+    assert!(report.selected_seed.is_some(), "no verified LoROM seed");
+    for c in &report.candidates {
+        assert!(c.replay_verified, "seed {}: {:?}", c.seed, c.quality);
+        let q = c.quality.as_ref().unwrap();
+        assert!(q.completed && q.hardware_ok && q.accepted);
+        assert_eq!(q.stages.len(), 2);
+        assert!(q.stages.iter().all(|s| s.unique_tiles >= 20));
+        assert!(!c.replay.as_ref().unwrap().inputs.is_empty());
+    }
+    // Exercise the CLI's ordinary file and stdout reports and both mappers.
+    sp.mapper = "hirom".into();
+    let path = dir.join("game.json");
+    let report_path = dir.join("sweep.json");
+    fs::write(&path, serde_json::to_vec(&sp).unwrap()).unwrap();
+    let result = bin().args(["sweep", "--spec"]).arg(&path).args(["--seeds","1","--frames","1800","-o"]).arg(&report_path).output().unwrap();
+    assert!(result.status.success(), "stdout: {}; stderr: {}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
+    let value: serde_json::Value = serde_json::from_slice(&fs::read(&report_path).unwrap()).unwrap();
+    assert_eq!(value["selected_seed"], 1);
+    assert_eq!(value["candidates"][0]["replay_verified"], true);
+    let partial = bin().args(["sweep", "--spec"]).arg(&path).args(["--seeds","1","--frames","120"]).output().unwrap();
+    assert_eq!(partial.status.code(), Some(1));
+    let rejected: serde_json::Value = serde_json::from_slice(&partial.stdout).unwrap();
+    assert!(rejected["selected_seed"].is_null());
+    assert_eq!(rejected["candidates"][0]["quality"]["completed"], false);
+    assert_eq!(rejected["candidates"][0]["replay_verified"], false);
+    assert!(!bin().args(["sweep"]).status().unwrap().success());
+    assert!(!bin().args(["sweep", "--idea","relic dungeon RPG","--seeds","0"]).status().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
 }

@@ -151,6 +151,19 @@ enum Commands {
         #[arg(long)]
         levels_out: PathBuf,
     },
+    /// Compare generated progression-RPG seeds with native controller replays
+    Sweep {
+        #[arg(long, conflicts_with = "spec")]
+        idea: Option<String>,
+        #[arg(long, conflicts_with = "idea")]
+        spec: Option<PathBuf>,
+        #[arg(long, default_value_t = 3)]
+        seeds: u32,
+        #[arg(long, default_value_t = 1800)]
+        frames: u32,
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+    },
     /// Start the sandboxed stdio JSON-RPC 2.0 MCP server
     Mcp {
         #[arg(long, default_value = ".")]
@@ -337,6 +350,24 @@ fn execute(cli: Cli) -> Result<i32, String> {
             fs::write(&levels_out, serde_json::to_string_pretty(&maps).unwrap() + "\n").map_err(crate::io_err)?;
             println!("exported {} campaign stages", levels.len());
             Ok(0)
+        }
+        Commands::Sweep { idea, spec: spec_p, seeds, frames, output } => {
+            let sp: spec::GameSpec = if let Some(p) = spec_p {
+                serde_json::from_str(&crate::read_text_bounded(&p, crate::MAX_TEXT_FILE_BYTES)?).map_err(crate::err_str)?
+            } else if let Some(i) = idea {
+                spec::plan_from_idea(&i, None)
+            } else {
+                return Err("pass either --idea or --spec".into());
+            };
+            let report = crate::quality::sweep(&sp, seeds, frames)?;
+            let txt = serde_json::to_string_pretty(&report).map_err(crate::err_str)? + "\n";
+            if let Some(p) = output {
+                crate::ensure_parent(&p)?;
+                fs::write(p, txt).map_err(crate::io_err)?;
+            } else {
+                print!("{txt}");
+            }
+            Ok(i32::from(report.selected_seed.is_none()))
         }
         Commands::Mcp { root } => {
             mcp::serve_stdio(&root)?;

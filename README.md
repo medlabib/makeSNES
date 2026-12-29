@@ -83,6 +83,9 @@ cargo run -q -- campaign --idea "emerald relic dungeon RPG" --seed 77 \
   --spec-out quest.json --levels-out quest-levels.json
 cargo run -q -- build --spec quest.json --levels quest-levels.json -o quest.sfc
 
+# Compare candidate quest seeds using real controller inputs in Mesen
+cargo run -q -- sweep --idea "emerald relic dungeon RPG" --seeds 3 --frames 1800 -o sweep.json
+
 # Audit a 4bpp sprite PNG
 cargo run -q -- art examples/knight_sprite.png --audit-only
 
@@ -92,9 +95,16 @@ cargo run -q -- preview out.sfc -o preview.gif --format gif --frames 12
 # Flash-cart hardware guide
 cargo run -q -- flash out.sfc --target fxpak_pro
 
-# Start the sandboxed MCP server (9 tools)
+# Start the sandboxed MCP server (10 tools)
 cargo run -q -- mcp --root .
 ```
+
+The sweep is an opt-in authoring check for generated progression RPGs. It ranks
+seeds by sampled exploration, damage, stalls and pace, then independently replays
+the winning controller recording. Its JSON includes each ROM hash, observed
+stage metrics, a reusable replay and any rejection reason. A failed pilot run is
+not proof that a human cannot beat the game; the score is a diagnostic, not a
+measure of fun. See [Gameplay QA](docs/wiki/GameSpec-Reference.md#gameplay-qa-and-seed-selection).
 
 ## Showcase Games
 

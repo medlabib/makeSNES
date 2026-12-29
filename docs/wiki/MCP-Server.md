@@ -4,7 +4,7 @@
 
 Registry metadata lives in [`server.json`](../../server.json) (`io.github.medlabib/makesnes`) and [`glama.json`](../../glama.json).
 
-## Tools (9)
+## Tools (10)
 
 | Tool | Required Args | Description |
 | --- | --- | --- |
@@ -13,10 +13,11 @@ Registry metadata lives in [`server.json`](../../server.json) (`io.github.medlab
 | `makesnes_validate` | `rom` | Run static, CRT, and headless Mesen 2.1.1 validation (`genre`, `strict`) |
 | `makesnes_preview` | `rom`, `output` | Capture PNG or GIF preview via Mesen 2.1.1 (`format`, `genre`, `frames`) |
 | `makesnes_story` | `spec` or `wrap` | Lint story graph or emit `28×4` word-wrapped dialog bytes |
-| `makesnes_level` | `genre` | Generate deterministic 14-row ASCII campaign levels (`levels`, `screens`, `seed`) |
+| `makesnes_level` | `genre` or `spec` | Generate deterministic 14-row ASCII campaign levels (`levels`, `screens`, `seed`) |
 | `makesnes_audit` | `spec` | Audit VRAM tile budgets, SPC700 BRR/song sizes, and story graph issues |
 | `makesnes_inspect` | `rom` | Inspect SNES header, checksum, mapper, SHA-256, and symbol counts |
 | `makesnes_playtest` | `rom`, `replay` | Run a targeted controller replay with assertions in headless Mesen 2.1.1 |
+| `makesnes_sweep` | `spec` | Rank 1–8 generated progression-RPG seeds with independent native controller replay verification (`seeds`, `frames`) |
 
 ## Sandboxing & Bounds
 

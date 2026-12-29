@@ -1,4 +1,4 @@
-//! Sandboxed JSON-RPC 2.0 stdio MCP server exposing 9 makeSNES authoring/verification tools.
+//! Sandboxed JSON-RPC 2.0 stdio MCP server exposing 10 makeSNES authoring/verification tools.
 use crate::{build, iteration, level, music, png_import, preview, spec, story, validate};
 use serde_json::{json, Value};
 use std::fs;
@@ -61,9 +61,19 @@ pub fn tool_definitions() -> Value {
             { "name": "makesnes_level", "description": "Generate deterministic 14-row levels; pass a GameSpec to export exact maps and resolved native campaign rules.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "genre": { "type": "string" }, "levels": { "type": "integer" }, "screens": { "type": "integer" }, "seed": { "type": "integer" }, "room_cols": { "type": "integer", "minimum": 1, "maximum": 4 } }, "anyOf": [{"required": ["spec"]}, {"required": ["genre"]}] } },
             { "name": "makesnes_audit", "description": "Audit VRAM tile budgets, SPC700 BRR/song sizes, and story graph issues for a GameSpec.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" } }, "required": ["spec"] } },
             { "name": "makesnes_inspect", "description": "Inspect SNES internal header, checksum, mapper, SHA-256, and symbol counts.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" } }, "required": ["rom"] } },
-            { "name": "makesnes_playtest", "description": "Run a targeted controller replay with assertions in headless Mesen 2.1.1.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "replay": { "type": "object" } }, "required": ["rom", "replay"] } }
+            { "name": "makesnes_playtest", "description": "Run a targeted controller replay with assertions in headless Mesen 2.1.1.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "replay": { "type": "object" } }, "required": ["rom", "replay"] } },
+            { "name": "makesnes_sweep", "description": "Compare up to eight generated RPG seeds through bounded native controller playtests and independently verify winning replays.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "seeds": { "type": "integer", "minimum": 1, "maximum": 8 }, "frames": { "type": "integer", "minimum": 120, "maximum": 7200 } }, "required": ["spec"] } }
         ]
     })
+}
+
+fn sweep_bound(args: &Value, name: &str, default: u32, min: u32, max: u32) -> Result<u32, String> {
+    if let Some(v) = args.get(name) {
+        v.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| (min..=max).contains(n))
+            .ok_or_else(|| format!("{name} must be an integer in {min}..={max}"))
+    } else {
+        Ok(default)
+    }
 }
 
 fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
@@ -198,6 +208,12 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
             let dbg_txt = read_dbg_path(root, &rom_p)?.map(|p| crate::read_text_bounded(&p, crate::MAX_TEXT_FILE_BYTES)).transpose()?;
             let (m, s, a) = validate::run_replay(&rom_p, dbg_txt.as_deref(), &rp, None)?;
             Ok(json!({ "metrics": m, "samples": s, "assertions": a }))
+        }
+        "makesnes_sweep" => {
+            let sp: spec::GameSpec = serde_json::from_value(args["spec"].clone()).map_err(crate::err_str)?;
+            let seeds = sweep_bound(args, "seeds", 3, 1, 8)?;
+            let frames = sweep_bound(args, "frames", 1800, 120, 7200)?;
+            serde_json::to_value(crate::quality::sweep(&sp, seeds, frames)?).map_err(crate::err_str)
         }
         _ => Err(format!("unknown MCP tool '{name}'")),
     }
