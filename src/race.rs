@@ -74,7 +74,7 @@ pub fn validate_spec(spec: &GameSpec) -> Result<(), String> {
         || !spec.cutscenes.is_empty() || !spec.endings.is_empty()
         || spec.stage_overrides.iter().any(|o| o.enemy_behavior.is_some() || o.enemy_hp.is_some()
             || o.pickup_goal.is_some() || o.drop_through.is_some()) {
-        return Err("mode7-racer supports theme/song stage overrides, title and ending text, not combat mechanics or scripted dialogs".into());
+        return Err("mode7-racer supports theme/song/race_time_limit stage overrides, title and ending text, not combat mechanics or scripted dialogs".into());
     }
     if let Some(r) = &spec.rules {
         if r.lives.is_some() || r.player_hp.is_some() || r.player_mp.is_some()
@@ -85,6 +85,17 @@ pub fn validate_spec(spec: &GameSpec) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Explicit stage clocks take precedence over the track-length/difficulty default.
+pub fn time_limit(spec: &GameSpec, stage: usize, width: usize) -> u16 {
+    let grace = match spec.rules.as_ref().and_then(|r| r.difficulty.as_deref()) {
+        Some("easy") => 192,
+        Some("hard") => 64,
+        _ => 128,
+    };
+    spec.stage_overrides.iter().find(|o| o.stage as usize == stage + 1)
+        .and_then(|o| o.race_time_limit).unwrap_or(width as u16 * 4 + grace)
 }
 
 /// 8bpp Mode 7 pixel bytes, not planar 4bpp. Tile IDs match mode7_racer.s.

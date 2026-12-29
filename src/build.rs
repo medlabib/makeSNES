@@ -399,6 +399,8 @@ pub fn build_rom(
     data_inc.push('\n');
 
     if let Some(tracks) = &race_tracks {
+        let limits: Vec<u8> = levels.iter().enumerate().flat_map(|(i, l)| crate::race::time_limit(spec, i, l.width).to_le_bytes()).collect();
+        format_bytes(&mut data_inc, "RACE_LIMIT", &limits);
         format_bytes(&mut data_inc, "RACE_TILE_PIXELS", &crate::race::road_tiles());
         format_bytes(&mut data_inc, "RACE_PERSPECTIVE", &crate::race::perspective());
         // Direct HDMA channel 4: display OBJ over sky, then BG1+OBJ below horizon.

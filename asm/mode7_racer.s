@@ -196,21 +196,6 @@ level_force_blank:
     asl a
     asl a
     sta race_finish
-    lda lvl_width
-    and #$00FF
-    asl a
-    asl a
-.if RULE_DIFFICULTY = 0
-    clc
-    adc #192
-.elseif RULE_DIFFICULTY = 2
-    clc
-    adc #64
-.else
-    clc
-    adc #128
-.endif
-    sta race_time
     sep #$20
     .a8
     lda cur_level
@@ -218,6 +203,8 @@ level_force_blank:
     tax8
     rep #$20
     .a16
+    lda f:RACE_LIMIT, x
+    sta race_time
     lda f:RACE_CENTER_PTR, x
     sta race_center_ptr
     lda f:RACE_FLAGS_PTR, x
@@ -349,7 +336,7 @@ race_nmi:
     sec
     sbc #128
     sta race_nmi_hofs
-    lda #1020
+    lda #1023                ; floor((1023-distance)/8) = 127-floor(distance/8)
     sec
     sbc cam_x_lo
     sta race_nmi_y
@@ -678,6 +665,44 @@ race_number:
     adc #'0'
     jmp race_putc
 
+.macro race_score_digit divisor
+    .local subtract, digit
+    rep #$20
+    .a16
+    lda tmp_w1
+    ldx #0
+subtract:
+    cmp #divisor
+    bcc digit
+    sec
+    sbc #divisor
+    inx
+    bra subtract
+digit:
+    sta tmp_w1
+    txa
+    sep #$20
+    .a8
+    clc
+    adc #'0'
+    jsr race_putc
+.endmacro
+
+; A campaign may accumulate 32 leg clocks, so preserve all five digits.
+race_score:
+    rep #$20
+    .a16
+    lda score_lo
+    sta tmp_w1
+    sep #$20
+    .a8
+    race_score_digit 10000
+    race_score_digit 1000
+    race_score_digit 100
+    race_score_digit 10
+    race_score_digit 1
+    rts
+
 .macro race_label label, xx, yy
     lda #xx
     sta tmp0
@@ -737,6 +762,8 @@ race_render:
     jmp @done
 @win:
     race_label RACE_WIN, 16, 8
+    race_label RACE_SCORE, 168, 8
+    jsr race_score
     race_label STR_END_DEFAULT, 16, 20
     race_label RACE_NEW, 16, 82
     jmp @done
@@ -788,6 +815,7 @@ RACE_CONTINUE: .byte "B: CONTINUE", 0
 RACE_LOST: .byte "TIME OUT", 0
 RACE_RETRY: .byte "START: RETRY LEG", 0
 RACE_WIN: .byte "RELAY DELIVERED", 0
+RACE_SCORE: .byte "S:", 0
 RACE_NEW: .byte "START: NEW RUN", 0
 RACE_LEG: .byte "LEG:", 0
 RACE_TIME: .byte "TIME:", 0

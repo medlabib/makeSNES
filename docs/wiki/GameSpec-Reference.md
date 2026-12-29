@@ -22,7 +22,7 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | `video` | `{ hdma_gradient, parallax, color_math, mosaic_transitions }` | all `true` | S-PPU Mode 1 feature flags |
 | `audio` | `{ echo_reverb, stereo_pan }` | all `true` | SPC700 stereo echo & pan flags |
 | `level_themes` | `string[]` | `[]` | Optional per-stage theme list |
-| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, and native `enemy_behavior` (generic E markers) |
+| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, native `enemy_behavior` (generic E markers), and racer `race_time_limit` |
 | `room_cols` | `1..=4` | `None` | Multi-room dungeon columns (`action-rpg`) |
 | `rules` | `GameRules` | `None` | `difficulty`, `lives`, `player_hp`, `player_mp`, `win_score_thousands`, `gravity`, `jump_power`, `coyote_frames`, `jump_buffer_frames`, `dash_speed`, `speed_preset`, `magic_cost` |
 | `mechanics` | `Mechanics` | `None` | Genre-checked `ability`, `enemy_behavior`, `interaction`, `objective`, `animation`, `boss_phases` |
@@ -87,6 +87,8 @@ See [Dawn Relay](../../games/dawn_relay/) and [Level Format](Level-Format.md).
 A/B accelerate, Y brakes, Left/Right steer. Cyan strips boost, shoulders cap
 speed, and each leg must be completed before its timer expires. Stage themes
 and song cues, `rules.difficulty`, SRAM checkpoints, title/story/ending text,
-and custom player art/audio are supported. Combat mechanics, scripted dialog
+and custom player art/audio are supported. An optional per-stage
+`race_time_limit` sets 180–1800 gameplay updates (3–30 nominal NTSC seconds);
+otherwise the engine uses track width and difficulty. Combat mechanics, scripted dialog
 and RPG/physics rules are explicitly rejected. This is a point-to-point
 time trial, not a free-roaming circuit or opponent AI simulation.

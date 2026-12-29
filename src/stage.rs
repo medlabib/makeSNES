@@ -26,6 +26,9 @@ pub struct StageOverride {
     /// Opt-in Down-through traversal on one-way platforms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drop_through: Option<bool>,
+    /// Mode 7 time limit in 60 Hz gameplay updates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race_time_limit: Option<u16>,
 }
 
 pub fn validate_stage_overrides(spec: &GameSpec) -> Result<(), String> {
@@ -45,6 +48,9 @@ pub fn validate_stage_overrides(spec: &GameSpec) -> Result<(), String> {
         }
         if ov.drop_through == Some(true) && spec.genre != "platformer" {
             return Err("drop_through requires platformer".into());
+        }
+        if ov.race_time_limit.is_some_and(|limit| spec.genre != "mode7-racer" || !(180..=1800).contains(&limit)) {
+            return Err("race_time_limit requires mode7-racer and 180..=1800 updates".into());
         }
         if let Some(ref th) = ov.theme {
             if !art::THEMES.iter().any(|t| t.name == th) {

@@ -56,7 +56,8 @@
           "enemy_behavior": {"enum": ["walker", "flyer", "jumper", "turret", "patrol", "wisp", "guard"]},
           "pickup_goal": {"type": "integer", "minimum": 0, "maximum": 99},
           "enemy_hp": {"type": "integer", "minimum": 1, "maximum": 8},
-          "drop_through": {"type": "boolean"}
+          "drop_through": {"type": "boolean"},
+          "race_time_limit": {"type": "integer", "minimum": 180, "maximum": 1800}
         }
       }
     },

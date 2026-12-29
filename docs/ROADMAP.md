@@ -59,5 +59,7 @@ Further native genre expansion and physical-hardware verification remain separat
 ### P14 — Native Mode 7 time attack
 
 - Hardware 8bpp affine tilemap and per-scanline HDMA perspective, OBJ HUD, real throttle/brake/steering, boost strips, rough shoulders, timed legs and SRAM checkpoints.
-- Original Dawn Relay, compact validated authored tracks, two stages and both mappers.
+- Original Dawn Relay, compact validated authored tracks, two stages with stage-specific timers, and both mappers.
+- The measured replay completes 124 and 160 gameplay updates; pacing gates are 110–145 and 145–185.
+- Strict replay samples verify the Mode 7 map tile under the vehicle and actual road/shoulder contact.
 - Next: multi-phase bosses and advanced combat.

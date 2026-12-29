@@ -31,7 +31,8 @@
     {
       "stage": 2,
       "theme": "twilight",
-      "song": 1
+      "song": 1,
+      "race_time_limit": 260
     }
   ]
 }

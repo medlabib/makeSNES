@@ -79,13 +79,13 @@
     },
     {
       "metric": "stage_1_updates",
-      "min": 50,
-      "max": 400
+      "min": 110,
+      "max": 145
     },
     {
       "metric": "stage_2_updates",
-      "min": 70,
-      "max": 480
+      "min": 145,
+      "max": 185
     },
     {
       "metric": "max_rendered_logic_cycles",

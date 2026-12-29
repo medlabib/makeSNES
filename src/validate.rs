@@ -61,6 +61,8 @@ pub struct ReplaySample {
     pub race_offroad: u8,
     #[serde(default)]
     pub race_boosts: u8,
+    #[serde(default)]
+    pub race_map_tile: u8,
 }
 
 #[derive(Serialize, Clone, Debug, Default, Deserialize)]
@@ -601,7 +603,16 @@ emu.addEventCallback(function()
       local va=2*(emu.read(0x89, emu.memType.snesWorkRam)+256*emu.read(0x8B, emu.memType.snesWorkRam))
       patch_vram_tile=emu.read(va, emu.memType.snesVideoRam)+256*emu.read(va+1, emu.memType.snesVideoRam)
     end
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d}}',
+    local race_map_tile=0
+    if bg_mode == 7 then
+      local x=emu.read({px_a}, emu.memType.snesWorkRam)+256*emu.read({px_a}+1, emu.memType.snesWorkRam)
+      local d=emu.read({cx_a}, emu.memType.snesWorkRam)+256*emu.read({cx_a}+1, emu.memType.snesWorkRam)
+      if x < 1024 and d < 1024 then
+        local va=2*((127-math.floor(d/8))*128+math.floor(x/8))
+        race_map_tile=emu.read(va, emu.memType.snesVideoRam)
+      end
+    end
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -617,7 +628,7 @@ emu.addEventCallback(function()
       emu.read(0x0D30, emu.memType.snesWorkRam), enemy_shots, patches, patch_vram_tile,
       emu.read(0x90, emu.memType.snesWorkRam),
       emu.read(0x91, emu.memType.snesWorkRam)+256*emu.read(0x92, emu.memType.snesWorkRam),
-      emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam)))
+      emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam), race_map_tile))
   end
   if f == {shot_f} and shot_file then
     local fh = io.open(shot_file, "wb")

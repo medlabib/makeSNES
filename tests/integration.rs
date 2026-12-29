@@ -264,9 +264,11 @@ fn mode7_native_race_campaign() {
     let replay = rep.checks.iter().find(|c| c.name == "emu_replay").unwrap();
     let m = replay.replay_metrics.as_ref().unwrap();
     assert_eq!(m.bg_mode, 7);
-    assert!(replay.samples.iter().any(|s| s.state == 1 && s.race_speed >= 5 && s.cam_x > 20));
+    assert!(replay.samples.iter().any(|s| s.state == 1 && s.race_speed >= 5 && s.cam_x > 20 && (2..=7).contains(&s.race_map_tile)));
     assert!(replay.samples.iter().any(|s| s.state == 1 && s.race_boosts > 0 && s.race_speed == 8));
     assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1));
+    let leg2 = replay.samples.iter().find(|s| s.state == 1 && s.level == 1).unwrap();
+    assert!((256..=260).contains(&leg2.race_time), "authored stage clock: {}", leg2.race_time);
     println!("Dawn Relay pacing: {:?}", &m.stage_updates[..2]);
     // Without throttle the timer must expire, never auto-win a race.
     let mut idle = camp.clone();
@@ -285,7 +287,7 @@ fn mode7_native_race_campaign() {
         makesnes::validate::ReplayInput { start: 120, end: 136, buttons: vec!["y".into()] },
     ]);
     let (_, samples, _) = makesnes::validate::run_replay(&rom, Some(&built.dbg), &rough, None).unwrap();
-    assert!(samples.iter().any(|s| s.state == 1 && s.race_offroad == 1 && s.race_speed <= 2));
+    assert!(samples.iter().any(|s| s.state == 1 && s.race_offroad == 1 && s.race_speed <= 2 && s.race_map_tile == 1));
     assert!(samples.iter().any(|s| (125..=136).contains(&s.frame) && s.race_speed == 0));
     assert!(makesnes::preview::capture_preview(&rom, &tmp.join("dawn.png"), "png", "mode7-racer", None, 1).is_ok());
     fs::remove_dir_all(&tmp).unwrap();

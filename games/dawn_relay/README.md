@@ -7,7 +7,8 @@ valley and twilight ridge before the timer expires.
 - Follow the curved asphalt; rough shoulders reduce speed.
 - Cross cyan centre strips for a short boost.
 - Finish each leg before time expires. The score is the sum of the remaining
-  time (gameplay updates). Start retries a failed leg; at the title B resumes
+  time (gameplay updates), displayed on the victory screen. The twilight leg
+  uses an explicitly authored 260-update time limit. Start retries a failed leg; at the title B resumes
   the last completed-stage checkpoint if available.
 - Real S-PPU Mode 7 8bpp map, HDMA scanline projection and native OBJ text/car.
 

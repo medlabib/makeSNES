@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
-- Native `mode7-racer` engine and Dawn Relay, hardware affine road projection, validated track authoring, vehicle handling and timed campaign.
+- Native `mode7-racer` engine and Dawn Relay, hardware affine road projection, validated track authoring, vehicle handling, configurable leg clocks and timed campaign.
 - Scanline checks now count actual OAM 8×8/16×16 sizes and wrapped Y; smoke timing distinguishes intentional stage uploads.
 
 - Native horizontal `shmup` engine with automatic column streaming, four-direction flight, held fire, enemy waves and a boss/collection completion gate.
