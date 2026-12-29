@@ -82,6 +82,14 @@ frame_logic_start:
     bne :+
     jmp @title
 :
+    cmp #ST_WIN
+    bne :+
+    lda joy1_new
+    ora joy2_new
+    and #$80
+    beq :+
+    jsr advance_dialog_page
+:
     lda joy1_new+1
     ora joy2_new+1
     and #$10
@@ -174,16 +182,23 @@ frame_logic_start:
     lda #ST_WIN
     sta state
     jsr sram_invalidate
-    lda #2
+    lda #1
     jsr spc_play_song
     jsr bg3_clear
+    jsr oam_clear
     ldx #.loword(RG_VICTORY)
     lda #12
     jsr rg_center
+    ldx #.loword(STR_END_DEFAULT)
+    stx ptr_lo
+    lda #.bankbyte(STR_END_DEFAULT)
+    sta ptr_bank
+    jsr draw_dialog_box
     jmp main_loop
 
 rg_title:
     stz state
+    stz dialog_open
     jsr oam_clear
     jsr bg3_clear
     lda #.bankbyte(STR_TITLE)
@@ -245,6 +260,7 @@ rg_start_stage:
 :
     jsr rg_load_stage
     jsr bg3_clear
+    jsr rg_stage_caption
     jsr rg_hud
     jsr rg_render
     lda cur_level
@@ -1427,6 +1443,12 @@ rg_enemies:
 :
     jmp @common_move
 @guard_move:
+    lda cur_song
+    cmp #2
+    beq :+
+    lda #2
+    jsr spc_play_song
+:
     lda boss_phase
     bne :+
     jmp @common_move
@@ -1784,7 +1806,23 @@ rg_render:
     sta tmp0
     lda py_lo
     sta tmp1
+    lda joy1_cur
+    and #$C0
+    beq :+
+    lda #4
+    bra @p1_frame
+:
+    lda joy1_cur+1
+    and #$0F
+    beq :+
+    lda frame
+    and #8
+    lsr a
+    lsr a
+    bra @p1_frame
+:
     lda #0
+@p1_frame:
     sta tmp2
     lda #$20
     sta tmp3
@@ -1809,7 +1847,23 @@ rg_render:
     sta tmp0
     lda rg_p2_y
     sta tmp1
+    lda joy2_cur
+    and #$C0
+    beq :+
+    lda #4
+    bra @p2_frame
+:
+    lda joy2_cur+1
+    and #$0F
+    beq :+
+    lda frame
+    and #8
+    lsr a
+    lsr a
+    bra @p2_frame
+:
     lda #0
+@p2_frame:
     sta tmp2
     lda #$2C
     sta tmp3
@@ -1844,12 +1898,21 @@ rg_render:
     beq :+
     jmp @walker
 :
-    lda #$20
+    lda frame
+    and #8
+    lsr a
+    lsr a
+    ora #$20
     sta tmp2
     lda #$24
     jmp @enemy_draw
 @walker:
-    lda #$06
+    lda frame
+    and #8
+    lsr a
+    lsr a
+    clc
+    adc #$06
     sta tmp2
     lda #$22
 @enemy_draw:
@@ -1975,6 +2038,23 @@ rg_oam_8:
 @done:
     rts
 
+rg_stage_caption:
+    lda cur_level
+    asl a
+    tax8
+    rep #$20
+    .a16
+    lda f:RG_STAGE_NAME_PTR,x
+    sta ptr_lo
+    sep #$20
+    .a8
+    lda #.bankbyte(RG_STAGE_NAME_0)
+    sta ptr_bank
+    stz tmp1
+    lda #3
+    sta tmp2
+    jmp bg3_puts_centered
+
 rg_hud:
     lda #.bankbyte(RG_HUD)
     sta ptr_bank
@@ -2064,12 +2144,28 @@ rg_hud:
     lda rg_p2_weapon
     jsr rg_hud_weapon
 @done:
-    rts
+    lda #.bankbyte(RG_LOCK)
+    sta ptr_bank
+    ldx #.loword(RG_LOCK_CLEAR)
+    lda rg_gate_wait
+    beq :+
+    ldx #.loword(RG_LOCK)
+:
+    stx ptr_lo
+    lda #1
+    sta tmp0
+    lda #3
+    sta tmp1
+    lda #4
+    sta tmp2
+    jmp bg3_puts
 rg_hud_weapon:
     tax8
     lda f:RG_WEAPON_GLYPH,x
     jmp bg3_putc
 
+RG_LOCK: .byte "CORE LOCK",0
+RG_LOCK_CLEAR: .byte "         ",0
 RG_WEAPON_GLYPH: .byte "PTL"
 RG_HUD: .byte "P1 H00 L00 W0 S00  C00/00 K00",0
 RG_HUD2: .byte "P2 H00 L00 W0",0

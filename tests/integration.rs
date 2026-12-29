@@ -1631,6 +1631,9 @@ fn native_run_gun_coop_weapons() {
 fn run_gun_authored_campaign_and_native_core_guardian_gate() {
     use makesnes::{art, run_gun, validate::{ReplayInput, ReplaySpec, run_replay, run_run_gun_autoplay}};
     let campaign: spec::GameSpec = serde_json::from_str(include_str!("../examples/iron-meridian/campaign-spec.json")).unwrap();
+    let mut invalid = campaign.clone();
+    invalid.stage_overrides[0].name = Some("Bad\nName".into());
+    assert!(invalid.validate().is_err());
     let maps = level::parse_ascii_levels(include_str!("../examples/iron-meridian/campaign-levels.txt"), &campaign.genre).unwrap();
     assert_eq!(maps.len(),8);
     for (i,m) in maps.iter().enumerate() {

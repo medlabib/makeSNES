@@ -384,6 +384,18 @@ pub fn build_rom(
     format_bytes(&mut data_inc, "STAGE_DROP", &drop_through);
     let relic_goals: Vec<u8> = (0..levels.len()).map(|i| stage::resolve_relic_goal(spec, i)).collect();
     format_bytes(&mut data_inc, "STAGE_RELIC_GOAL", &relic_goals);
+    if spec.genre == "run-and-gun" {
+        for i in 0..levels.len() {
+            let default = format!("ZONE {}", i+1);
+            let name = spec.stage_overrides.iter().find(|ov| ov.stage as usize == i+1)
+                .and_then(|ov| ov.name.as_deref()).unwrap_or(&default);
+            let mut bytes = name.to_ascii_uppercase().into_bytes();
+            bytes.push(0);
+            format_bytes(&mut data_inc, &format!("RG_STAGE_NAME_{i}"), &bytes);
+        }
+        let names = (0..levels.len()).map(|i| format!("RG_STAGE_NAME_{i}")).collect::<Vec<_>>().join(", ");
+        let _ = writeln!(data_inc, "RG_STAGE_NAME_PTR: .addr {names}");
+    }
     for (i, lvl) in levels.iter().enumerate() {
         format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), if race_tracks.is_some() { &[0] } else if let Some(ref maps) = rg_maps { &maps[i] } else { &lvl.grid });
         let mut eb = Vec::new();

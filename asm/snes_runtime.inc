@@ -410,7 +410,10 @@ nmi_fast:
     lda cam_y_hi
     sta BG1VOFS
 
-.if CFG_PARALLAX
+.if CFG_RUN_GUN
+    stz BG2HOFS
+    stz BG2HOFS
+.elseif CFG_PARALLAX
     rep #$20
     .a16
     lda cam_x_lo
@@ -424,8 +427,15 @@ nmi_fast:
     stz BG2HOFS
     stz BG2HOFS
 .endif
+    .if CFG_RUN_GUN
+    lda cam_y_lo
+    sta BG2VOFS
+    lda cam_y_hi
+    sta BG2VOFS
+    .else
     stz BG2VOFS
     stz BG2VOFS
+    .endif
 
     ; Apply INIDISP brightness and optional hardware MOSAIC fade (BG1+BG2 only so BG3 stays sharp).
 .if CFG_MOSAIC

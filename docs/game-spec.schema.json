@@ -13,11 +13,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "sprite": { "enum": ["knight", "cat", "ranger", "mage", "mech", "ship", "car"] },
+        "sprite": { "enum": ["knight", "cat", "ranger", "mage", "mech", "ship", "car", "relay_courier"] },
         "abilities": { "type": "array", "items": { "type": "string" } }
       }
     },
-    "enemies": { "type": "array", "minItems": 0, "maxItems": 4, "items": { "enum": ["slime", "golem", "wisp", "drake", "turret", "guard", "drone", "skimmer"] } },
+    "enemies": { "type": "array", "minItems": 0, "maxItems": 4, "items": { "enum": ["slime", "golem", "wisp", "drake", "turret", "guard", "drone", "skimmer", "relay_pursuer", "relay_sentry"] } },
     "collectibles": { "type": "array", "minItems": 0, "items": { "enum": ["gem", "coin", "heart", "crystal", "key", "orb"] } },
     "levels": { "type": "integer", "minimum": 1, "maximum": 32 },
     "screens": { "type": "integer", "minimum": 2, "maximum": 8 },
@@ -51,6 +51,7 @@
         "type": "object", "additionalProperties": false, "required": ["stage"],
         "properties": {
           "stage": {"type": "integer", "minimum": 1, "maximum": 32},
+          "name": {"type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[ -~]+$"},
           "theme": {"$ref": "#/properties/theme"},
           "song": {"type": "integer", "minimum": 0, "maximum": 2},
           "enemy_behavior": {"enum": ["walker", "flyer", "jumper", "turret", "patrol", "wisp", "guard"]},

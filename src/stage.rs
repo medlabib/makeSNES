@@ -36,6 +36,9 @@ impl Relic {
 pub struct StageOverride {
     /// 1-based stage index (`1..=spec.levels`).
     pub stage: u8,
+    /// Optional native run-and-gun HUD caption (printable ASCII, up to 20 chars).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
     /// Soundtrack slot (`0` = main, `1` = alt, `2` = boss).
@@ -68,6 +71,9 @@ pub fn validate_stage_overrides(spec: &GameSpec) -> Result<(), String> {
         }
         if !seen.insert(ov.stage) {
             return Err(format!("duplicate stage_override for stage {}", ov.stage));
+        }
+        if ov.name.as_ref().is_some_and(|name| spec.genre != "run-and-gun" || name.is_empty() || name.len() > 20 || !name.bytes().all(|b| (32..=126).contains(&b))) {
+            return Err("stage name requires run-and-gun and 1..=20 printable ASCII characters".into());
         }
         if ov.pickup_goal.is_some_and(|goal| goal > 99) {
             return Err(format!("stage {} pickup_goal must be 0..=99", ov.stage));

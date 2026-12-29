@@ -7,9 +7,9 @@ use crate::tile::{
     TileSet2bpp, TileSet4bpp,
 };
 
-pub const PLAYERS: &[&str] = &["knight", "cat", "ranger", "mage", "mech", "ship", "car"];
-pub const ENEMIES: &[&str] = &["slime", "golem", "wisp", "drake", "turret", "guard", "drone", "skimmer"];
-pub const BOSSES: &[&str] = &["sentinel", "sovereign", "wyrm"];
+pub const PLAYERS: &[&str] = &["knight", "cat", "ranger", "mage", "mech", "ship", "car", "relay_courier"];
+pub const ENEMIES: &[&str] = &["slime", "golem", "wisp", "drake", "turret", "guard", "drone", "skimmer", "relay_pursuer", "relay_sentry"];
+pub const BOSSES: &[&str] = &["sentinel", "sovereign", "wyrm", "relay_guardian"];
 pub const ITEMS: &[&str] = &["gem", "coin", "heart", "crystal", "key", "orb"];
 
 // Metatile indices (16x16 BG1 playfield). Shared core slots keep asm tables clean.
@@ -721,6 +721,40 @@ pub fn builtin_sprite_16(kind: &str, frame: usize) -> [u8; 256] {
     let mut p = [0u8; 256];
     let bob = if frame == 1 { 1usize } else { 0usize };
     match kind {
+        "relay_courier" => {
+            // Overhead insulated courier: visor, power pack, boots and emitter.
+            fill_rect(&mut p, 16, 4, 5, 8, 7, 6);
+            fill_rect(&mut p, 16, 5, 6, 6, 5, 10);
+            fill_rect(&mut p, 16, 5, 2, 6, 5, 13);
+            fill_rect(&mut p, 16, 6, 3, 4, 2, 15);
+            fill_rect(&mut p, 16, 2, 6, 3, 5, 5);
+            fill_rect(&mut p, 16, 11, 6, 3, 5, 5);
+            fill_rect(&mut p, 16, 7, 9, 2, 3, 15);
+            fill_rect(&mut p, 16, 4, 11, 3, 4-bob, 3);
+            fill_rect(&mut p, 16, 9, 11, 3, 3+bob, 3);
+            fill_rect(&mut p, 16, 12, if frame == 2 { 1 } else { 5 }, 3, 5, 14);
+            if frame == 2 { p[13] = 15; }
+        }
+        "relay_pursuer" => {
+            // Low, four-legged relay patrol with a bright sensor bar.
+            fill_rect(&mut p, 16, 3, 4, 10, 8, 12);
+            fill_rect(&mut p, 16, 5, 5, 6, 5, 13);
+            fill_rect(&mut p, 16, 4, 7, 8, 2, 1);
+            fill_rect(&mut p, 16, 6, 7, 4, 1, 15);
+            for x in [1, 12] {
+                fill_rect(&mut p, 16, x, 2+bob, 3, 4, 4);
+                fill_rect(&mut p, 16, x, 10-bob, 3, 4, 4);
+            }
+        }
+        "relay_sentry" => {
+            // Anchored rotating lens, side vents and a twin emitter.
+            fill_rect(&mut p, 16, 2, 4, 12, 10, 4);
+            fill_rect(&mut p, 16, 4, 2, 8, 10, 12);
+            fill_rect(&mut p, 16, 5, 4, 6, 5, 1);
+            fill_rect(&mut p, 16, 6, 5, 4, 3, if frame == 1 { 15 } else { 11 });
+            fill_rect(&mut p, 16, 4, 10, 2, 5, 14);
+            fill_rect(&mut p, 16, 10, 10, 2, 5, 14);
+        }
         "car" => {
             // Rear view of an original rally courier, with animated brake lights.
             fill_rect(&mut p, 16, 4, 2, 8, 5, 6);
@@ -854,6 +888,22 @@ pub fn builtin_sprite_16(kind: &str, frame: usize) -> [u8; 256] {
 /// Generate a dramatic 32x32 4bpp boss sprite.
 pub fn builtin_boss_32(kind: &str) -> [u8; 1024] {
     let mut p = [0u8; 1024];
+    if kind == "relay_guardian" {
+        // Original four-track industrial guardian: armored shell and lens.
+        for x in [2, 24] {
+            fill_rect(&mut p, 32, x, 3, 6, 26, 3);
+            for y in (5..28).step_by(4) { fill_rect(&mut p, 32, x+1, y, 4, 2, 13); }
+        }
+        fill_rect(&mut p, 32, 7, 5, 18, 22, 12);
+        fill_rect(&mut p, 32, 9, 7, 14, 18, 13);
+        fill_rect(&mut p, 32, 11, 10, 10, 10, 1);
+        fill_rect(&mut p, 32, 13, 12, 6, 6, 11);
+        fill_rect(&mut p, 32, 15, 14, 2, 2, 15);
+        fill_rect(&mut p, 32, 9, 23, 4, 8, 14);
+        fill_rect(&mut p, 32, 19, 23, 4, 8, 14);
+        outline_nonzero(&mut p, 32, 32, 1);
+        return p;
+    }
     let armor = if kind == "wyrm" { 10 } else if kind == "sovereign" { 5 } else { 13 };
     let trim = if kind == "sovereign" { 10 } else { 7 };
     fill_rect(&mut p, 32, 6, 4, 20, 18, armor);
@@ -1048,6 +1098,96 @@ pub fn build_bg2_rpg_floor() -> (Vec<u8>, Vec<u8>) {
     (ts.to_padded_bytes(8192), encode_tilemap(&map))
 }
 
+/// Overhead relay terrain: silhouettes and illuminated objects remain legible
+/// on every stage palette. Only run-and-gun uses these metatiles.
+fn run_gun_metatile(mt: u8) -> Option<([u8; 256], u8)> {
+    let mut p = [0; 256];
+    let palette = match mt {
+        MT_GROUND_TOP | MT_GROUND_FILL => {
+            p.fill(4);
+            fill_rect(&mut p, 16, 1, 1, 14, 14, 6);
+            fill_rect(&mut p, 16, 2, 2, 12, 2, 7);
+            fill_rect(&mut p, 16, 2, 12, 12, 2, 3);
+            for y in [5, 10] { fill_rect(&mut p, 16, 2, y, 12, 1, 5); }
+            2
+        }
+        MT_BRICK => {
+            p.fill(12);
+            fill_rect(&mut p, 16, 1, 1, 14, 14, 13);
+            fill_rect(&mut p, 16, 2, 2, 12, 12, 14);
+            for x in [3, 11] {
+                fill_rect(&mut p, 16, x, 3, 2, 10, 12);
+            }
+            4
+        }
+        MT_WATER => {
+            p.fill(12);
+            for y in [3, 8, 13] {
+                for x in (0..16).step_by(6) {
+                    fill_rect(&mut p, 16, x, y, 3, 1, 14);
+                }
+            }
+            3
+        }
+        MT_TREE | MT_DECOR_BUSH => {
+            for y in 1..15 {
+                for x in 1..15 {
+                    let d = (x as i32-8).pow(2)+(y as i32-8).pow(2);
+                    if d < 49 { p[y*16+x] = if d < 14 { 6 } else if x+y < 14 { 5 } else { 3 }; }
+                }
+            }
+            3
+        }
+        MT_DECOR_ARCH => {
+            fill_rect(&mut p, 16, 1, 3, 14, 3, 14);
+            fill_rect(&mut p, 16, 2, 6, 2, 5, 12);
+            fill_rect(&mut p, 16, 12, 6, 2, 5, 12);
+            4
+        }
+        MT_EXIT => {
+            fill_rect(&mut p, 16, 1, 1, 14, 14, 12);
+            fill_rect(&mut p, 16, 2, 2, 12, 12, 13);
+            fill_rect(&mut p, 16, 3, 3, 10, 10, 5);
+            fill_rect(&mut p, 16, 7, 4, 2, 8, 15);
+            fill_rect(&mut p, 16, 5, 6, 6, 2, 15);
+            4
+        }
+        MT_ITEM => {
+            fill_rect(&mut p, 16, 4, 2, 8, 12, 12);
+            fill_rect(&mut p, 16, 5, 3, 6, 10, 14);
+            fill_rect(&mut p, 16, 6, 4, 4, 8, 6);
+            fill_rect(&mut p, 16, 7, 5, 2, 6, 15);
+            4
+        }
+        _ => return None,
+    };
+    Some((p, palette))
+}
+
+/// A world-locked utility floor, with subtle seams and sparse floor markings.
+fn build_bg2_run_gun_floor() -> (Vec<u8>, Vec<u8>) {
+    let mut ts = TileSet4bpp::new(256);
+    for variant in 0..4 {
+        let mut tile = [3u8; 64];
+        for y in 0..8 {
+            for x in 0..8 {
+                if x == 0 || y == 0 { tile[y*8+x] = 2; }
+                else if (x*3+y*5+variant)%19 == 0 { tile[y*8+x] = 4; }
+                else if variant == 3 && (x == 3 || x == 4) && y > 2 { tile[y*8+x] = 5; }
+            }
+        }
+        ts.push_raw(&tile).expect("floor tiles fit");
+    }
+    let mut map = vec![0u16; 64*32];
+    for y in 0..32 {
+        for x in 0..64 {
+            let variant = if x%16 == 7 && y%4 == 1 { 3 } else { (x*7+y*3)%3 };
+            map[(x>>5)*1024+y*32+(x&31)] = map_entry(variant as u16, 5, false, false, false);
+        }
+    }
+    (ts.to_padded_bytes(8192), encode_tilemap(&map))
+}
+
 /// A sparse looping parallax starfield, transparent over the HDMA sky.
 pub fn build_bg2_starfield() -> (Vec<u8>, Vec<u8>) {
     let mut ts = TileSet4bpp::new(256);
@@ -1093,7 +1233,7 @@ pub fn pack_assets_for_genre(
         let (buf, pal) = overrides
             .and_then(|o| o.tiles.get(mt as usize).and_then(|x| *x))
             .map(|b| (b, 2u8))
-            .unwrap_or_else(|| builtin_metatile(mt));
+            .unwrap_or_else(|| if genre == "run-and-gun" { run_gun_metatile(mt).unwrap_or_else(|| builtin_metatile(mt)) } else { builtin_metatile(mt) });
         let mut quad = [0u16; 4];
         for (q, slot) in quad.iter_mut().enumerate() {
             let sx = (q & 1) * 8;
@@ -1107,7 +1247,7 @@ pub fn pack_assets_for_genre(
 
     let (bg2_chr, bg2_map) = overrides
         .and_then(|o| o.parallax.clone())
-        .unwrap_or_else(|| if matches!(genre, "action-rpg" | "run-and-gun") { build_bg2_rpg_floor() } else if genre == "shmup" { build_bg2_starfield() } else { build_bg2_parallax() });
+        .unwrap_or_else(|| if genre == "run-and-gun" { build_bg2_run_gun_floor() } else if genre == "action-rpg" { build_bg2_rpg_floor() } else if genre == "shmup" { build_bg2_starfield() } else { build_bg2_parallax() });
     let bg3_chr = build_bg3_2bpp();
 
     // Pack OBJ 4bpp sprites into the canonical 16-tile-wide SNES hardware OAM sheet:
@@ -1151,7 +1291,7 @@ pub fn pack_assets_for_genre(
     place_16(&mut obj_tiles, 0x26, &builtin_sprite_16("spark", 2));
     let boss_spr = overrides
         .and_then(|o| o.boss)
-        .unwrap_or_else(|| builtin_boss_32("sentinel"));
+        .unwrap_or_else(|| builtin_boss_32(if genre == "run-and-gun" { "relay_guardian" } else { "sentinel" }));
     let bq = encode_sprite_32x32_4bpp(&boss_spr);
     for ty in 0..4usize {
         for tx in 0..4usize {
