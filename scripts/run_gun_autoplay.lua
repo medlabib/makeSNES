@@ -1,11 +1,12 @@
 -- Read-only native run-and-gun QA pilot. All movement, collection,
 -- projectile collision, guardian phases and extraction are cartridge logic.
 -- Only normal controller inputs are recorded.
-local auto_last_f, auto_last_mask = -1,0
+local auto_last_f, auto_last_mask = {-1,-1},{0,0}
 local auto_buttons={"a","b","x","y","l","r","start","select","up","down","left","right"}
 local function rd(a) return emu.read(a,emu.memType.snesWorkRam) end
 local function word(a) return rd(a)+256*rd(a+1) end
-local map, stage, waypoint, target = {},-1,nil,nil
+local map, stage = {},-1
+local waypoints, targets = {},{}
 local function pass(p,w)
     if p<0 or p>=w*16 then return false end
     local t=map[p]
@@ -31,17 +32,24 @@ local function first_step(origin,destination,w,bottom)
         if first[destination]~=nil then return first[destination] end
     end
 end
-local function decide(f)
+local function decide(f,player)
     local state=rd(0)
-    if state==0 then return f>=20 and f%8==0 and 64 or 0 end
+    if state==0 then
+        return ((rg_auto_coop and player==2) or (not rg_auto_coop and player==1)) and f>=20 and f%8==0 and 64 or 0
+    end
     if state~=1 then return 0 end
+    if player==2 and rd(0xC3)==0 then return 0 end
+    if player==1 and rd(0x06)==0 then return 0 end
     local w,level=rd(0x3D),rd(1)
     if w<32 or w>128 then return 0 end
     if level~=stage then
-        stage=level;map={};waypoint=nil;target=nil
+        stage=level;map={};waypoints={};targets={}
         for p=0,w*16-1 do map[p]=rd(0x2000+p) end
     end
-    local cam,px,py=word(0x1A),rd(0x10),rd(0x12)
+    local cam=word(0x1A)
+    local px,py=rd(player==1 and 0x10 or 0xC0),rd(player==1 and 0x12 or 0xC1)
+    local weapon=player==1 and 0xCA or 0xC8
+    local aimx,aimy=player==1 and 0xB7 or 0xC6,player==1 and 0xB8 or 0xC7
     local wy=cam+py
     local x,y=math.floor((px+8)/16),math.floor((wy+8)/16)
     local origin=y*16+x
@@ -62,8 +70,8 @@ local function decide(f)
                 local ex,ey=rd(0x0D10+e),rd(0x0D30+e)+256*rd(0x0D80+e)
                 if math.abs(px-ex)<=10 and wy>=ey+48 and wy<=ey+104 then
                     local mask=1
-                    if rd(0xCA)~=2 and f%4==0 then mask=mask+8 end
-                    if rd(0xB8)~=255 or rd(0xB7)~=0 then mask=mask+256 end
+                    if rd(weapon)~=2 and f%4==0 then mask=mask+8 end
+                    if rd(aimy)~=255 or rd(aimx)~=0 then mask=mask+256 end
                     return mask
                 end
                 local lane=math.floor((ex+8)/16)
@@ -78,14 +86,16 @@ local function decide(f)
         for p=0,w*16-1 do if map[p]==10 then dest=p;break end end
     end
     if not dest then return 0 end
-    if target~=dest then target=dest;waypoint=nil end
+    if targets[player]~=dest then targets[player]=dest;waypoints[player]=nil end
+    local waypoint=waypoints[player]
     local mask=1 -- A always attacks along the actual facing.
-    if rd(0xCA)~=2 and f%4==0 then mask=mask+8 end
+    if rd(weapon)~=2 and f%4==0 then mask=mask+8 end
     if waypoint then
         local tx,ty=(waypoint%16)*16,math.floor(waypoint/16)*16
         if math.abs(px-tx)<=1 and math.abs(wy-ty)<=1 then waypoint=nil end
     end
     if not waypoint then waypoint=first_step(origin,dest,w,bottom) end
+    waypoints[player]=waypoint
     if not waypoint then return mask end
     local tx,ty=(waypoint%16)*16,math.floor(waypoint/16)*16
     -- Align to the current lane before crossing a wall aperture; similarly
@@ -98,10 +108,16 @@ local function decide(f)
     end
     return mask
 end
-local function auto_apply(inp,f)
-    if f~=auto_last_f then
-        auto_last_f,auto_last_mask=f,decide(f)
-        if auto_last_mask~=0 then auto_records[#auto_records+1]="["..f..","..auto_last_mask.."]" end
+local function apply_player(inp,f,player,records)
+    if f~=auto_last_f[player] then
+        auto_last_f[player],auto_last_mask[player]=f,decide(f,player)
+        if auto_last_mask[player]~=0 then records[#records+1]="["..f..","..auto_last_mask[player].."]" end
     end
-    for i,b in ipairs(auto_buttons) do inp[b]=math.floor(auto_last_mask/2^(i-1))%2==1 end
+    for i,b in ipairs(auto_buttons) do inp[b]=math.floor(auto_last_mask[player]/2^(i-1))%2==1 end
+end
+local function auto_apply(inp,f)
+    apply_player(inp,f,1,auto_records)
+end
+local function auto_apply2(inp,f)
+    if rg_auto_coop then apply_player(inp,f,2,auto_records2) end
 end

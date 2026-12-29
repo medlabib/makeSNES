@@ -653,6 +653,12 @@ pub fn run_run_gun_autoplay(rom: &Path, dbg: &str, frames: u32) -> Result<Record
     run_autoplay(rom, dbg, frames, include_str!("../scripts/run_gun_autoplay.lua"))
 }
 
+/// Record independent controller timelines for both native run-and-gun players.
+pub fn run_run_gun_autoplay_coop(rom: &Path, dbg: &str, frames: u32) -> Result<RecordedRun, String> {
+    let pilot = concat!("local rg_auto_coop=true\n", include_str!("../scripts/run_gun_autoplay.lua"));
+    run_autoplay(rom, dbg, frames, pilot)
+}
+
 fn run_autoplay(rom: &Path, dbg: &str, frames: u32, pilot: &str) -> Result<RecordedRun, String> {
     let replay = ReplaySpec { frames, inputs: vec![], inputs_p2: vec![], sample_every: 4, assertions: vec![] };
     replay_inner(rom, Some(dbg), &replay, None, Some(pilot))
@@ -707,7 +713,7 @@ fn replay_inner(
         let _ = writeln!(lua, "emu.addMemoryCallback(function() nmi_s = emu.getState().masterClock end, emu.callbackType.exec, 0x{nmi_vec:06X})");
         let _ = writeln!(lua, "emu.addMemoryCallback(function() if nmi_s then local d = emu.getState().masterClock - nmi_s; if d > nmi_peak then nmi_peak = d end; nmi_s = nil end end, emu.callbackType.exec, 0x{nret_a:06X})");
     }
-    let _ = writeln!(lua, "local auto_records, auto_mode, terminal_f, finished = {{}}, {auto}, nil, false");
+    let _ = writeln!(lua, "local auto_records, auto_records2, auto_mode, terminal_f, finished = {{}}, {{}}, {auto}, nil, false");
     let _ = writeln!(lua, "local previous_heartbeat, heartbeat_changes = nil, 0");
     if let Some(pilot) = pilot {
         lua.push_str(pilot);
@@ -719,6 +725,7 @@ fn replay_inner(
         let _ = writeln!(lua, "  if f >= {} and f <= {} then {} end", ri.start, ri.end, btn_table_lua(&ri.buttons));
     }
     lua.push_str("  emu.setInput(inp, 0, 0)\n  local inp2 = {a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}\n");
+    if auto { lua.push_str("  if auto_apply2 then auto_apply2(inp2, f) end\n"); }
     for ri in &replay.inputs_p2 {
         let _ = writeln!(lua, "  if f >= {} and f <= {} then {} end", ri.start, ri.end, btn_table_lua(&ri.buttons).replace("inp.", "inp2."));
     }
@@ -847,7 +854,7 @@ emu.addEventCallback(function()
     finished=true
     local fh = io.open(out_file, "w")
     fh:write(string.format(
-      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_heartbeat_changes":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"boss_phase_mask":%d,"boss_shots":%d,"boss_attack_events":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s],"auto":[%s]}}\n',
+      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_heartbeat_changes":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"boss_phase_mask":%d,"boss_shots":%d,"boss_attack_events":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s],"auto":[%s],"auto2":[%s]}}\n',
       f, lag_total, max_spr, max_tiles, logic_peak, nmi_peak,
       heartbeat, heartbeat_changes, emu.read(0x0013, emu.memType.spcRam),
       bg_mode, tostring(hdma_seen),
@@ -856,7 +863,7 @@ emu.addEventCallback(function()
       bg_mode == 1 and emu.read(0x98, emu.memType.snesWorkRam) or 0,
       bg_mode == 1 and emu.read(0x92, emu.memType.snesWorkRam) or 0,
       bg_mode == 1 and emu.read(0x93, emu.memType.snesWorkRam) or 0,
-      table.concat(stage_updates, ","), rendered_peak, rendered_updates, peak_state, peak_level, blank_updates, "{timing_instrumented}", table.concat(samples, ","), table.concat(auto_records, ",")
+      table.concat(stage_updates, ","), rendered_peak, rendered_updates, peak_state, peak_level, blank_updates, "{timing_instrumented}", table.concat(samples, ","), table.concat(auto_records, ","), table.concat(auto_records2, ",")
     ))
     fh:close()
     emu.stop(0)
@@ -865,7 +872,7 @@ end, emu.eventType.endFrame)
 "#);
 
     fs::write(&lua_path, lua).map_err(crate::io_err)?;
-    let out = mesen_command(&mesen, rom, &lua_path, &tmp.join("xdg"), 60).output().map_err(crate::io_err)?;
+    let out = mesen_command(&mesen, rom, &lua_path, &tmp.join("xdg"), 60 + target_f / 60).output().map_err(crate::io_err)?;
     let raw = fs::read_to_string(&metrics_path).map_err(|_| {
         format!("Mesen replay did not produce metrics (exit {:?}): {}", out.status.code(), String::from_utf8_lossy(&out.stderr))
     })?;
@@ -919,6 +926,8 @@ end, emu.eventType.endFrame)
         let keys: Vec<(u32, u16)> = serde_json::from_value(parsed["auto"].clone()).map_err(crate::err_str)?;
         recorded.frames = metrics.frames_run;
         recorded.inputs = compress_controller(&keys);
+        let keys2: Vec<(u32, u16)> = serde_json::from_value(parsed["auto2"].clone()).map_err(crate::err_str)?;
+        recorded.inputs_p2 = compress_controller(&keys2);
     }
     Ok(RecordedRun { metrics, samples, assertions: assertion_results, replay: recorded })
 }

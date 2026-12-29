@@ -27,7 +27,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test suite
-        run: cargo test --locked
+        run: cargo test --locked -- --show-output
       - name: Build and test browser cartridges
         run: |
           cargo build --locked --release

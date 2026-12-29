@@ -1696,3 +1696,76 @@ fn run_gun_authored_campaign_and_native_core_guardian_gate() {
     assert!(samples.iter().filter(|s| s.state != 0).eq(pilot.samples.iter().filter(|s| s.state != 0)));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn iron_full_campaign_record_and_replay() {
+    use makesnes::validate::{self, ReplayAssertion};
+    let mut spec: spec::GameSpec = serde_json::from_str(include_str!("../examples/iron-meridian/campaign-spec.json")).unwrap();
+    let maps = level::parse_ascii_levels(include_str!("../examples/iron-meridian/campaign-levels.txt"), &spec.genre).unwrap();
+    let dir = makesnes::make_private_temp_dir("ms_iron_campaign").unwrap();
+    let lorom = build::build_rom(&spec, Some(&maps), None, None, None).unwrap();
+    let lo_path = dir.join("iron-lo.sfc");
+    fs::write(&lo_path, &lorom.rom).unwrap();
+    spec.mapper = "hirom".into();
+    let hirom = build::build_rom(&spec, Some(&maps), None, None, None).unwrap();
+    let hi_path = dir.join("iron-hi.sfc");
+    fs::write(&hi_path, &hirom.rom).unwrap();
+
+    for coop in [false, true] {
+        let mut run = if coop {
+            validate::run_run_gun_autoplay_coop(&lo_path, &lorom.dbg, 7200)
+        } else {
+            validate::run_run_gun_autoplay(&lo_path, &lorom.dbg, 7200)
+        }.unwrap();
+        let label = if coop { "COOP" } else { "SOLO" };
+        println!("IRON_{label}_METRICS {:?}", run.metrics);
+        for level in 0..8 {
+            println!("IRON_{label}_STAGE_{level} {:?}", run.samples.iter().rev().find(|s| s.state != 0 && s.level == level));
+        }
+        assert_eq!(run.metrics.reached_state, 3, "{label}: did not reach victory");
+        assert_eq!(run.metrics.final_level, 7);
+        assert!(run.metrics.stage_updates[..8].iter().all(|&n| n >= 100));
+        assert_eq!(run.metrics.lag_total, 0);
+        assert!(run.metrics.max_scanline_sprites <= 32);
+        assert!(run.metrics.max_scanline_tiles <= 34);
+        assert!(run.metrics.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(run.metrics.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        assert!(run.metrics.spc_heartbeat_changes > 100);
+        for stage in [3, 6, 7] {
+            assert!(run.samples.iter().any(|s| s.level == stage && s.boss_phase_mask == 3));
+        }
+        if coop {
+            assert!(!run.replay.inputs_p2.is_empty());
+            assert!(run.samples.iter().any(|s| s.coop == 1 && s.p2_shots > 0 && s.p2_lives > 0));
+        } else {
+            assert!(run.replay.inputs_p2.is_empty());
+        }
+        run.replay.assertions = vec![
+            ReplayAssertion { metric: "reached_state".into(), eq: Some(3), min: None, max: None },
+            ReplayAssertion { metric: "final_level".into(), eq: Some(7), min: None, max: None },
+            ReplayAssertion { metric: "lag_total".into(), eq: Some(0), min: None, max: None },
+            ReplayAssertion { metric: "spc_heartbeat_changes".into(), eq: None, min: Some(100), max: None },
+            ReplayAssertion { metric: "max_scanline_tiles".into(), eq: None, min: None, max: Some(34) },
+            ReplayAssertion { metric: "boss_phase_mask".into(), eq: Some(3), min: None, max: None },
+        ];
+        for stage in 1..=8 {
+            run.replay.assertions.push(ReplayAssertion { metric: format!("stage_{stage}_updates"), eq: None, min: Some(100), max: None });
+        }
+        for (rom, dbg) in [(&lo_path, &lorom.dbg), (&hi_path, &hirom.dbg)] {
+            let (metrics, _, checks) = validate::run_replay(rom, Some(dbg), &run.replay, None).unwrap();
+            assert!(checks.iter().all(|c| c.passed), "{label}: {checks:?}");
+            assert_eq!(metrics.reached_state, 3);
+            assert_eq!(metrics.final_score, run.metrics.final_score);
+            assert_eq!(metrics.stage_updates, run.metrics.stage_updates);
+            assert_eq!(metrics.lag_total, 0);
+            assert!(metrics.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+            assert!(metrics.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        }
+        // Chunk the exact controller timeline to avoid CI log line truncation.
+        let recorded = serde_json::to_string(&run.replay).unwrap();
+        for (i, chunk) in recorded.as_bytes().chunks(2048).enumerate() {
+            println!("IRON_{label}_REPLAY_{i:04} {}", std::str::from_utf8(chunk).unwrap());
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
