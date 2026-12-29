@@ -956,8 +956,12 @@ fn generated_levels_have_teaching_routes_and_valid_markers() {
             }
         }
     }
-    let lv = level::generate_campaign_level("platformer", 0, 2, 2, 1, 2);
+    let mut lv = level::generate_campaign_level("platformer", 0, 2, 2, 1, 2);
+    // Authored bricks remain supported even when the new generator favors
+    // one-way ledges and question blocks for optional aerial routes.
+    lv.set(5, 5, art::MT_BRICK);
     let text = lv.to_ascii("platformer");
+    assert_eq!(level::parse_ascii_levels(&text, "platformer").unwrap()[0].get(5, 5), art::MT_BRICK);
     for (bad, msg) in [
         (text.replace('P', "."), "missing P"),
         (text.replace('X', "."), "missing X"),
