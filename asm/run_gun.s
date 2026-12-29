@@ -47,6 +47,8 @@ rg_weapon_mask2 = $DB
 rg_p1_shots  = $DC
 rg_kills     = $DD
 rg_gate_wait = $DE
+rg_gate_drawn = $DF
+rg_win_pending = $E0
 rg_guard_view = $E1
 ; Dedicated six-slot projectile pool (4 friendly, 2 hostile); each is 8x8.
 RG_PROJS     = 6
@@ -84,6 +86,12 @@ frame_logic_start:
 :
     cmp #ST_WIN
     bne :+
+    lda rg_win_pending
+    beq @end_input
+    stz rg_win_pending
+    jsr rg_win_screen
+    jmp main_loop
+@end_input:
     lda joy1_new
     ora joy2_new
     and #$80
@@ -183,7 +191,13 @@ frame_logic_start:
     sta state
     jsr sram_invalidate
     lda #1
+    sta rg_win_pending
     jsr spc_play_song
+    jmp main_loop
+
+; Present the ending on the following rendered frame. It must not compete
+; with the final combat frame's collision, scroll, HUD and OAM work.
+rg_win_screen:
     jsr bg3_clear
     jsr oam_clear
     ldx #.loword(RG_VICTORY)
@@ -193,12 +207,12 @@ frame_logic_start:
     stx ptr_lo
     lda #.bankbyte(STR_END_DEFAULT)
     sta ptr_bank
-    jsr draw_dialog_box
-    jmp main_loop
+    jmp draw_dialog_box
 
 rg_title:
     stz state
     stz dialog_open
+    stz rg_win_pending
     jsr oam_clear
     jsr bg3_clear
     lda #.bankbyte(STR_TITLE)
@@ -261,6 +275,7 @@ rg_start_stage:
     jsr rg_load_stage
     jsr bg3_clear
     jsr rg_stage_caption
+    jsr rg_hud_static
     jsr rg_hud
     jsr rg_render
     lda cur_level
@@ -279,6 +294,7 @@ level_force_blank:
     jsr load_stage_rules
     stz rg_kills
     stz rg_gate_wait
+    stz rg_gate_drawn
     stz patch_count
     stz patch_applied
     stz boss_hp
@@ -2055,7 +2071,8 @@ rg_stage_caption:
     sta tmp2
     jmp bg3_puts_centered
 
-rg_hud:
+ ; Fixed labels only need to be written after the stage clears BG3.
+rg_hud_static:
     lda #.bankbyte(RG_HUD)
     sta ptr_bank
     ldx #.loword(RG_HUD)
@@ -2066,6 +2083,42 @@ rg_hud:
     lda #4
     sta tmp2
     jsr bg3_puts
+    lda #16
+    sta tmp0
+    lda cur_level
+    inc a
+    jsr bg3_put_u8_2d
+    lda #24
+    sta tmp0
+    lda stage_goal
+    jsr bg3_put_u8_2d
+    lda boss_phase_mask
+    beq :+
+    ldx #.loword(RG_BOSS_HUD)
+    stx ptr_lo
+    lda #23
+    sta tmp0
+    lda #3
+    sta tmp1
+    jsr bg3_puts
+:
+    lda rg_coop
+    beq @done
+    ldx #.loword(RG_HUD2)
+    stx ptr_lo
+    lda #2
+    sta tmp1
+    lda #1
+    sta tmp0
+    jsr bg3_puts
+@done:
+    rts
+
+rg_hud:
+    lda #1
+    sta tmp1
+    lda #4
+    sta tmp2
     lda #5
     sta tmp0
     lda hp
@@ -2078,18 +2131,9 @@ rg_hud:
     sta tmp0
     lda rg_weapon
     jsr rg_hud_weapon
-    lda #16
-    sta tmp0
-    lda cur_level
-    inc a
-    jsr bg3_put_u8_2d
     lda #21
     sta tmp0
     lda stage_items
-    jsr bg3_put_u8_2d
-    lda #24
-    sta tmp0
-    lda stage_goal
     jsr bg3_put_u8_2d
     lda #28
     sta tmp0
@@ -2103,34 +2147,11 @@ rg_hud:
     sta tmp1
     lda boss_hp
     jsr bg3_put_u8_2d
-    lda #23
-    sta tmp0
-    lda #'B'
-    jsr bg3_putc
-    lda #24
-    sta tmp0
-    lda #'O'
-    jsr bg3_putc
-    lda #25
-    sta tmp0
-    lda #'S'
-    jsr bg3_putc
-    lda #26
-    sta tmp0
-    lda #'S'
-    jsr bg3_putc
 @team_hud:
     lda rg_coop
-    bne :+
-    jmp @done
-:
-    ldx #.loword(RG_HUD2)
-    stx ptr_lo
+    beq @lock
     lda #2
     sta tmp1
-    lda #1
-    sta tmp0
-    jsr bg3_puts
     lda #5
     sta tmp0
     lda rg_p2_hp
@@ -2143,14 +2164,18 @@ rg_hud:
     sta tmp0
     lda rg_p2_weapon
     jsr rg_hud_weapon
-@done:
-    lda #.bankbyte(RG_LOCK)
-    sta ptr_bank
-    ldx #.loword(RG_LOCK_CLEAR)
+@lock:
     lda rg_gate_wait
+    cmp rg_gate_drawn
+    beq @done
+    sta rg_gate_drawn
+    ldx #.loword(RG_LOCK_CLEAR)
+    cmp #0
     beq :+
     ldx #.loword(RG_LOCK)
 :
+    lda #.bankbyte(RG_LOCK)
+    sta ptr_bank
     stx ptr_lo
     lda #1
     sta tmp0
@@ -2158,7 +2183,9 @@ rg_hud:
     sta tmp1
     lda #4
     sta tmp2
-    jmp bg3_puts
+    jsr bg3_puts
+@done:
+    rts
 rg_hud_weapon:
     tax8
     lda f:RG_WEAPON_GLYPH,x
@@ -2169,6 +2196,7 @@ RG_LOCK_CLEAR: .byte "         ",0
 RG_WEAPON_GLYPH: .byte "PTL"
 RG_HUD: .byte "P1 H00 L00 W0 S00  C00/00 K00",0
 RG_HUD2: .byte "P2 H00 L00 W0",0
+RG_BOSS_HUD: .byte "BOSS 00",0
 RG_START: .byte "P1 START: SOLO",0
 RG_COOP: .byte "P2 START: CO-OP",0
 RG_CONTROLS: .byte "A/X FIRE  Y: WEAPON P/T/L",0

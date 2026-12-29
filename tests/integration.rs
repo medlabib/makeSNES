@@ -1614,7 +1614,7 @@ fn native_run_gun_coop_weapons() {
         let (m,samples,_) = run_replay(&rom, Some(&built.dbg), &replay, None).unwrap();
         assert!(m.reached_state == 3 && m.lag_total == 0, "{mapper}: {m:?}");
         assert!(m.max_scanline_sprites <= 32 && m.max_scanline_tiles <= 34);
-        assert!(m.max_rendered_logic_cycles <= makesnes::validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_rendered_logic_cycles <= makesnes::validate::MAX_NTSC_LOGIC_CYCLES, "{mapper}: {m:?}");
         assert!(m.max_nmi_cycles + makesnes::validate::NMI_EDGE_ALLOWANCE <= makesnes::validate::MAX_NTSC_NMI_CYCLES);
         assert!(m.spc_heartbeat_changes > 0 && m.spc_kon_count > 0);
         assert!(samples.iter().any(|s| s.coop == 1 && s.p2_x > 148 && s.px == 128));
