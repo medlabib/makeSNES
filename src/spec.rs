@@ -140,9 +140,9 @@ pub fn validate_ascii_text(text: &str, field: &str, max_len: usize) -> Result<()
 impl GameSpec {
     pub fn validate(&self) -> Result<(), String> {
         validate_ascii_text(&self.title, "title", 28)?;
-        if !["platformer", "action-rpg"].contains(&self.genre.as_str()) {
+        if !["platformer", "action-rpg", "shmup"].contains(&self.genre.as_str()) {
             return Err(format!(
-                "unknown genre '{}' (supported in Phase 1: platformer, action-rpg)",
+                "unknown genre '{}' (supported: platformer, action-rpg, shmup)",
                 self.genre
             ));
         }
@@ -228,7 +228,11 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
     let lower = idea.to_ascii_lowercase();
     let seed = seed_opt.unwrap_or_else(|| fnv1a_64(&lower));
 
-    let genre = if ["rpg", "zelda", "dungeon", "quest", "crown", "sword", "temple", "castle", "realm", "adventure"]
+    let genre = if ["shmup", "shoot-em-up", "shoot 'em up", "shoot 'em-up", "space shooter", "scrolling shooter", "starfighter"]
+        .iter().any(|k| lower.contains(k))
+    {
+        "shmup"
+    } else if ["rpg", "zelda", "dungeon", "quest", "crown", "sword", "temple", "castle", "realm", "adventure"]
         .iter()
         .any(|k| lower.contains(k))
     {
@@ -251,11 +255,15 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         "citadel"
     } else if lower.contains("temple") || lower.contains("shrine") || lower.contains("sanctuary") {
         "sanctuary"
+    } else if genre == "shmup" {
+        "starfield"
     } else {
         "emerald"
     };
 
-    let player_sprite = if lower.contains("cat") || lower.contains("fox") {
+    let player_sprite = if genre == "shmup" {
+        "ship"
+    } else if lower.contains("cat") || lower.contains("fox") {
         "cat"
     } else if lower.contains("mage") || lower.contains("wizard") {
         "mage"
@@ -281,6 +289,8 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
 
     let (enemies, collectible, room_cols) = if genre == "action-rpg" {
         (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2))
+    } else if genre == "shmup" {
+        (vec!["drone".into(), "skimmer".into()], "crystal", None)
     } else {
         (vec!["slime".into(), "drake".into()], "coin", None)
     };
@@ -294,6 +304,8 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
             sprite: player_sprite.into(),
             abilities: if genre == "action-rpg" {
                 vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()]
+            } else if genre == "shmup" {
+                vec!["flight".into(), "shoot".into()]
             } else {
                 vec!["run".into(), "jump".into(), "air_jump".into(), "air_dash".into(), "shoot".into()]
             },

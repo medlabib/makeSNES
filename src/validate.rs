@@ -386,6 +386,13 @@ fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path
   if f >= 152 and f <= 158 then inp.l = true end
   if f >= 162 and f <= 172 then inp.up = true end
   if f >= 176 and f <= 180 then inp.y = true end"#
+    } else if genre == "shmup" {
+        r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 42 and f <= 46 then inp.a = true end
+  if f >= 58 and f <= 80 then inp.right = true; inp.a = true end
+  if f >= 84 and f <= 105 then inp.up = true; inp.a = true end
+  if f >= 110 and f <= 125 then inp.down = true; inp.a = true end
+  if f >= 130 and f <= 182 then inp.left = true; inp.x = true end"#
     } else {
         r#"  if f >= 22 and f <= 26 then inp.start = true end
   if f >= 42 and f <= 46 then inp.a = true end

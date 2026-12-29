@@ -1,0 +1,64 @@
+{
+  "title": "ORBIT LANTERN",
+  "genre": "shmup",
+  "theme": "starfield",
+  "player": {
+    "sprite": "ship",
+    "abilities": [
+      "flight",
+      "shoot"
+    ]
+  },
+  "enemies": [
+    "drone",
+    "skimmer"
+  ],
+  "collectibles": [
+    "crystal"
+  ],
+  "levels": 2,
+  "screens": 2,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 7851,
+  "story_line": "Carry the last light home",
+  "ending_text": "The relay wakes. A new dawn reaches the colonies.",
+  "cutscenes": [
+    {
+      "after_level": 0,
+      "speaker": "Relay",
+      "song": 0,
+      "text": "Courier, hold A to fire. Recover a crystal, then destroy the guardian."
+    }
+  ],
+  "stage_overrides": [
+    {
+      "stage": 1,
+      "theme": "starfield",
+      "pickup_goal": 1,
+      "song": 0,
+      "enemy_hp": 1
+    },
+    {
+      "stage": 2,
+      "theme": "twilight",
+      "pickup_goal": 0,
+      "song": 2,
+      "enemy_hp": 2
+    }
+  ],
+  "rules": {
+    "difficulty": "normal",
+    "lives": 5,
+    "player_hp": 5
+  },
+  "mechanics": {
+    "interaction": "heal_on_pickup",
+    "boss_phases": [
+      {
+        "hp": 3,
+        "attack_ticks": 64
+      }
+    ]
+  }
+}

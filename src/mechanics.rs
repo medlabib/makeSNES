@@ -89,7 +89,7 @@ impl Mechanics {
                 Walker | Flyer | Jumper | Turret => "platformer",
                 Patrol | Wisp | Guard => "action-rpg",
             };
-            if genre != expected {
+            if genre != expected && !(genre == "shmup" && expected == "platformer") {
                 return Err(format!("mechanics.enemy_behavior '{e:?}' is incompatible with genre '{genre}'"));
             }
         }

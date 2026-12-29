@@ -12,7 +12,11 @@ const { default: init, SnesEmulator } = await import('data:text/javascript;base6
 const wasm = await init({ module_or_path: await readFile(resolve(site, 'snes-emulator_bg.wasm')) });
 const manifest = JSON.parse(await readFile(resolve(site, 'roms/manifest.json'), 'utf8'));
 assert.equal(manifest.verification, 'build_only');
-assert.ok(manifest.games.length >= 4, 'Both showcase genres and both mappers must ship');
+for (const genre of ['platformer', 'action-rpg', 'shmup']) {
+  for (const mapper of ['lorom', 'hirom']) {
+    assert.ok(manifest.games.some(game => game.genre === genre && game.mapper === mapper), `Missing ${genre}/${mapper} cartridge`);
+  }
+}
 const seen = new Set();
 for (const game of manifest.games) {
   assert.match(game.file, /^[\w.-]+\.sfc$/);
@@ -32,7 +36,7 @@ for (const game of manifest.games) {
     let bestColors = 0;
     for (let f = 0; f < 180; f++) {
       emu.set_button(0, 3, (f >= 22 && f <= 26));
-      emu.set_button(0, 8, (f >= 42 && f <= 46));
+      emu.set_button(0, 8, (f >= 42 && f <= 46) || (game.genre === 'shmup' && f >= 60));
       emu.set_button(0, 7, (f >= 60 && f <= 110));
       emu.step_frame();
       const audio = emu.drain_audio();

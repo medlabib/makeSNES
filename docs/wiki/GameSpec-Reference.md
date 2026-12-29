@@ -7,9 +7,9 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | Field | Type / Range | Default | Notes |
 | --- | --- | --- | --- |
 | `title` | printable ASCII, 1–28 chars | `"CHRONO BLADE"` | Uppercased & padded to 21 bytes in SNES internal header |
-| `genre` | `"platformer"` \| `"action-rpg"` | `"platformer"` | Phase 1 engines |
+| `genre` | `"platformer"` \| `"action-rpg"` \| `"shmup"` | `"platformer"` | Native gameplay engines |
 | `theme` | 1 of 8 themes | `"emerald"` | `emerald`, `glacier`, `cavern`, `volcano`, `starfield`, `twilight`, `citadel`, `sanctuary` |
-| `player` | `{ sprite, abilities }` | `knight` | Sprites: `knight`, `cat`, `mage`, `ranger`, `mech` |
+| `player` | `{ sprite, abilities }` | `knight` | Sprites: `knight`, `cat`, `mage`, `ranger`, `mech`, `ship` |
 | `enemies` | 1–4 enemy names | `["slime", "wisp"]` | Built-in enemy sprites |
 | `collectibles` | >= 1 item name | `["gem"]` | First entry sets stage item sprite |
 | `levels` | `1..=16` (LoROM) / `1..=32` (HiROM) | `3` | Campaign stage count |
@@ -62,3 +62,17 @@ enemies, anchored hopping jumpers, and stationary turrets shooting bounded
 horizontal projectiles. RPG patrols and wisps respect room tiles; guards pursue
 the player on a free horizontal or vertical axis without opening locked doors
 or crossing room boundaries. This is local pursuit, not full pathfinding.
+
+
+### Horizontal scrolling shooter
+
+Use `genre: "shmup"`, `player.sprite: "ship"`, and the `drone` / `skimmer`
+enemy sprites. The ship flies with the D-pad and fires continuously with A/X.
+The camera advances one pixel per gameplay update and stops at the final screen.
+Drones approach, skimmers weave, and turrets shoot. The boss is anchored inside
+the final arena. Clearing a stage requires reaching that arena, satisfying the
+pickup quota, and defeating its boss if present. Platformer gravity, jumping,
+and dash options do not drive flight physics. Boss phase HP contributes to
+total boss health; multiple attack patterns are not implemented yet.
+
+See [Orbit Lantern](../../games/orbit_lantern/) and the [level format](Level-Format.md).

@@ -269,7 +269,7 @@ pub fn parse_json_levels(text: &str) -> Result<Vec<Level>, String> {
     Ok(out)
 }
 
-/// Generate a rich, playable deterministic campaign level for `platformer` or `action-rpg`.
+/// Generate a rich, playable deterministic campaign level for `platformer`, `action-rpg`, or `shmup`.
 pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usize, screens: u8, seed: u64, room_cols: u8) -> Level {
     let is_final = stage_idx + 1 == total_stages;
     let rng = seed.wrapping_add((stage_idx as u64 + 1).wrapping_mul(0x9E3779B97F4A7C15));
@@ -349,6 +349,30 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
         }
         lvl.set(lvl.exit.0 as usize, lvl.exit.1 as usize, art::MT_EXIT);
         lvl
+    } else if genre == "shmup" {
+        let width = (screens as usize * 16).clamp(32, MAX_LEVEL_WIDTH);
+        let mut lvl = Level {
+            width, height: LEVEL_HEIGHT,
+            grid: vec![art::MT_EMPTY; width * LEVEL_HEIGHT],
+            start: (2, 7), exit: ((width - 4) as u8, 7),
+            entities: Vec::new(), has_boss: is_final,
+        };
+        for (wave, x) in (10..width - 12).step_by(8).enumerate() {
+            let lane = 3 + ((rng.wrapping_add(wave as u64 * 7) % 8) as u8);
+            let kind = if (wave + stage_idx).is_multiple_of(3) { ENT_TURRET }
+                else if (wave + stage_idx).is_multiple_of(2) { ENT_FLYER }
+                else { ENT_WALKER };
+            lvl.entities.push(EntitySpawn { kind, x: x as u8, y: lane });
+            lvl.set(x + 1, 7, art::MT_ITEM);
+        }
+        // The final screen is a safe collection/duel arena.
+        lvl.set(width - 10, 7, art::MT_ITEM);
+        lvl.set(width - 6, 5, art::MT_ITEM);
+        if is_final {
+            lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (width - 5) as u8, y: 7 });
+        }
+        lvl.set(width - 4, 7, art::MT_EXIT);
+        lvl
     } else {
         // Horizontal scrolling platformer (16 cols per screen, min 32, max 128).
         let width = ((screens as usize) * 16).clamp(32, MAX_LEVEL_WIDTH);
@@ -405,6 +429,30 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
         lvl.set(lvl.exit.0 as usize, lvl.exit.1 as usize, art::MT_EXIT);
         lvl
     }
+}
+
+/// Enforce flight-lane bounds and prevent unfinishable scrolling objectives.
+/// Earlier pickups are optional; required quotas must remain obtainable after scrolling stops.
+pub fn validate_shmup_level(lvl: &Level, goal: u8) -> Result<(), String> {
+    if lvl.width < 32 || lvl.start.0 > 15 || !(2..=12).contains(&lvl.start.1) {
+        return Err("shmup requires width >= 32 and start in the first screen, rows 2..12".into());
+    }
+    if lvl.entities.len() > 16 || lvl.entities.iter().any(|e| !(ENT_WALKER..=ENT_BOSS).contains(&e.kind) || !(2..=12).contains(&e.y)) {
+        return Err("shmup supports at most 16 combat entities in rows 2..12".into());
+    }
+    let bosses: Vec<_> = lvl.entities.iter().filter(|e| e.kind == ENT_BOSS).collect();
+    if bosses.len() != usize::from(lvl.has_boss) || bosses.iter().any(|e| (e.x as usize) < lvl.width - 16 || e.x as usize >= lvl.width - 1 || e.y > 11) {
+        return Err("shmup requires at most one boss, fully inside the final viewport".into());
+    }
+    if lvl.grid.iter().any(|&t| !matches!(t, art::MT_EMPTY | art::MT_ITEM | art::MT_EXIT | art::MT_SPIKE | art::MT_DECOR_ARCH | art::MT_DECOR_BUSH)) {
+        return Err("shmup tiles must be empty, pickups, exit, spikes or decoration".into());
+    }
+    let reachable = lvl.grid.chunks_exact(lvl.width).skip(2).take(11)
+        .flat_map(|row| &row[lvl.width - 16..]).filter(|&&t| t == art::MT_ITEM).count();
+    if reachable < goal as usize {
+        return Err(format!("shmup pickup_goal {goal} exceeds {reachable} reachable final-screen pickups"));
+    }
+    Ok(())
 }
 
 /// Lint levels for required markers, bounds, entity counts, and action-rpg key/door reachability.

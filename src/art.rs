@@ -7,8 +7,8 @@ use crate::tile::{
     TileSet2bpp, TileSet4bpp,
 };
 
-pub const PLAYERS: &[&str] = &["knight", "cat", "ranger", "mage", "mech"];
-pub const ENEMIES: &[&str] = &["slime", "golem", "wisp", "drake", "turret", "guard"];
+pub const PLAYERS: &[&str] = &["knight", "cat", "ranger", "mage", "mech", "ship"];
+pub const ENEMIES: &[&str] = &["slime", "golem", "wisp", "drake", "turret", "guard", "drone", "skimmer"];
 pub const BOSSES: &[&str] = &["sentinel", "sovereign", "wyrm"];
 pub const ITEMS: &[&str] = &["gem", "coin", "heart", "crystal", "key", "orb"];
 
@@ -668,6 +668,25 @@ pub fn builtin_sprite_16(kind: &str, frame: usize) -> [u8; 256] {
     let mut p = [0u8; 256];
     let bob = if frame == 1 { 1usize } else { 0usize };
     match kind {
+        "ship" => {
+            // Original swept-wing courier: nose right, bright canopy, animated thruster.
+            fill_rect(&mut p, 16, 3, 5, 10, 6, 5);
+            fill_rect(&mut p, 16, 6, 3, 5, 10, 6);
+            fill_rect(&mut p, 16, 11, 7, 4, 2, 7);
+            fill_rect(&mut p, 16, 4, 2, 3, 12, 13);
+            fill_rect(&mut p, 16, 8, 6, 4, 3, 15);
+            fill_rect(&mut p, 16, 1, 6, 3 + bob, 4, 11);
+            fill_rect(&mut p, 16, 1, 7, 2, 2, 15);
+        }
+        "drone" | "skimmer" => {
+            let wing = if kind == "drone" { 4 } else { 10 };
+            fill_rect(&mut p, 16, 3, 5, 10, 6, wing);
+            fill_rect(&mut p, 16, 5, 2 + bob, 7, 4, 13);
+            fill_rect(&mut p, 16, 5, 10 - bob, 7, 4, 13);
+            fill_rect(&mut p, 16, 1, 7, 5, 2, 12);
+            fill_rect(&mut p, 16, 6, 6, 4, 4, 15);
+            fill_rect(&mut p, 16, 12, 7, 3, 2, 11);
+        }
         "knight" | "ranger" | "mage" | "mech" | "cat" => {
             // Distinct silhouettes and 15-color shading per hero.
             let body = if kind == "mage" { 6 } else if kind == "ranger" { 10 } else if kind == "mech" { 13 } else if kind == "cat" { 9 } else { 5 };
@@ -964,6 +983,28 @@ pub fn build_bg2_rpg_floor() -> (Vec<u8>, Vec<u8>) {
     (ts.to_padded_bytes(8192), encode_tilemap(&map))
 }
 
+/// A sparse looping parallax starfield, transparent over the HDMA sky.
+pub fn build_bg2_starfield() -> (Vec<u8>, Vec<u8>) {
+    let mut ts = TileSet4bpp::new(256);
+    ts.push_raw(&[0; 64]).expect("blank tile fits");
+    for pos in 0..4 {
+        let mut star = [0u8; 64];
+        star[(pos * 13 + 9) % 64] = 15;
+        star[(pos * 13 + 10) % 64] = 7;
+        ts.push_raw(&star).expect("star tiles fit");
+    }
+    let mut map = vec![0u16; 64 * 32];
+    for y in 0..32usize {
+        for x in 0..64usize {
+            let h = (x * 17 + y * 31) ^ (x * y * 3);
+            let index = if h % 11 < 3 { (h % 4 + 1) as u16 } else { 0 };
+            let mi = ((x >> 5) * 1024) + (y * 32) + (x & 31);
+            map[mi] = map_entry(index, 5, false, false, false);
+        }
+    }
+    (ts.to_padded_bytes(8192), encode_tilemap(&map))
+}
+
 /// Pack SNES assets with genre-specific BG1/BG2 backdrop (`action-rpg` renders seamless BG2 meadow floor).
 pub fn pack_assets_for_genre(
     theme_name: &str,
@@ -1001,7 +1042,7 @@ pub fn pack_assets_for_genre(
 
     let (bg2_chr, bg2_map) = overrides
         .and_then(|o| o.parallax.clone())
-        .unwrap_or_else(|| if genre == "action-rpg" { build_bg2_rpg_floor() } else { build_bg2_parallax() });
+        .unwrap_or_else(|| if genre == "action-rpg" { build_bg2_rpg_floor() } else if genre == "shmup" { build_bg2_starfield() } else { build_bg2_parallax() });
     let bg3_chr = build_bg3_2bpp();
 
     // Pack OBJ 4bpp sprites into the canonical 16-tile-wide SNES hardware OAM sheet:

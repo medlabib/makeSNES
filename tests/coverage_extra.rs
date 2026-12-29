@@ -737,3 +737,38 @@ fn enemy_precedence_and_deterministic_layouts() {
         }
     }
 }
+
+#[test]
+fn shmup_planning_and_flight_level_contract() {
+    let mut sp = spec::plan_from_idea("shmup courier", Some(7));
+    assert_eq!(sp.genre, "shmup");
+    assert_eq!(sp.theme, "starfield");
+    assert_eq!(sp.player.sprite, "ship");
+    sp.validate().unwrap();
+    sp.mechanics = Some(mechanics::Mechanics { enemy_behavior: Some(mechanics::EnemyBehavior::Turret), ..Default::default() });
+    sp.validate().unwrap();
+    let mut lv = level::generate_campaign_level("shmup", 1, 2, 8, 12, 2);
+    assert!(lv.has_boss);
+    assert!(level::validate_shmup_level(&lv, 1).is_ok());
+    let original = lv.clone();
+    lv.start = (16, 7);
+    assert!(level::validate_shmup_level(&lv, 0).is_err());
+    lv = original.clone();
+    lv.entities[0].y = 1;
+    assert!(level::validate_shmup_level(&lv, 0).is_err());
+    lv = original.clone();
+    lv.has_boss = false;
+    assert!(level::validate_shmup_level(&lv, 0).is_err());
+    lv = original.clone();
+    lv.grid[0] = art::MT_GROUND_TOP;
+    assert!(level::validate_shmup_level(&lv, 0).is_err());
+    lv = original;
+    assert!(level::validate_shmup_level(&lv, 99).is_err());
+    let short = level::generate_campaign_level("shmup", 0, 2, 2, 3, 2);
+    assert!(!short.has_boss);
+    assert!(level::validate_shmup_level(&short, 1).is_ok());
+    let (chr, map) = art::build_bg2_starfield();
+    assert_eq!((chr.len(), map.len()), (8192, 4096));
+    assert_ne!(art::builtin_sprite_16("ship", 0), art::builtin_sprite_16("ship", 1));
+    assert_ne!(art::builtin_sprite_16("drone", 0), art::builtin_sprite_16("skimmer", 0));
+}

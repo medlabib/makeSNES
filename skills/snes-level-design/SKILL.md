@@ -1,6 +1,6 @@
 ---
 name: snes-level-design
-description: Author 14-row SNES 16x16 metatile campaigns in ASCII or JSON for platformer and action-rpg genres in makeSNES.
+description: Author 14-row SNES 16x16 metatile campaigns in ASCII or JSON for platformer, action-rpg and shmup genres in makeSNES.
 ---
 # SNES Level Design (14 Rows × 16–128 Cols)
 
@@ -13,3 +13,5 @@ description: Author 14-row SNES 16x16 metatile campaigns in ASCII or JSON for pl
 - **Enemy markers:** generic `E` inherits the stage default, then the global mechanics default; explicit `F`/`J`/`T` remain authored (RPG `T` is a tree). Platformer jumpers hop and turrets shoot. RPG guards pursue around a free axis without opening doors; they do not perform full pathfinding.
 - **Design progression:** teach a mechanic in stage 1, combine it with a new hazard or enemy in stage 2, and test mastery in the final boss stage. Keep starts, exits, pickups and room crossings reachable. Generated RPGs support one to four rooms; generated platformer pits remain at most two tiles wide.
 - **Regression:** author a controller replay that actually collects the required goals and clears every stage. See the two original campaigns in `games/`.
+
+- **Shmup**: 32–128 columns; D-pad flight, automatic horizontal camera. Use open space, `E/F/J/T/G`, crystals `o`, hazards `^`, and `P/X`. Boss and quota pickups must be reachable in the final screen. See Orbit Lantern.

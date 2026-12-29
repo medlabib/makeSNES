@@ -32,7 +32,7 @@ makesnes build (--idea <TEXT> | --spec <PATH>) \
 Run static header/checksum/vector/CRT checks and (when Mesen 2.1.1 is installed) live runtime verification on an existing `.sfc` ROM.
 
 ```bash
-makesnes validate <ROM> [--dbg <PATH>] [--genre <platformer|action-rpg>] \
+makesnes validate <ROM> [--dbg <PATH>] [--genre <platformer|action-rpg|shmup>] \
   [--strict] [--replay <PATH>] [--screenshot <PATH>] [--report <PATH>] [--commit <SHA>]
 ```
 
@@ -42,7 +42,7 @@ Capture a PNG screenshot or animated GIF via headless Mesen 2.1.1.
 
 ```bash
 makesnes preview <ROM> -o|--output <PATH> \
-  [--format <png|gif>] [--genre <platformer|action-rpg>] \
+  [--format <png|gif>] [--genre <platformer|action-rpg|shmup>] \
   [--replay <PATH>] [--frames <1..24>]
 ```
 
@@ -76,7 +76,7 @@ makesnes story (--spec <PATH> | --wrap <TEXT>)
 Generate deterministic 14-row SNES ASCII campaign levels separated by `---`.
 
 ```bash
-makesnes level [--genre <platformer|action-rpg>] [--levels <1..16>] \
+makesnes level [--genre <platformer|action-rpg|shmup>] [--levels <1..16>] \
   [--screens <2..8>] [--seed <U64>] [-o|--output <PATH>]
 ```
 

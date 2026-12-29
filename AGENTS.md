@@ -2,7 +2,7 @@
 
 makeSNES (`makesnes`) compiles a one-line idea or `GameSpec` JSON into a deterministic, headerless **16-bit Super Nintendo (SNES / Super Famicom)** ROM (`.sfc`) via `ca65 --cpu 65816` / `ld65`, pure-Rust 4bpp/2bpp tile encoding, pure-Rust SPC700/BRR 8-voice audio, and live headless **Mesen 2.1.1** validation.
 
-- **Phase 1 Genres (`asm/*.s`)**: `platformer`, `action-rpg`
+- **Native Genres (`asm/*.s`)**: `platformer`, `action-rpg`, `shmup`
 - **Mappers**: `lorom` (`$30` FastROM, 256 KB, up to 16 levels, 8 KB SRAM), `hirom` (`$31` FastROM, 512 KB, up to 32 levels, 8 KB SRAM)
 - **Video**: S-PPU Mode 1 (`BG1` 4bpp playfield, `BG2` 4bpp scrolling parallax, `BG3` 2bpp high-priority HUD & translucent color-math dialog), HDMA Channel 7 per-scanline BGR555 sky gradients, hardware MOSAIC & INIDISP fades.
 - **Audio**: Pure-Rust Sony SPC700 assembler + BRR encoder + 6-channel S-DSP music (`lead`, `harm`, `pad`, `bass`, `arp`, `drum`) + 2 SFX voices + stereo echo/FIR reverb.

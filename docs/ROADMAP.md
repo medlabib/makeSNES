@@ -49,3 +49,9 @@ Further native genre expansion and physical-hardware verification remain separat
 
 - Platformer collection and question-block changes now patch actual BG1 VRAM during VBlank, independently of normal scrolling column DMA.
 - A heal-on-pickup at full health no longer falls through into spike collision; native Mesen regression validates the resulting VRAM tile word and preserved HP.
+
+### P13 — Native horizontal shmup
+
+- Auto-scrolling Mode 1 flight, bounded viewport control, held fire, active enemy waves and final-screen boss/collection gates.
+- Original Orbit Lantern campaign, ship/skimmer/drone art and a parallax starfield, deterministic planner, schema and CLI/MCP compatibility.
+- Next: native Mode 7 racer and multi-phase boss attack patterns.

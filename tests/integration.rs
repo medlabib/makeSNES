@@ -9,7 +9,7 @@ fn bin() -> Command {
 
 #[test]
 fn deterministic_double_build_and_both_mappers() {
-    for genre in ["platformer", "action-rpg"] {
+    for genre in ["platformer", "action-rpg", "shmup"] {
         for mapper in ["lorom", "hirom"] {
             let mut sp = spec::plan_from_idea(&format!("test {genre}"), Some(99));
             sp.genre = genre.into();
@@ -204,6 +204,29 @@ fn showcase_games_build_and_campaign_regression() {
         println!("{dir} pacing: {:?}", &replay.replay_metrics.as_ref().unwrap().stage_updates[..3]);
     }
     let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn shmup_native_campaign() {
+    let tmp = makesnes::make_private_temp_dir("ms_shmup").unwrap();
+    let base = Path::new("games/orbit_lantern");
+    let sp: spec::GameSpec = serde_json::from_str(&fs::read_to_string(base.join("spec.json")).unwrap()).unwrap();
+    let lvls = level::parse_ascii_levels(&fs::read_to_string(base.join("levels.txt")).unwrap(), "shmup").unwrap();
+    let camp: makesnes::validate::ReplaySpec = serde_json::from_str(&fs::read_to_string(base.join("campaign.json")).unwrap()).unwrap();
+    let built = build::build_rom(&sp, Some(&lvls), None, None, None).unwrap();
+    let rom = tmp.join("orbit.sfc");
+    fs::write(&rom, &built.rom).unwrap();
+    let rep = makesnes::validate::validate_rom(&rom, Some(&built.dbg), Some(&sp), "shmup", true, None, Some(&camp), None).unwrap();
+    assert!(rep.passed, "shmup campaign: {:?}", rep.checks);
+    let replay = rep.checks.iter().find(|c| c.name == "emu_replay").unwrap();
+    assert!(replay.samples.iter().any(|s| s.state == 1 && s.level == 0 && s.cam_x > 100 && s.px.checked_sub(s.cam_x) == Some(32)));
+    assert!(replay.samples.iter().any(|s| s.level == 0 && s.py < 100), "ship did not fly up");
+    assert!(replay.samples.iter().any(|s| s.stage_goal == 1 && s.stage_items >= 1));
+    assert!(replay.samples.iter().any(|s| s.enemy_projectiles > 0), "no enemy fire");
+    let metrics = replay.replay_metrics.as_ref().unwrap();
+    println!("Orbit Lantern pacing: {:?}", &metrics.stage_updates[..2]);
+    assert!(makesnes::preview::capture_preview(&rom, &tmp.join("orbit.png"), "png", "shmup", None, 1).is_ok());
+    fs::remove_dir_all(&tmp).unwrap();
 }
 
 fn write_test_png(path: &Path, w: u32, h: u32) {

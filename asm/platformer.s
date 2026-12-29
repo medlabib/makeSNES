@@ -353,11 +353,26 @@ do_play:
     dec slash_t
 @no_sl:
 
+.if CFG_SHMUP
+    jsr shmup_scroll
+    jsr shmup_player
+    jsr update_projectiles
+    lda state
+    cmp #ST_PLAY
+    bne @render
+    jsr shmup_enemies
+    lda state
+    cmp #ST_PLAY
+    bne @render
+    jsr check_pickups_and_exit
+    jsr shmup_finish
+.else
     jsr update_player
     jsr update_projectiles
     jsr update_entities
     jsr update_camera
     jsr check_pickups_and_exit
+.endif
     lda state
     cmp #ST_PLAY
     bne @render
@@ -915,6 +930,12 @@ update_camera:
 @clamp_ok:
     lda tmp_w0
     sta cam_x_lo
+    sep #$20
+    .a8
+stream_camera:
+    rep #$20
+    .a16
+    lda cam_x_lo
     lsr a
     lsr a
     lsr a
@@ -980,6 +1001,7 @@ check_pickups_and_exit:
     jsr hurt_player
     rts
 @chk_exit:
+.if !CFG_SHMUP
     cmp #MT_EXIT
     bne @done
     lda stage_items
@@ -991,6 +1013,7 @@ check_pickups_and_exit:
     bne @done
 @win_stage:
     jsr advance_stage
+.endif
 @done:
     rts
 
@@ -2078,6 +2101,15 @@ render_sprites:
     lda #$0E
     sta tmp2
     lda #$2A            ; pal 5
+.if CFG_SHMUP
+    lda proj_from_e, x
+    beq @friendly
+    lda #$24            ; enemy palette
+    bra @shot_color
+@friendly:
+    lda #$2A
+@shot_color:
+.endif
     sta tmp3
     lda #0
     jsr oam_push_16
@@ -2092,6 +2124,10 @@ render_sprites:
     cpx #MAX_PROJ
     bne @ploop
     rts
+
+.if CFG_SHMUP
+.include "shmup.inc"
+.endif
 
 ; --- Static UI strings (Bank $80 RODATA) ---
 .segment "RODATA"

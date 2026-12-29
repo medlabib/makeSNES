@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MARKER = "<!-- makeSNES:game-cards -->"
 GENRES = {
     "platformer": "Platformer",
+    "shmup": "Scrolling shooter",
     "action-rpg": "Action-RPG",
 }
 MAPPERS = {"lorom": "LoROM $30", "hirom": "HiROM $31"}

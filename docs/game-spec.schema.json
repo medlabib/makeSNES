@@ -6,17 +6,17 @@
   "required": ["title", "genre", "theme"],
   "properties": {
     "title": { "type": "string", "minLength": 1, "maxLength": 28 },
-    "genre": { "enum": ["platformer", "action-rpg"] },
+    "genre": { "enum": ["platformer", "action-rpg", "shmup"] },
     "theme": { "enum": ["emerald", "cavern", "glacier", "twilight", "starfield", "citadel", "volcano", "sanctuary"] },
     "player": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "sprite": { "enum": ["knight", "cat", "ranger", "mage", "mech"] },
+        "sprite": { "enum": ["knight", "cat", "ranger", "mage", "mech", "ship"] },
         "abilities": { "type": "array", "items": { "type": "string" } }
       }
     },
-    "enemies": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "enum": ["slime", "golem", "wisp", "drake", "turret", "guard"] } },
+    "enemies": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "enum": ["slime", "golem", "wisp", "drake", "turret", "guard", "drone", "skimmer"] } },
     "collectibles": { "type": "array", "minItems": 1, "items": { "enum": ["gem", "coin", "heart", "crystal", "key", "orb"] } },
     "levels": { "type": "integer", "minimum": 1, "maximum": 32 },
     "screens": { "type": "integer", "minimum": 2, "maximum": 8 },

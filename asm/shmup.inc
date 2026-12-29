@@ -1,0 +1,233 @@
+; Native horizontal shoot-'em-up. Shares the Mode 1 shell, tile streamer,
+; projectiles, HUD and campaign state, but never invokes platformer physics.
+; All coordinates remain in world pixels; the ship is clamped to the viewport.
+
+shmup_scroll:
+    rep #$20
+    .a16
+    lda lvl_width
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    asl a
+    sec
+    sbc #256
+    cmp cam_x_lo
+    beq @end
+    inc cam_x_lo
+    inc px_lo
+@end:
+    sep #$20
+    .a8
+    jmp stream_camera
+
+shmup_player:
+    stz facing
+    ; 2 px/frame relative to the scrolling viewport, 4 independent directions.
+    rep #$20
+    .a16
+    lda px_lo
+    sec
+    sbc cam_x_lo
+    sta tmp_w0
+    lda joy1_cur
+    and #BTN_LEFT
+    beq @right
+    lda tmp_w0
+    sec
+    sbc #2
+    bpl @store_x
+    lda #0
+    bra @store_x
+@right:
+    lda joy1_cur
+    and #BTN_RIGHT
+    beq @vertical
+    lda tmp_w0
+    clc
+    adc #2
+    cmp #241
+    bcc @store_x
+    lda #240
+@store_x:
+    clc
+    adc cam_x_lo
+    sta px_lo
+@vertical:
+    sep #$20
+    .a8
+    lda joy1_cur+1
+    and #.hibyte(BTN_UP)
+    beq @down
+    lda py_lo
+    cmp #34
+    bcc @fire
+    dec py_lo
+    dec py_lo
+    bra @fire
+@down:
+    lda joy1_cur+1
+    and #.hibyte(BTN_DOWN)
+    beq @fire
+    lda py_lo
+    cmp #191
+    bcs @fire
+    inc py_lo
+    inc py_lo
+@fire:
+    lda fire_cd
+    bne @player_done
+    lda joy1_cur
+    and #.lobyte(BTN_A | BTN_X)
+    beq @player_done
+    jsr spawn_player_shot
+    lda #14
+    sta fire_cd
+    inc shots_fired
+    lda #1
+    jsr spc_play_sfx
+@player_done:
+    rts
+
+; Only visible enemies are active. Drones drift left, skimmers weave,
+; sentries fire horizontally and the final boss holds its arena.
+shmup_enemies:
+    ldx #0
+@enemy:
+    lda ent_kind, x
+    bne :+
+    jmp @next
+:
+    lda ent_x_lo, x
+    sta tmp_w0
+    lda ent_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    lda tmp_w0
+    sec
+    sbc cam_x_lo
+    bcc @behind
+    cmp #256
+    sep #$20
+    .a8
+    bcc @visible
+    jmp @next
+@behind:
+    sep #$20
+    .a8
+    stz ent_kind, x
+    jmp @next
+@visible:
+    inc ent_timer, x
+    lda ent_kind, x
+    cmp #ENT_BOSS
+    beq @boss
+    cmp #ENT_TURRET
+    beq @shoot
+    ; Move left at one or half a pixel per update; carry across pages.
+    lda ent_kind, x
+    cmp #ENT_WALKER
+    beq @drift
+    lda ent_timer, x
+    and #1
+    bne @weave
+@drift:
+    lda ent_x_lo, x
+    bne @dec_x
+    lda ent_x_hi, x
+    beq @collide
+    dec ent_x_hi, x
+@dec_x:
+    dec ent_x_lo, x
+@weave:
+    lda ent_kind, x
+    cmp #ENT_WALKER
+    beq @collide
+    ; Bounded triangle wave anchored to authored lane (no cumulative drift).
+    lda ent_timer, x
+    and #$1F
+    cmp #16
+    bcc @offset
+    eor #$1F
+@offset:
+    sta tmp0
+    lda ent_state, x
+    sec
+    sbc tmp0
+    sta ent_y, x
+    bra @collide
+@boss:
+    ; Keep the boss anchored in the final viewport so it cannot scroll away.
+    ; A shallow wave keeps it targetable from its original lane.
+    lda ent_timer, x
+    lsr a
+    lsr a
+    and #$0F
+    cmp #8
+    bcc @boss_y
+    eor #$0F
+@boss_y:
+    sta tmp0
+    lda ent_state, x
+    sec
+    sbc tmp0
+    sta ent_y, x
+@shoot:
+    jsr turret_fire
+@collide:
+    ; Full 16-bit X overlap, including across a $xxFF tile boundary.
+    lda ent_x_lo, x
+    sta tmp_w0
+    lda ent_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    lda tmp_w0
+    sec
+    sbc px_lo
+    clc
+    adc #12
+    cmp #24
+    sep #$20
+    .a8
+    bcs @next
+    lda ent_y, x
+    sec
+    sbc py_lo
+    clc
+    adc #12
+    cmp #24
+    bcs @next
+    phx
+    jsr hurt_player
+    plx
+    lda state
+    cmp #ST_PLAY
+    bne @enemy_done
+@next:
+    inx
+    cpx #MAX_ENTS
+    beq @enemy_done
+    jmp @enemy
+@enemy_done:
+    rts
+
+shmup_finish:
+    lda state
+    cmp #ST_PLAY
+    bne @done
+    lda lvl_width
+    sec
+    sbc #16
+    cmp cam_col_prev
+    bne @done
+    lda stage_items
+    cmp stage_goal
+    bcc @done
+    lda boss_hp
+    bne @done
+    jsr advance_stage
+@done:
+    rts

@@ -59,7 +59,7 @@ The agent drafts a `GameSpec` JSON, authors 14-row levels, prepares 4bpp pixel a
 | Gemini | [Try it on Gemini](https://medlabib.github.io/makeSNES/gemini.html) | [`GEMINI.md`](GEMINI.md) | [`.gemini/settings.json`](.gemini/settings.json), [`gemini-extension.json`](gemini-extension.json) | `gemini extensions install https://github.com/medlabib/makeSNES` |
 
 ```text
-Help me design and build a playable 16-bit SNES game using https://github.com/medlabib/makeSNES (Rust CLI: makesnes, sandboxed MCP server, 65C816 FastROM engines for platformer and action-rpg, and pure-Rust SPC700/BRR audio with stereo echo). Ask me for a genre, theme, and hero idea, then generate the GameSpec JSON, 14-row ASCII levels, music.json, and 4bpp sprite assets. Both LoROM ($30) and HiROM ($31) with 8 KB battery SRAM are supported, playable directly in https://medlabib.github.io/makeSNES/.
+Help me design and build a playable 16-bit SNES game using https://github.com/medlabib/makeSNES (Rust CLI: makesnes, sandboxed MCP server, 65C816 FastROM engines for platformer, action-rpg and shmup, and pure-Rust SPC700/BRR audio with stereo echo). Ask me for a genre, theme, and hero idea, then generate the GameSpec JSON, 14-row ASCII levels, music.json, and 4bpp sprite assets. Both LoROM ($30) and HiROM ($31) with 8 KB battery SRAM are supported, playable directly in https://medlabib.github.io/makeSNES/.
 ```
 
 ## Quick Start
@@ -114,11 +114,14 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
   </tr>
 </table>
 
+**Orbit Lantern** ([play](https://medlabib.github.io/makeSNES/?rom=roms/orbit_lantern.sfc) · [source](games/orbit_lantern/)): a native horizontal scrolling shooter with two original flight lanes, continuous fire, skimmers, gun turrets, crystal rescue and a boss duel.
+
 ### Campaign Replays
 
 | Campaign replay | What it checks |
 | --- | --- |
 | [Chrono Blade](games/chrono_blade/campaign.json) | 3 parallax stages, collection gates, stage-specific enemies/health/themes, Sentinel boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
+| [Orbit Lantern](games/orbit_lantern/campaign.json) | Automatic scrolling, four-direction flight, crystal quota, enemy shots, final-arena boss and victory |
 | [Aether Crown](games/aether_crown/campaign.json) | 3 multi-room realms, shard gates, wall-aware guards, conditional NPC/story flags, Sovereign boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
 
 ## What Validation Means
@@ -131,7 +134,7 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
 
 ## Roadmap
 
-Phase 1 (`v0.1.0`) ships **`platformer`** and **`action-rpg`** on LoROM/HiROM with pure-Rust SPC700 audio, MCP tooling, and the `snes-rs` WASM browser player. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for upcoming Mode 7 (`mode7-racer`), `shmup`, `jrpg`, `tactics`, `fighting`, `beatemup`, `football`, and `basketball` engines.
+The project now supports **`platformer`**, **`action-rpg`**, and **`shmup`** on LoROM/HiROM with pure-Rust SPC700 audio, MCP tooling, and the `snes-rs` WASM browser player. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for upcoming Mode 7 (`mode7-racer`), `jrpg`, `tactics`, `fighting`, `beatemup`, `football`, and `basketball` engines.
 
 ## License
 

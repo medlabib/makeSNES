@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
+- Native horizontal `shmup` engine with automatic column streaming, four-direction flight, held fire, enemy waves and a boss/collection completion gate.
+- Original Orbit Lantern two-stage showcase, deterministic starfield, ship and drone sprites, planner, schema, and replay support.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

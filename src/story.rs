@@ -256,6 +256,19 @@ pub fn template_story(genre: &str, levels: u8) -> StoryTemplate {
                 },
             ],
         }
+    } else if genre == "shmup" {
+        StoryTemplate {
+            story_line: "Carry the last light home".into(),
+            npc_text: "Fly with D-pad. Hold A or X to fire.".into(),
+            ending_text: "The orbit relays shine again. Home is in sight.".into(),
+            dialogues: vec![],
+            cutscenes: vec![CutsceneBeat {
+                after_level: 0, flag_req: None, speaker: Some("Relay".into()),
+                song: Some(0), flag_set: None,
+                text: "Courier, fly the dark lanes. Hold A to fire and recover the light.".into(),
+            }],
+            endings: vec![],
+        }
     } else {
         StoryTemplate {
             story_line: "Cross the sunlit spires".into(),
