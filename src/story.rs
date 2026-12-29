@@ -137,6 +137,9 @@ pub fn validate_story(spec: &GameSpec) -> Result<(), String> {
         encode_wrapped_dialog(&c.text, DIALOG_BOX_WIDTH, DIALOG_BOX_LINES)?;
     }
     for e in &spec.endings {
+        if e.min_score_thousands > 65 {
+            return Err(format!("ending min_score_thousands {} exceeds 0..=65", e.min_score_thousands));
+        }
         if let Some(f) = e.flag_req.filter(|&f| f > 127) {
             return Err(format!("ending flag_req {f} exceeds 0..=127"));
         }

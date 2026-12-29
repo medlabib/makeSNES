@@ -173,12 +173,13 @@ impl GameSpec {
                 return Err(format!("unknown enemy '{}' (have: {})", e, art::ENEMIES.join(", ")));
             }
         }
-        let item = self.collectibles.first();
-        if item.is_none() && self.genre != "mode7-racer" {
+        if self.collectibles.is_empty() && self.genre != "mode7-racer" {
             return Err("collectibles must contain at least one item".into());
         }
-        if let Some(item) = item.filter(|i| !art::ITEMS.contains(&i.as_str())) {
-            return Err(format!("unknown collectible '{}' (have: {})", item, art::ITEMS.join(", ")));
+        for item in &self.collectibles {
+            if !art::ITEMS.contains(&item.as_str()) {
+                return Err(format!("unknown collectible '{}' (have: {})", item, art::ITEMS.join(", ")));
+            }
         }
         if !art::THEMES.iter().any(|t| t.name == self.theme) {
             return Err(format!("unknown theme '{}'", self.theme));
@@ -189,9 +190,15 @@ impl GameSpec {
             }
         }
         if let Some(rc) = self.room_cols {
+            if self.genre != "action-rpg" {
+                return Err("room_cols requires genre 'action-rpg'".into());
+            }
             if !(1..=4).contains(&rc) {
                 return Err("room_cols must be 1..=4".into());
             }
+        }
+        if self.genre == "shmup" && !self.dialogues.is_empty() {
+            return Err("shmup does not support NPC dialogues".into());
         }
         if let Some(ref s) = self.story_line {
             validate_ascii_text(s, "story_line", 64)?;

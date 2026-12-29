@@ -12,13 +12,13 @@
 [![Play in Browser](https://img.shields.io/badge/Play%20in%20Browser-WASM-3dff9a?labelColor=0b0c12)](https://medlabib.github.io/makeSNES/)
 
 <p>
-  <a href="https://claude.ai/new?q=Help%20me%20design%20and%20build%20a%20playable%2016-bit%20SNES%20game%20using%20https%3A%2F%2Fgithub.com%2Fmedlabib%2FmakeSNES%20%28Rust%20CLI%3A%20makesnes%2C%20sandboxed%20MCP%20server%2C%2065C816%20FastROM%20engines%20for%20platformer%20and%20action-rpg%2C%20and%20pure-Rust%20SPC700%2FBRR%20audio%20with%20stereo%20echo%29.%20Ask%20me%20for%20a%20genre%2C%20theme%2C%20and%20hero%20idea%2C%20then%20generate%20the%20GameSpec%20JSON%2C%2014-row%20ASCII%20levels%2C%20music.json%2C%20and%204bpp%20sprite%20assets.%20Both%20LoROM%20%28%2430%29%20and%20HiROM%20%28%2431%29%20with%208%20KB%20battery%20SRAM%20are%20supported%2C%20playable%20directly%20in%20https%3A%2F%2Fmedlabib.github.io%2FmakeSNES%2F.">
+  <a href="https://claude.ai/new?q=Help%20me%20design%20and%20build%20a%20playable%2016-bit%20SNES%20game%20using%20https%3A%2F%2Fgithub.com%2Fmedlabib%2FmakeSNES%20%28Rust%20CLI%3A%20makesnes%2C%20sandboxed%20MCP%20server%2C%2065C816%20FastROM%20engines%20for%20platformer%2C%20action-rpg%2C%20shmup%20and%20mode7-racer%2C%20and%20pure-Rust%20SPC700%2FBRR%20audio%20with%20stereo%20echo%29.%20Ask%20me%20for%20a%20genre%2C%20theme%2C%20and%20hero%20idea%2C%20then%20generate%20the%20GameSpec%20JSON%2C%2014-row%20ASCII%20levels%2C%20music.json%2C%20and%204bpp%20sprite%20assets.%20Both%20LoROM%20%28%2430%29%20and%20HiROM%20%28%2431%29%20with%208%20KB%20battery%20SRAM%20are%20supported%2C%20playable%20directly%20in%20https%3A%2F%2Fmedlabib.github.io%2FmakeSNES%2F.">
     <img src="https://img.shields.io/badge/Try%20it%20on-Claude-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Try it on Claude" />
   </a>
-  <a href="https://chatgpt.com/?q=Help%20me%20design%20and%20build%20a%20playable%2016-bit%20SNES%20game%20using%20https%3A%2F%2Fgithub.com%2Fmedlabib%2FmakeSNES%20%28Rust%20CLI%3A%20makesnes%2C%20sandboxed%20MCP%20server%2C%2065C816%20FastROM%20engines%20for%20platformer%20and%20action-rpg%2C%20and%20pure-Rust%20SPC700%2FBRR%20audio%20with%20stereo%20echo%29.%20Ask%20me%20for%20a%20genre%2C%20theme%2C%20and%20hero%20idea%2C%20then%20generate%20the%20GameSpec%20JSON%2C%2014-row%20ASCII%20levels%2C%20music.json%2C%20and%204bpp%20sprite%20assets.%20Both%20LoROM%20%28%2430%29%20and%20HiROM%20%28%2431%29%20with%208%20KB%20battery%20SRAM%20are%20supported%2C%20playable%20directly%20in%20https%3A%2F%2Fmedlabib.github.io%2FmakeSNES%2F.">
+  <a href="https://chatgpt.com/?q=Help%20me%20design%20and%20build%20a%20playable%2016-bit%20SNES%20game%20using%20https%3A%2F%2Fgithub.com%2Fmedlabib%2FmakeSNES%20%28Rust%20CLI%3A%20makesnes%2C%20sandboxed%20MCP%20server%2C%2065C816%20FastROM%20engines%20for%20platformer%2C%20action-rpg%2C%20shmup%20and%20mode7-racer%2C%20and%20pure-Rust%20SPC700%2FBRR%20audio%20with%20stereo%20echo%29.%20Ask%20me%20for%20a%20genre%2C%20theme%2C%20and%20hero%20idea%2C%20then%20generate%20the%20GameSpec%20JSON%2C%2014-row%20ASCII%20levels%2C%20music.json%2C%20and%204bpp%20sprite%20assets.%20Both%20LoROM%20%28%2430%29%20and%20HiROM%20%28%2431%29%20with%208%20KB%20battery%20SRAM%20are%20supported%2C%20playable%20directly%20in%20https%3A%2F%2Fmedlabib.github.io%2FmakeSNES%2F.">
     <img src="docs/assets/badge-codex.svg" alt="Try it on Codex" />
   </a>
-  <a href="https://grok.com/?q=Help%20me%20design%20and%20build%20a%20playable%2016-bit%20SNES%20game%20using%20https%3A%2F%2Fgithub.com%2Fmedlabib%2FmakeSNES%20%28Rust%20CLI%3A%20makesnes%2C%20sandboxed%20MCP%20server%2C%2065C816%20FastROM%20engines%20for%20platformer%20and%20action-rpg%2C%20and%20pure-Rust%20SPC700%2FBRR%20audio%20with%20stereo%20echo%29.%20Ask%20me%20for%20a%20genre%2C%20theme%2C%20and%20hero%20idea%2C%20then%20generate%20the%20GameSpec%20JSON%2C%2014-row%20ASCII%20levels%2C%20music.json%2C%20and%204bpp%20sprite%20assets.%20Both%20LoROM%20%28%2430%29%20and%20HiROM%20%28%2431%29%20with%208%20KB%20battery%20SRAM%20are%20supported%2C%20playable%20directly%20in%20https%3A%2F%2Fmedlabib.github.io%2FmakeSNES%2F.">
+  <a href="https://grok.com/?q=Help%20me%20design%20and%20build%20a%20playable%2016-bit%20SNES%20game%20using%20https%3A%2F%2Fgithub.com%2Fmedlabib%2FmakeSNES%20%28Rust%20CLI%3A%20makesnes%2C%20sandboxed%20MCP%20server%2C%2065C816%20FastROM%20engines%20for%20platformer%2C%20action-rpg%2C%20shmup%20and%20mode7-racer%2C%20and%20pure-Rust%20SPC700%2FBRR%20audio%20with%20stereo%20echo%29.%20Ask%20me%20for%20a%20genre%2C%20theme%2C%20and%20hero%20idea%2C%20then%20generate%20the%20GameSpec%20JSON%2C%2014-row%20ASCII%20levels%2C%20music.json%2C%20and%204bpp%20sprite%20assets.%20Both%20LoROM%20%28%2430%29%20and%20HiROM%20%28%2431%29%20with%208%20KB%20battery%20SRAM%20are%20supported%2C%20playable%20directly%20in%20https%3A%2F%2Fmedlabib.github.io%2FmakeSNES%2F.">
     <img src="https://img.shields.io/badge/Try%20it%20on-Grok-000000?style=for-the-badge&logo=x&logoColor=white" alt="Try it on Grok" />
   </a>
   <a href="https://medlabib.github.io/makeSNES/gemini.html">
@@ -41,9 +41,9 @@ The agent drafts a `GameSpec` JSON, authors 14-row levels, prepares 4bpp pixel a
 | Capability | makeNES (8-bit NES) | makeSNES (16-bit SNES) |
 | --- | --- | --- |
 | CPU | 6502 @ 1.79 MHz | **65C816 FastROM @ 3.58 MHz** |
-| Cartridge mappers | NROM, UxROM, UNROM 512, MMC3 | **LoROM (`$30`, 256 KB) & HiROM (`$31`, 512 KB) + 8 KB battery SRAM** |
+| Cartridge mappers | NROM, UxROM, UNROM 512, MMC3 | **LoROM (`$30`, 256 KB) & HiROM (`$31`, 512 KB) + 8 KB battery SRAM (25-byte CRC-16 `"S2"` checkpoints)** |
 | Colors / palettes | 54 master colors, 4 BG + 4 SPR (3 colors) | **32,768 BGR555 colors, 8 BG + 8 OBJ (15 colors per 4bpp slot)** |
-| Layers & raster FX | 1 BG plane + scroll | **S-PPU Mode 1: BG1 4bpp playfield + BG2 4bpp parallax/floor + BG3 2bpp HUD/dialog + HDMA Ch 7 sky gradients + color math** |
+| Layers & raster FX | 1 BG plane + scroll | **S-PPU Mode 1 (BG1/BG2/BG3 + color math + mosaic) & Mode 7 (128×128 affine road + HDMA perspective/horizon split) + HDMA Ch 7 sky gradients** |
 | Audio | 2A03 (5 ch) + DMC | **Pure-Rust Sony SPC700 assembler + BRR sample encoder + 6 music voices + 2 SFX voices + 4 KB stereo echo/FIR reverb** |
 | Font & dialog | 43-glyph uppercase `26×3` | **95-glyph mixed-case shaded 2bpp `28×4` translucent dialog box + 128 story flags** |
 | Controllers | 8 buttons × 2 | **Full 12 buttons (`A,B,X,Y,L,R,Select,Start,D-pad`) × 2** |
@@ -124,14 +124,26 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
       <br />
       <strong>Aether Crown</strong> (<a href="https://medlabib.github.io/makeSNES/?rom=roms/aether_crown.sfc">play</a> · <a href="games/aether_crown/validation_report.md">report</a>)
       <br />
-      <sub><code>action-rpg</code> · LoROM <code>$30</code> &amp; HiROM <code>$31</code> + SRAM · 3 realms, mixed-case 28×4 NPC dialog, story flags, keys/doors/chests, sword + magic bolt + dash, Sovereign boss</sub>
+      <sub><code>action-rpg</code> · LoROM <code>$30</code> &amp; HiROM <code>$31</code> + SRAM · 3 realms, mixed-case 28×4 NPC dialog, story flags, relics/switches/keys/doors/chests, sword + magic bolt + dash, Sovereign boss</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="games/orbit_lantern/preview.gif" alt="Orbit Lantern animated preview" width="256" />
+      <br />
+      <strong>Orbit Lantern</strong> (<a href="https://medlabib.github.io/makeSNES/?rom=roms/orbit_lantern.sfc">play</a> · <a href="games/orbit_lantern/validation_report.md">report</a> · <a href="games/orbit_lantern/">source</a>)
+      <br />
+      <sub><code>shmup</code> · LoROM <code>$30</code> &amp; HiROM <code>$31</code> + SRAM · 2 auto-scrolling stages, 4-direction flight, skimmers, gun turrets, crystal rescue, three-phase guardian duel</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="games/dawn_relay/preview.gif" alt="Dawn Relay animated preview" width="256" />
+      <br />
+      <strong>Dawn Relay</strong> (<a href="https://medlabib.github.io/makeSNES/?rom=roms/dawn_relay.sfc">play</a> · <a href="games/dawn_relay/validation_report.md">report</a> · <a href="games/dawn_relay/">source</a>)
+      <br />
+      <sub><code>mode7-racer</code> · LoROM <code>$30</code> &amp; HiROM <code>$31</code> + SRAM · 2 Mode 7 affine courses, HDMA perspective &amp; horizon split, boost strips, off-road slowdown, leg clocks</sub>
     </td>
   </tr>
 </table>
-
-**Orbit Lantern** ([play](https://medlabib.github.io/makeSNES/?rom=roms/orbit_lantern.sfc) · [source](games/orbit_lantern/)): a native horizontal scrolling shooter with two original flight lanes, continuous fire, skimmers, gun turrets, crystal rescue and a three-phase guardian duel.
-
-**Dawn Relay** ([play](https://medlabib.github.io/makeSNES/?rom=roms/dawn_relay.sfc) · [source](games/dawn_relay/)): a native Mode 7 time-attack courier with two curved courses, real HDMA road perspective, braking, steering, boost strips and off-road penalties.
 
 ### Campaign Replays
 

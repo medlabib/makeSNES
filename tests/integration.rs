@@ -772,7 +772,7 @@ fn native_enemy_telegraphs_dodges_and_stagger() {
             let mut sp = spec::plan_from_idea(genre, Some(17));
             sp.mapper = mapper.into();
             sp.levels = 1;
-            sp.room_cols = Some(1);
+            sp.room_cols = rpg.then_some(1);
             sp.cutscenes.clear();
             sp.dialogues.clear();
             sp.endings.clear();
@@ -1190,4 +1190,260 @@ fn native_generated_seed_sweep_records_and_replays() {
     assert!(!bin().args(["sweep"]).status().unwrap().success());
     assert!(!bin().args(["sweep", "--idea","relic dungeon RPG","--seeds","0"]).status().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn v020_hardware_and_contract_regressions() {
+    use makesnes::{art, mechanics, rules, stage, story, validate};
+    let mesen = validate::find_mesen().expect("Mesen 2.1.1 required");
+    let tmp = makesnes::make_private_temp_dir("ms_v020_reg").unwrap();
+
+    // 1. 4-screen (width=64) platformer: backtrack left after crossing col 32 and verify BG1 VRAM ring restored.
+    {
+        let mut sp = spec::plan_from_idea("platformer", Some(1));
+        sp.levels = 1;
+        sp.screens = 4;
+        sp.cutscenes.clear();
+        sp.rules = Some(rules::GameRules { speed_preset: Some("fast".into()), ..Default::default() });
+        let mut lv = level::Level {
+            width: 64, height: 14, grid: vec![art::MT_EMPTY; 64 * 14],
+            start: (1, 10), exit: (62, 10), entities: vec![], has_boss: false,
+        };
+        for x in 0..64 { lv.set(x, 11, art::MT_GROUND_TOP); }
+        lv.set(0, 10, art::MT_BRICK); // col 0 row 10 has brick; col 32 row 10 is empty!
+        let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+        let rom = tmp.join("backtrack.sfc");
+        fs::write(&rom, &built.rom).unwrap();
+        let syms = validate::parse_dbg_symbols(&built.dbg);
+        let mt_off = validate::cpu_to_file_offset(syms["MT_TILES"], "lorom");
+        let brick_tl = u16::from_le_bytes([built.rom[mt_off + art::MT_BRICK as usize * 8], built.rom[mt_off + art::MT_BRICK as usize * 8 + 1]]);
+        let out_p = tmp.join("backtrack.json");
+        let lua_p = tmp.join("backtrack.lua");
+        let lua = format!(r#"
+local f, cam_max, vram_tl, lag = 0, 0, 0, 0
+emu.addEventCallback(function()
+  local inp = {{a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}}
+  if f >= 20 and f <= 26 then inp.start = true end
+  if f >= 40 and f <= 210 then inp.right = true; inp.y = true end
+  if f >= 220 and f <= 410 then inp.left = true; inp.y = true end
+  emu.setInput(inp, 0, 0)
+end, emu.eventType.inputPolled)
+emu.addEventCallback(function()
+  f = f + 1
+  local cx = emu.read({cx}, emu.memType.snesWorkRam) + 256 * emu.read({cx}+1, emu.memType.snesWorkRam)
+  if cx > cam_max then cam_max = cx end
+  if f == 420 then
+    lag = emu.read({lag}, emu.memType.snesWorkRam)
+    local va = 2 * (0x4000 + 20 * 32)
+    vram_tl = emu.read(va, emu.memType.snesVideoRam) + 256 * emu.read(va + 1, emu.memType.snesVideoRam)
+    local fh = io.open("{out}", "w")
+    fh:write(string.format('{{"cam_max":%d,"cam_end":%d,"vram_tl":%d,"lag":%d}}\n', cam_max, cx, vram_tl, lag))
+    fh:close()
+    emu.stop(0)
+  end
+end, emu.eventType.endFrame)
+"#, cx = syms["cam_x_lo"], lag = syms["lag_count"], out = makesnes::lua_escape(&out_p.to_string_lossy()));
+        fs::write(&lua_p, lua).unwrap();
+        let st = validate::mesen_command(&mesen, &rom, &lua_p, &tmp.join("xdg_bt"), 30).output().unwrap();
+        assert!(st.status.success(), "backtrack mesen failed");
+        let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&out_p).unwrap()).unwrap();
+        assert!(v["cam_max"].as_u64().unwrap() >= 272, "did not scroll past col 32: {v}");
+        assert_eq!(v["cam_end"].as_u64().unwrap(), 0, "did not backtrack to col 0: {v}");
+        assert_eq!(v["vram_tl"].as_u64().unwrap(), brick_tl as u64, "BG1 VRAM col 0 brick not restored: {v} expected {brick_tl}");
+        assert_eq!(v["lag"].as_u64().unwrap(), 0, "lag during backtracking: {v}");
+    }
+
+    // 2. SRAM persists story_flags[16] & score across reset and restores cleanly on B: CONTINUE.
+    {
+        let mut sp = spec::plan_from_idea("platformer", Some(2));
+        sp.levels = 2;
+        sp.cutscenes = vec![story::CutsceneBeat { after_level: 0, flag_req: None, speaker: None, song: None, flag_set: Some(5), text: "Flag five.".into() }];
+        sp.endings = vec![
+            story::EndingVariant { min_score_thousands: 1, flag_req: Some(5), text: "High score.".into() },
+            story::EndingVariant { min_score_thousands: 0, flag_req: Some(5), text: "Flag restored.".into() },
+            story::EndingVariant { min_score_thousands: 0, flag_req: None, text: "Fallback.".into() },
+        ];
+        let mut l1 = level::Level { width: 32, height: 14, grid: vec![art::MT_EMPTY; 32 * 14], start: (2, 10), exit: (6, 10), entities: vec![], has_boss: false };
+        for x in 0..32 { l1.set(x, 11, art::MT_GROUND_TOP); }
+        l1.set(4, 10, art::MT_ITEM);
+        l1.set(6, 10, art::MT_EXIT);
+        let mut l2 = l1.clone();
+        l2.set(4, 10, art::MT_EMPTY);
+        l2.set(6, 10, art::MT_EMPTY);
+        l2.exit = (16, 10);
+        l2.set(16, 10, art::MT_EXIT);
+        let built = build::build_rom(&sp, Some(&[l1, l2]), None, None, None).unwrap();
+        let rom = tmp.join("sram_flags.sfc");
+        fs::write(&rom, &built.rom).unwrap();
+        let syms = validate::parse_dbg_symbols(&built.dbg);
+        let out_p = tmp.join("sram.json");
+        let lua_p = tmp.join("sram.lua");
+        let lua = format!(r#"
+local f, phase, lvl, sc, sf0 = 0, 0, 0, 0, 0
+local ptr_lo = {ptr}
+local end1 = {end1}
+emu.addEventCallback(function()
+  local inp = {{a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}}
+  if phase == 0 then
+    if f >= 20 and f <= 26 then inp.start = true end
+    if f >= 44 and f <= 48 then inp.a = true end
+    if f >= 55 and f <= 130 then inp.right = true end
+  else
+    if f >= 20 and f <= 26 then inp.b = true end
+    if f >= 45 and f <= 185 then inp.right = true end
+  end
+  emu.setInput(inp, 0, 0)
+end, emu.eventType.inputPolled)
+emu.addEventCallback(function()
+  f = f + 1
+  if phase == 0 and f == 105 then
+    phase = 1
+    f = 0
+    emu.reset()
+    return
+  end
+  if phase == 1 and f == 40 then
+    lvl = emu.read({lv}, emu.memType.snesWorkRam)
+    sc = emu.read({sc}, emu.memType.snesWorkRam) + 256 * emu.read({sc}+1, emu.memType.snesWorkRam)
+    sf0 = emu.read({sf}, emu.memType.snesWorkRam)
+  end
+  if phase == 1 and f == 200 then
+    local ptr = emu.read(ptr_lo, emu.memType.snesWorkRam) + 256 * emu.read(ptr_lo+1, emu.memType.snesWorkRam)
+    local st = emu.read({st}, emu.memType.snesWorkRam)
+    local fh = io.open("{out}", "w")
+    fh:write(string.format('{{"lvl":%d,"sc":%d,"sf0":%d,"st":%d,"ptr":%d,"end1":%d}}\n', lvl, sc, sf0, st, ptr, end1))
+    fh:close()
+    emu.stop(0)
+  end
+end, emu.eventType.endFrame)
+"#, lv = syms["cur_level"], sc = syms["score_lo"], sf = syms["story_flags"], st = syms["state"], ptr = syms["ptr_lo"], end1 = syms["END_TEXT_1"] & 0xFFFF, out = makesnes::lua_escape(&out_p.to_string_lossy()));
+        fs::write(&lua_p, lua).unwrap();
+        let st = validate::mesen_command(&mesen, &rom, &lua_p, &tmp.join("xdg_sram"), 30).output().unwrap();
+        assert!(st.status.success(), "sram mesen failed");
+        let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&out_p).unwrap()).unwrap();
+        assert_eq!(v["lvl"].as_u64().unwrap(), 1, "stage 2 not resumed: {v}");
+        assert_eq!(v["sc"].as_u64().unwrap(), 10, "score not restored: {v}");
+        assert_eq!(v["sf0"].as_u64().unwrap(), 32, "story_flags bit 5 not restored: {v}");
+        assert_eq!(v["st"].as_u64().unwrap(), 3, "did not reach ST_WIN: {v}");
+        assert_eq!(v["ptr"].as_u64().unwrap(), v["end1"].as_u64().unwrap(), "END_MIN_SC skipped/flag ending mismatch: {v}");
+    }
+
+    // 3. 32x32 shmup boss lower-half projectile hit + RULE_MAGIC_COST MP depletion in progression action-rpg.
+    {
+        let mut sp = spec::plan_from_idea("shmup", Some(3));
+        sp.levels = 1;
+        sp.cutscenes.clear();
+        sp.mechanics = Some(mechanics::Mechanics { boss_phases: vec![mechanics::BossPhase { hp: 4, attack_ticks: 64 }], ..Default::default() });
+        let mut lv = level::Level {
+            width: 32, height: 14, grid: vec![art::MT_EMPTY; 32 * 14],
+            start: (2, 7), exit: (28, 7),
+            entities: vec![level::EntitySpawn { kind: level::ENT_BOSS, x: 24, y: 6 }],
+            has_boss: true,
+        };
+        lv.set(28, 7, art::MT_EXIT);
+        let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+        let rom = tmp.join("boss_box.sfc");
+        fs::write(&rom, &built.rom).unwrap();
+        let syms = validate::parse_dbg_symbols(&built.dbg);
+        let out_p = tmp.join("boss_box.json");
+        let lua_p = tmp.join("boss_box.lua");
+        // Ship starts at y=112 (row 7), while boss is at y=96 (row 6) spanning [96, 128).
+        // Old 16x16 hitbox missed |96 - 112| = 16 >= 12; new 32x32 hitbox hits!
+        let lua = format!(r#"
+local f, hp_end = 0, 99
+emu.addEventCallback(function()
+  local inp = {{a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}}
+  if f >= 20 and f <= 26 then inp.start = true end
+  if f >= 300 and f <= 400 then inp.a = true end
+  emu.setInput(inp, 0, 0)
+end, emu.eventType.inputPolled)
+emu.addEventCallback(function()
+  f = f + 1
+  if f == 420 then
+    hp_end = emu.read({bhp}, emu.memType.snesWorkRam)
+    local fh = io.open("{out}", "w")
+    fh:write(string.format('{{"boss_hp":%d}}\n', hp_end))
+    fh:close()
+    emu.stop(0)
+  end
+end, emu.eventType.endFrame)
+"#, bhp = syms["boss_hp"], out = makesnes::lua_escape(&out_p.to_string_lossy()));
+        fs::write(&lua_p, lua).unwrap();
+        let _ = validate::mesen_command(&mesen, &rom, &lua_p, &tmp.join("xdg_bb"), 30).output().unwrap();
+        let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&out_p).unwrap()).unwrap();
+        assert!(v["boss_hp"].as_u64().unwrap() < 4, "lower-half boss shots did not hit: {v}");
+    }
+
+    {
+        let mut sp = spec::plan_from_idea("rpg", Some(4));
+        sp.levels = 1;
+        sp.room_cols = Some(1);
+        sp.cutscenes.clear();
+        sp.dialogues.clear();
+        sp.mechanics = Some(mechanics::Mechanics { progression: Some(true), ..Default::default() });
+        sp.rules = Some(rules::GameRules { player_mp: Some(2), magic_cost: Some(2), ..Default::default() });
+        let mut lv = level::generate_campaign_level("action-rpg", 0, 1, 2, 4, 1);
+        lv.set(lv.start.0 as usize, lv.start.1 as usize, art::MT_RUNE);
+        let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+        let rom = tmp.join("mp_gate.sfc");
+        fs::write(&rom, &built.rom).unwrap();
+        let syms = validate::parse_dbg_symbols(&built.dbg);
+        let out_p = tmp.join("mp.json");
+        let lua_p = tmp.join("mp.lua");
+        let lua = format!(r#"
+local f = 0
+emu.addEventCallback(function()
+  local inp = {{a=false,b=false,x=false,y=false,l=false,r=false,start=false,select=false,up=false,down=false,left=false,right=false}}
+  if f >= 20 and f <= 26 then inp.start = true end
+  if (f >= 40 and f <= 43) or (f >= 70 and f <= 73) then inp.a = true end
+  emu.setInput(inp, 0, 0)
+end, emu.eventType.inputPolled)
+emu.addEventCallback(function()
+  f = f + 1
+  if f == 95 then
+    local fh = io.open("{out}", "w")
+    fh:write(string.format('{{"shots":%d,"mp":%d}}\n', emu.read({sh}, emu.memType.snesWorkRam), emu.read({mp}, emu.memType.snesWorkRam)))
+    fh:close()
+    emu.stop(0)
+  end
+end, emu.eventType.endFrame)
+"#, sh = syms["shots_fired"], mp = syms["mp"], out = makesnes::lua_escape(&out_p.to_string_lossy()));
+        fs::write(&lua_p, lua).unwrap();
+        let _ = validate::mesen_command(&mesen, &rom, &lua_p, &tmp.join("xdg_mp"), 30).output().unwrap();
+        let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&out_p).unwrap()).unwrap();
+        assert_eq!((v["shots"].as_u64().unwrap(), v["mp"].as_u64().unwrap()), (1, 0), "RULE_MAGIC_COST not enforced: {v}");
+    }
+
+    // 4. Smoke-build check for RULE_WIN_THOUS early-victory + remaining ability/interaction branches.
+    {
+        let mut sp = spec::plan_from_idea("platformer", Some(5));
+        sp.levels = 1;
+        sp.cutscenes.clear();
+        sp.rules = Some(rules::GameRules { win_score_thousands: Some(1), ..Default::default() });
+        sp.mechanics = Some(mechanics::Mechanics {
+            ability: Some(mechanics::Ability::ChargeShot),
+            interaction: Some(mechanics::Interaction::DropOnKill),
+            ..Default::default()
+        });
+        build::build_rom(&sp, None, None, None, None).unwrap();
+        sp.mechanics = Some(mechanics::Mechanics { ability: Some(mechanics::Ability::WallJump), ..Default::default() });
+        build::build_rom(&sp, None, None, None, None).unwrap();
+        sp.mechanics = Some(mechanics::Mechanics { ability: Some(mechanics::Ability::AirDash), ..Default::default() });
+        build::build_rom(&sp, None, None, None, None).unwrap();
+        let mut rpg = spec::plan_from_idea("rpg", Some(6));
+        rpg.levels = 1;
+        rpg.rules = Some(rules::GameRules { win_score_thousands: Some(1), ..Default::default() });
+        for ab in [mechanics::Ability::SpinSlash, mechanics::Ability::MagicBolt, mechanics::Ability::DashRoll] {
+            rpg.mechanics = Some(mechanics::Mechanics {
+                ability: Some(ab),
+                interaction: Some(if ab == mechanics::Ability::SpinSlash { mechanics::Interaction::DropOnKill } else { mechanics::Interaction::HealOnPickup }),
+                ..Default::default()
+            });
+            build::build_rom(&rpg, None, None, None, None).unwrap();
+        }
+        // Verify stage_overrides with explicit early_win + zeroed drop_through compiles cleanly.
+        assert!(stage::resolve_stage_goal(&sp, 0) == 0);
+    }
+
+    fs::remove_dir_all(tmp).unwrap();
 }

@@ -67,7 +67,8 @@ game_boot:
 
     lda #7
     sta BGMODE
-    stz M7SEL                ; wrap 1024x1024 map, no screen flip
+    lda #$C0
+    sta M7SEL                ; fill out-of-bounds horizon with tile 0 grass
     stz M7B
     stz M7B
     stz M7C
@@ -307,8 +308,6 @@ level_force_blank:
     lda f:STAGE_SONG, x
     jsr spc_play_song
     jsr race_render
-    ; Publish OAM in NMI before the next display frame.
-    jsr race_nmi
     bit RDNMI
     lda #1
     sta frame_ready
@@ -585,7 +584,7 @@ race_putc:
     adc #96
     sta tmp2
     lda oam_count
-    cmp #120
+    cmp #CFG_SPRITE_BUDGET
     bcs @advance
     ldx oam_slot
     lda tmp0

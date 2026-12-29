@@ -24,7 +24,7 @@ shmup_scroll:
 
 shmup_player:
     stz facing
-    ; 2 px/frame relative to the scrolling viewport, 4 independent directions.
+    ; RULE_MOVE_SPEED px/frame relative to the scrolling viewport, 4 independent directions.
     rep #$20
     .a16
     lda px_lo
@@ -36,7 +36,7 @@ shmup_player:
     beq @right
     lda tmp_w0
     sec
-    sbc #2
+    sbc #RULE_MOVE_SPEED
     bpl @store_x
     lda #0
     bra @store_x
@@ -46,7 +46,7 @@ shmup_player:
     beq @vertical
     lda tmp_w0
     clc
-    adc #2
+    adc #RULE_MOVE_SPEED
     cmp #241
     bcc @store_x
     lda #240
@@ -61,20 +61,22 @@ shmup_player:
     and #.hibyte(BTN_UP)
     beq @down
     lda py_lo
-    cmp #34
+    cmp #(32 + RULE_MOVE_SPEED)
     bcc @fire
-    dec py_lo
-    dec py_lo
+    sec
+    sbc #RULE_MOVE_SPEED
+    sta py_lo
     bra @fire
 @down:
     lda joy1_cur+1
     and #.hibyte(BTN_DOWN)
     beq @fire
     lda py_lo
-    cmp #191
+    cmp #(193 - RULE_MOVE_SPEED)
     bcs @fire
-    inc py_lo
-    inc py_lo
+    clc
+    adc #RULE_MOVE_SPEED
+    sta py_lo
 @fire:
     lda fire_cd
     bne @player_done
@@ -185,6 +187,9 @@ shmup_enemies:
     jsr turret_fire
 @collide:
     ; Full 16-bit X overlap, including across a $xxFF tile boundary.
+    lda ent_kind, x
+    cmp #ENT_BOSS
+    beq @col_boss
     lda ent_x_lo, x
     sta tmp_w0
     lda ent_x_hi, x
@@ -207,6 +212,31 @@ shmup_enemies:
     adc #12
     cmp #24
     bcs @next
+    bra @hurt
+@col_boss:
+    lda ent_x_lo, x
+    sta tmp_w0
+    lda ent_x_hi, x
+    sta tmp_w0+1
+    rep #$20
+    .a16
+    lda tmp_w0
+    sec
+    sbc px_lo
+    clc
+    adc #28
+    cmp #40
+    sep #$20
+    .a8
+    bcs @next
+    lda ent_y, x
+    sec
+    sbc py_lo
+    clc
+    adc #28
+    cmp #40
+    bcs @next
+@hurt:
     phx
     jsr hurt_player
     plx

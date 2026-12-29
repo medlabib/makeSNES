@@ -276,6 +276,11 @@ relics = $A8
 stage_relic_goal = $A9
 switch_on = $AA
 resume_game = $AB
+anim_p_cd    = $AC
+anim_p_fr    = $AD
+anim_e_cd    = $AE
+anim_e_fr    = $AF
+mosaic_t     = $B0
 
 
 ; Low WRAM buffers ($0200..$1EFF)

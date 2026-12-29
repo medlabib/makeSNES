@@ -414,9 +414,26 @@ nmi_fast:
     stz BG2VOFS
     stz BG2VOFS
 
-    ; Apply INIDISP brightness and optional hardware MOSAIC.
+    ; Apply INIDISP brightness and optional hardware MOSAIC fade (BG1+BG2 only so BG3 stays sharp).
+.if CFG_MOSAIC
+    lda mosaic_t
+    beq @mos_zero
+    asl a
+    asl a
+    asl a
+    asl a
+    ora #$03
+    sta MOSAIC
+    dec mosaic_t
+    bra @mos_done
+@mos_zero:
     lda mosaic_val
     sta MOSAIC
+@mos_done:
+.else
+    lda mosaic_val
+    sta MOSAIC
+.endif
     lda brightness
     sta INIDISP
 
@@ -566,7 +583,7 @@ oam_clear:
 oam_push_16:
     sta tmp_w2          ; save x_msb
     lda oam_count
-    cmp #120
+    cmp #CFG_SPRITE_BUDGET
     bcc @ok
     rts
 @ok:

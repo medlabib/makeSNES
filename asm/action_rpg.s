@@ -203,7 +203,28 @@ show_win_screen:
 @ce:
     lda f:END_FREQ, x
     jsr story_check_flag
-    bne @pk
+    beq @next_end
+    lda f:END_MIN_SC, x
+    beq @pk
+    sta WRMPYA
+    lda #250
+    sta WRMPYB
+    nop
+    nop
+    nop
+    nop
+    rep #$20
+    .a16
+    lda $4216
+    asl a
+    asl a
+    sta tmp_w0
+    lda score_lo
+    cmp tmp_w0
+    sep #$20
+    .a8
+    bcs @pk
+@next_end:
     inx
     cpx #ENDING_COUNT
     bne @ce
@@ -281,6 +302,14 @@ start_stage:
     stz fire_cd
     stz slash_t
     stz invuln_t
+    stz anim_p_cd
+    stz anim_p_fr
+    stz anim_e_cd
+    stz anim_e_fr
+.if CFG_MOSAIC
+    lda #4
+    sta mosaic_t
+.endif
 .if MECH_PROGRESSION
     lda #RULE_PLAYER_MP
     sta mp
@@ -317,6 +346,24 @@ do_play:
 @keep_playing:
 .endif
     inc anim_t
+    inc anim_p_cd
+    lda anim_p_cd
+    cmp #MECH_ANIM_P
+    bcc :+
+    stz anim_p_cd
+    lda anim_p_fr
+    eor #1
+    sta anim_p_fr
+:
+    inc anim_e_cd
+    lda anim_e_cd
+    cmp #MECH_ANIM_E
+    bcc :+
+    stz anim_e_cd
+    lda anim_e_fr
+    eor #1
+    sta anim_e_fr
+:
     lda invuln_t
     beq @ni
     dec invuln_t
@@ -372,6 +419,18 @@ do_play:
     lda state
     cmp #ST_PLAY
     bne @render
+.if RULE_WIN_THOUS > 0
+    rep #$20
+    .a16
+    lda score_lo
+    cmp #(RULE_WIN_THOUS * 1000)
+    sep #$20
+    .a8
+    bcc @no_ew
+    jsr show_win_screen
+    bra @render
+@no_ew:
+.endif
     jsr update_play_hud_dynamic
 @render:
     jsr render_sprites
@@ -398,8 +457,19 @@ update_player_rpg:
     beq @mv
     lda #8
     sta dash_t
+.if MECH_ABILITY = AB_DASH_ROLL
+    lda #16
+    sta dash_cd
+    lda invuln_t
+    cmp #10
+    bcs :+
+    lda #10
+    sta invuln_t
+:
+.else
     lda #24
     sta dash_cd
+.endif
     inc dash_cnt
     lda #3
     jsr spc_play_sfx
@@ -496,7 +566,11 @@ update_player_rpg:
     sbc #RULE_MAGIC_COST
     sta mp
 .endif
+.if MECH_ABILITY = AB_MAGIC_BOLT
+    lda #10
+.else
     lda #14
+.endif
     sta fire_cd
     inc shots_fired
     lda #1
@@ -696,28 +770,82 @@ sword_strike:
     ldx #$0000
 @loop:
     lda ent_kind, x
-    beq @next
+    bne :+
+    jmp @next
+:
     cmp #ENT_NPC
-    beq @next
+    bne :+
+    jmp @next
+:
     cmp #ENT_KEY
-    beq @next
+    bne :+
+    jmp @next
+:
     lda ent_room, x
     cmp cur_room
-    bne @next
+    bne @next_tramp
+    lda ent_kind, x
+    cmp #ENT_BOSS
+    beq @chk_boss
+    bra @chk_reg
+@next_tramp:
+    jmp @next
+@chk_reg:
     lda ent_x_lo, x
     sec
     sbc tmp0
+.if MECH_ABILITY = AB_SPIN_SLASH
+    clc
+    adc #32
+    cmp #64
+.else
     clc
     adc #24
     cmp #48
-    bcs @next
+.endif
+    bcs @next_tramp
     lda ent_y, x
     sec
     sbc tmp1
+.if MECH_ABILITY = AB_SPIN_SLASH
+    clc
+    adc #32
+    cmp #64
+.else
     clc
     adc #24
     cmp #48
-    bcs @next
+.endif
+    bcs @next_tramp
+    bra @hit
+@chk_boss:
+    lda ent_x_lo, x
+    sec
+    sbc tmp0
+.if MECH_ABILITY = AB_SPIN_SLASH
+    clc
+    adc #48
+    cmp #80
+.else
+    clc
+    adc #40
+    cmp #64
+.endif
+    bcs @next_tramp
+    lda ent_y, x
+    sec
+    sbc tmp1
+.if MECH_ABILITY = AB_SPIN_SLASH
+    clc
+    adc #48
+    cmp #80
+.else
+    clc
+    adc #40
+    cmp #64
+.endif
+    bcs @next_tramp
+@hit:
     dec ent_hp, x
     lda ent_kind, x
     cmp #ENT_BOSS
@@ -725,6 +853,12 @@ sword_strike:
     jsr boss_sync_hit
     bra @nb
 @normal_hit:
+.if MECH_ABILITY = AB_SPIN_SLASH
+    lda ent_hp, x
+    beq @spin_done
+    dec ent_hp, x
+@spin_done:
+.endif
 .if MECH_PROGRESSION
     lda relics
     and #RELIC_BLADE
@@ -744,13 +878,22 @@ sword_strike:
     bne @hit_only
     stz ent_kind, x
     jsr add_score_25
+.if MECH_DROP_KILL
+    jsr add_score_25
+    lda hp
+    cmp #RULE_PLAYER_HP
+    bcs @hit_only
+    inc hp
+.endif
 @hit_only:
     lda #4
     jsr spc_play_sfx
 @next:
     inx
     cpx #MAX_ENTS
-    bne @loop
+    beq @sw_done
+    jmp @loop
+@sw_done:
     rts
 
 try_interact_rpg:
@@ -942,6 +1085,13 @@ check_room_tiles:
     inc items_got
     jsr count_stage_pickup
     jsr add_score_25
+.if MECH_HEAL_PICKUP
+    lda hp
+    cmp #RULE_PLAYER_HP
+    bcs @hp_ok
+    inc hp
+@hp_ok:
+.endif
     jsr upload_active_room
     lda #2
     jsr spc_play_sfx
@@ -1103,29 +1253,52 @@ update_projectiles:
     ldx #0
 @el:
     lda ent_kind, x
-    beq @en
+    beq @en_skip
     cmp #ENT_NPC
-    beq @en
+    beq @en_skip
     cmp #ENT_KEY
-    beq @en
+    beq @en_skip
     lda ent_room, x
     cmp cur_room
-    bne @en
+    beq @el_ok
+@en_skip:
+    jmp @en
+@el_ok:
     ldy tmp_w2
+    lda ent_kind, x
+    cmp #ENT_BOSS
+    beq @pb_boss
     lda ent_x_lo, x
     sec
     sbc proj_x_lo, y
     clc
     adc #12
     cmp #24
-    bcs @en
+    bcs @en_skip
     lda ent_y, x
     sec
     sbc proj_y, y
     clc
     adc #12
     cmp #24
-    bcs @en
+    bcs @en_skip
+    bra @p_hit
+@pb_boss:
+    lda ent_x_lo, x
+    sec
+    sbc proj_x_lo, y
+    clc
+    adc #28
+    cmp #40
+    bcs @en_skip
+    lda ent_y, x
+    sec
+    sbc proj_y, y
+    clc
+    adc #28
+    cmp #40
+    bcs @en_skip
+@p_hit:
     lda #0
     sta proj_act, y
     dec ent_hp, x
@@ -1145,6 +1318,14 @@ update_projectiles:
     bne @hit_done
     stz ent_kind, x
     jsr add_score_25
+.if MECH_DROP_KILL
+    jsr add_score_25
+    lda hp
+    cmp #RULE_PLAYER_HP
+    bcs @pd_ok
+    inc hp
+@pd_ok:
+.endif
 @hit_done:
     lda #4
     jsr spc_play_sfx
@@ -1152,7 +1333,8 @@ update_projectiles:
 @en:
     inx
     cpx #MAX_ENTS
-    bne @el
+    beq @shot_done
+    jmp @el
 @shot_done:
     plx
     bra @next
@@ -1178,7 +1360,7 @@ hurt_player_rpg:
     bra @shield
 @normal:
 .endif
-    lda #48
+    lda #RULE_INVULN
 @shield:
     sta invuln_t
     lda #4
@@ -1947,8 +2129,7 @@ render_sprites:
     lda #$04
     bra @pt
 @pf:
-    lda anim_t
-    and #$08
+    lda anim_p_fr
     beq @p0
     lda #$02
     bra @pt
@@ -2006,7 +2187,13 @@ render_sprites:
     beq @efly
     cmp #ENT_BOSS
     beq @eboss
+    lda anim_e_fr
+    beq @ew0
+    lda #$08
+    bra @ewt
+@ew0:
     lda #$06
+@ewt:
     sta tmp2
     lda #$22
 .if MECH_ENEMY_COMBAT

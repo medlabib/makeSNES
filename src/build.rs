@@ -257,11 +257,14 @@ pub fn build_rom(
 
     let item = spec.collectibles.first().map(String::as_str).unwrap_or("gem");
     let packed = art::pack_assets_for_genre(stage::resolve_stage_theme(spec, 0), &spec.genre, &spec.player.sprite, &spec.enemies, item, assets_override, None)?;
+    if packed.bg1_tiles_used > spec.tile_budget as usize {
+        return Err(format!("BG1 tile count {} exceeds tile_budget {}", packed.bg1_tiles_used, spec.tile_budget));
+    }
 
     let def_music = music::default_music_spec(&spec.genre);
     let music_spec = music_override.or(spec.music.as_ref()).unwrap_or(&def_music);
     let compiled_music = music::compile_music(music_spec, Some(spec.audio.echo_reverb))?;
-    let compiled_spc = spc::compile_spc(&compiled_music, compiled_music.echo, compiled_music.echo_feedback)?;
+    let compiled_spc = spc::compile_spc_with_pan(&compiled_music, compiled_music.echo, compiled_music.echo_feedback, spec.audio.stereo_pan)?;
 
     // Build config.inc (pure numeric constants).
     let mut cfg_inc = String::new();
@@ -273,6 +276,7 @@ pub fn build_rom(
     let _ = writeln!(cfg_inc, "CFG_PARALLAX = {}", spec.video.parallax as u8);
     let _ = writeln!(cfg_inc, "CFG_COLOR_MATH = {}", spec.video.color_math as u8);
     let _ = writeln!(cfg_inc, "CFG_MOSAIC = {}", spec.video.mosaic_transitions as u8);
+    let _ = writeln!(cfg_inc, "CFG_SPRITE_BUDGET = {}", spec.sprite_budget);
     let _ = writeln!(cfg_inc, "CFG_RACER = {}", (spec.genre == "mode7-racer") as u8);
     let _ = writeln!(cfg_inc, "CFG_SHMUP = {}", (spec.genre == "shmup") as u8);
     let _ = writeln!(cfg_inc, "CFG_SRAM = {}", spec.sram as u8);

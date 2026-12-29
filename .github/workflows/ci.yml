@@ -31,9 +31,15 @@ jobs:
       - name: Build and test browser cartridges
         run: |
           cargo build --locked --release
-          mkdir -p _site/roms
-          cp web/index.html web/favicon.svg web/snes-emulator.js web/snes-emulator_bg.wasm _site/
+          mkdir -p _site/roms _site/showcase
+          cp web/index.html web/showcase.html web/favicon.svg web/snes-emulator.js web/snes-emulator_bg.wasm _site/
+          for screenshot in games/*/screenshot.png; do
+            game=$(basename "$(dirname "$screenshot")")
+            cp "$screenshot" "_site/showcase/$game.png"
+          done
           python3 scripts/build_showcases.py --output _site/roms
+          python3 scripts/build_showcase_page.py --site _site
+          ! grep -q "Screenshot not available" _site/showcase.html
           node scripts/test_browser_core.mjs _site
       - name: Browser UI regression tests
         run: |

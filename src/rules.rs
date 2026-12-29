@@ -69,6 +69,17 @@ pub fn validate_rules(spec: &GameSpec) -> Result<(), String> {
     if r.jump_power.as_deref() == Some("low") && r.gravity.unwrap_or(0x48) > 0x68 {
         return Err("rules.jump_power 'low' with high gravity makes gaps unjumpable".into());
     }
+    if (r.player_mp.is_some() || r.magic_cost.is_some()) && spec.genre != "action-rpg" {
+        return Err("rules.player_mp and rules.magic_cost require action-rpg".into());
+    }
+    if (r.gravity.is_some() || r.jump_power.is_some() || r.coyote_frames.is_some() || r.jump_buffer_frames.is_some())
+        && spec.genre != "platformer"
+    {
+        return Err("platformer jump/gravity rules require genre 'platformer'".into());
+    }
+    if r.dash_speed.is_some() && !matches!(spec.genre.as_str(), "platformer" | "action-rpg") {
+        return Err("rules.dash_speed requires platformer or action-rpg".into());
+    }
     Ok(())
 }
 
@@ -76,10 +87,10 @@ pub fn validate_rules(spec: &GameSpec) -> Result<(), String> {
 pub fn emit_rules_inc(out: &mut String, spec: &GameSpec) {
     let d = GameRules::default();
     let r = spec.rules.as_ref().unwrap_or(&d);
-    let diff = match r.difficulty.as_deref() {
-        Some("easy") => 0u8,
-        Some("hard") => 2u8,
-        _ => 1u8,
+    let (diff, invuln) = match r.difficulty.as_deref() {
+        Some("easy") => (0u8, 72u8),
+        Some("hard") => (2u8, 28u8),
+        _ => (1u8, 48u8),
     };
     let jump_vy: u16 = match r.jump_power.as_deref() {
         Some("low") => 0x0380,
@@ -98,6 +109,7 @@ pub fn emit_rules_inc(out: &mut String, spec: &GameSpec) {
         _ => 2,
     };
     let _ = writeln!(out, "RULE_DIFFICULTY = {diff}");
+    let _ = writeln!(out, "RULE_INVULN = {invuln}");
     let _ = writeln!(out, "RULE_LIVES = {}", r.lives.unwrap_or(3));
     let _ = writeln!(out, "RULE_PLAYER_HP = {}", r.player_hp.unwrap_or(5));
     let _ = writeln!(out, "RULE_PLAYER_MP = {}", r.player_mp.unwrap_or(6));

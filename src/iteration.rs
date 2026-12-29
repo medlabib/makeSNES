@@ -9,15 +9,19 @@ pub fn audit_spec(sp: &spec::GameSpec) -> Result<Value, String> {
     let def_music = music::default_music_spec(&sp.genre);
     let m = sp.music.as_ref().unwrap_or(&def_music);
     let cm = music::compile_music(m, Some(sp.audio.echo_reverb))?;
-    let compiled_spc = spc::compile_spc(&cm, cm.echo, cm.echo_feedback)?;
-    let packed = crate::art::pack_assets(
-        &sp.theme,
+    let compiled_spc = spc::compile_spc_with_pan(&cm, cm.echo, cm.echo_feedback, sp.audio.stereo_pan)?;
+    let packed = crate::art::pack_assets_for_genre(
+        crate::stage::resolve_stage_theme(sp, 0),
+        &sp.genre,
         &sp.player.sprite,
         &sp.enemies,
         sp.collectibles.first().map(String::as_str).unwrap_or("gem"),
         None,
         None,
     )?;
+    if packed.bg1_tiles_used > sp.tile_budget as usize {
+        return Err(format!("BG1 tile count {} exceeds tile_budget {}", packed.bg1_tiles_used, sp.tile_budget));
+    }
     let story_issues = crate::story::analyze_story_graph(sp);
     Ok(json!({
         "title": sp.title,
@@ -28,12 +32,14 @@ pub fn audit_spec(sp: &spec::GameSpec) -> Result<Value, String> {
             "bg1_tiles_budget": sp.tile_budget,
             "obj_tiles_used": packed.obj_tiles_used,
             "obj_tiles_budget": 512,
+            "sprite_budget": sp.sprite_budget,
         },
         "spc700": {
             "driver_bytes": compiled_spc.driver_bytes,
             "song_bytes": compiled_spc.song_bytes,
             "brr_bytes": compiled_spc.brr_bytes,
             "echo_enabled": cm.echo,
+            "stereo_pan": sp.audio.stereo_pan,
         },
         "story_issues": story_issues,
     }))

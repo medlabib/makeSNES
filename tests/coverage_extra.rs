@@ -256,7 +256,7 @@ fn spec_rules_mechanics_stage_story_level_coverage() {
     let mut s = base.clone(); s.collectibles = vec!["nope".into()]; assert!(s.validate().is_err());
     let mut s = base.clone(); s.theme = "nope".into(); assert!(s.validate().is_err());
     let mut s = base.clone(); s.level_themes = vec!["nope".into()]; assert!(s.validate().is_err());
-    let mut s = base.clone(); s.room_cols = Some(9); assert!(s.validate().is_err());
+    let mut s = base.clone(); s.genre = "action-rpg".into(); s.room_cols = Some(9); assert!(s.validate().is_err());
     let mut s = base.clone(); s.music = Some(music::default_music_spec("platformer")); assert!(s.validate().is_ok());
 
     // Rules coverage
@@ -1218,4 +1218,55 @@ fn bounded_seed_sweep_rejects_invalid_designs() {
         assert!(r.to_string().contains("must be an integer"), "{r}");
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn v020_contract_and_audit_coverage() {
+    // Mono SPC700 compile_spc_with_pan centers chan_voll and chan_volr.
+    let cm = music::compile_music(&music::default_music_spec("platformer"), Some(false)).unwrap();
+    let mono = spc::compile_spc_with_pan(&cm, false, 0, false).unwrap();
+    let song_data = &mono.chunks[2].data;
+    assert_eq!(&song_data[0x86..0x8C], &song_data[0x8C..0x92]);
+
+    // audit_spec uses pack_assets_for_genre (mode7-racer reports 224 OBJ tiles, stereo_pan, sprite_budget).
+    let racer = spec::plan_from_idea("mode7 racer", Some(1));
+    let audited = iteration::audit_spec(&racer).unwrap();
+    assert_eq!(audited["vram"]["obj_tiles_used"].as_u64(), Some(224));
+    assert_eq!(audited["vram"]["sprite_budget"].as_u64(), Some(128));
+    assert_eq!(audited["spc700"]["stereo_pan"].as_bool(), Some(true));
+
+    // tile_budget enforcement in build_rom and audit_spec.
+    let mut tiny_budget = spec::plan_from_idea("platformer", Some(1));
+    tiny_budget.tile_budget = 1;
+    assert!(iteration::audit_spec(&tiny_budget).unwrap_err().contains("tile_budget"));
+    assert!(build::build_rom(&tiny_budget, None, None, None, None).is_err());
+
+    // Strict GameSpec, rules, and story validation branches.
+    let mut sp = spec::plan_from_idea("platformer", Some(1));
+    sp.collectibles = vec!["gem".into(), "invalid_item".into()];
+    assert!(sp.validate().unwrap_err().contains("unknown collectible"));
+
+    let mut sp = spec::plan_from_idea("platformer", Some(1));
+    sp.room_cols = Some(2);
+    assert!(sp.validate().unwrap_err().contains("room_cols"));
+
+    let mut sp = spec::plan_from_idea("shmup", Some(1));
+    sp.dialogues = vec![story::DialogueEntry { room: 0, flag_req: None, flag_set: None, speaker: None, text: "hi".into() }];
+    assert!(sp.validate().unwrap_err().contains("dialogues"));
+
+    let mut sp = spec::plan_from_idea("platformer", Some(1));
+    sp.rules = Some(rules::GameRules { magic_cost: Some(2), ..Default::default() });
+    assert!(rules::validate_rules(&sp).unwrap_err().contains("action-rpg"));
+
+    let mut sp = spec::plan_from_idea("action-rpg", Some(1));
+    sp.rules = Some(rules::GameRules { gravity: Some(0x48), ..Default::default() });
+    assert!(rules::validate_rules(&sp).unwrap_err().contains("platformer"));
+
+    let mut sp = spec::plan_from_idea("shmup", Some(1));
+    sp.rules = Some(rules::GameRules { dash_speed: Some(4), ..Default::default() });
+    assert!(rules::validate_rules(&sp).unwrap_err().contains("dash_speed"));
+
+    let mut sp = spec::plan_from_idea("platformer", Some(1));
+    sp.endings = vec![story::EndingVariant { min_score_thousands: 66, flag_req: None, text: "end".into() }];
+    assert!(story::validate_story(&sp).unwrap_err().contains("min_score_thousands"));
 }

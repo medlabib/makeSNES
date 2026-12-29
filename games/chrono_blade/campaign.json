@@ -8,13 +8,8 @@
     {"start": 265, "end": 270, "buttons": ["a"]},
     {"start": 290, "end": 300, "buttons": ["a"]},
     {"start": 310, "end": 520, "buttons": ["right", "y"]},
-    {"start": 525, "end": 530, "buttons": ["a"]},
-    {"start": 545, "end": 552, "buttons": ["a"]},
-    {"start": 565, "end": 572, "buttons": ["a"]},
     {"start": 590, "end": 600, "buttons": ["a"]},
-    {"start": 615, "end": 625, "buttons": ["a"]},
-    {"start": 635, "end": 645, "buttons": ["a"]},
-    {"start": 655, "end": 665, "buttons": ["a"]},
+    {"start": 645, "end": 655, "buttons": ["a"]},
     {"start": 670, "end": 900, "buttons": ["right", "y"]}
   ],
   "assertions": [

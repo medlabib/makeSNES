@@ -232,7 +232,28 @@ show_win_screen:
 @chk_end:
     lda f:END_FREQ, x
     jsr story_check_flag
-    bne @picked
+    beq @next_end
+    lda f:END_MIN_SC, x
+    beq @picked
+    sta WRMPYA
+    lda #250
+    sta WRMPYB
+    nop
+    nop
+    nop
+    nop
+    rep #$20
+    .a16
+    lda $4216
+    asl a
+    asl a
+    sta tmp_w0
+    lda score_lo
+    cmp tmp_w0
+    sep #$20
+    .a8
+    bcs @picked
+@next_end:
     inx
     cpx #ENDING_COUNT
     bne @chk_end
@@ -316,6 +337,14 @@ start_stage:
     stz fire_cd
     stz invuln_t
     stz slash_t
+    stz anim_p_cd
+    stz anim_p_fr
+    stz anim_e_cd
+    stz anim_e_fr
+.if CFG_MOSAIC
+    lda #4
+    sta mosaic_t
+.endif
     lda #RULE_PLAYER_HP
     sta hp
     jsr load_level
@@ -330,6 +359,24 @@ start_stage:
 ; --- Active Gameplay Frame ---
 do_play:
     inc anim_t
+    inc anim_p_cd
+    lda anim_p_cd
+    cmp #MECH_ANIM_P
+    bcc :+
+    stz anim_p_cd
+    lda anim_p_fr
+    eor #1
+    sta anim_p_fr
+:
+    inc anim_e_cd
+    lda anim_e_cd
+    cmp #MECH_ANIM_E
+    bcc :+
+    stz anim_e_cd
+    lda anim_e_fr
+    eor #1
+    sta anim_e_fr
+:
     lda invuln_t
     beq @no_inv
     dec invuln_t
@@ -370,12 +417,24 @@ do_play:
     lda state
     cmp #ST_PLAY
     bne @render
+.if RULE_WIN_THOUS > 0
+    rep #$20
+    .a16
+    lda score_lo
+    cmp #(RULE_WIN_THOUS * 1000)
+    sep #$20
+    .a8
+    bcc @no_ew
+    jsr show_win_screen
+    bra @render
+@no_ew:
+.endif
     jsr update_play_hud_dynamic
 @render:
     jsr render_sprites
     jmp main_loop
 
-; --- Player Physics (momentum, Y sprint, B variable jump + coyote + buffer + air-jump, L/R dash, A/X bolt) ---
+; --- Player Physics (momentum, Y sprint, B variable jump + coyote + buffer + air/wall-jump, L/R dash, A/X bolt) ---
 update_player:
     ; Dash active override?
     lda dash_t
@@ -392,8 +451,8 @@ update_player:
     bra @after_x
 
 @normal_move:
-    ; Determine horizontal speed (Y = sprint = 3 px/f, else 2 px/f).
-    lda #2
+    ; Determine horizontal speed (walk = RULE_MOVE_SPEED, Y sprint = RULE_MOVE_SPEED + 1).
+    lda #RULE_MOVE_SPEED
     sta tmp0
     rep #$20
     .a16
@@ -402,7 +461,7 @@ update_player:
     sep #$20
     .a8
     beq @no_sprint
-    lda #3
+    lda #(RULE_MOVE_SPEED + 1)
     sta tmp0
 @no_sprint:
     rep #$20
@@ -441,7 +500,11 @@ update_player:
     beq @after_x
     lda #10
     sta dash_t
+.if MECH_ABILITY = AB_AIR_DASH
+    lda #20
+.else
     lda #28
+.endif
     sta dash_cd
     inc dash_cnt
     lda #3
@@ -501,12 +564,18 @@ update_player:
     beq @apply_grav
     lda coyote_t
     bne @do_jump
-    ; Optional air-jump (double jump!).
+    ; Optional air-jump (double jump) or wall-jump!
 .if MECH_ABILITY = AB_AIR_JUMP
     lda air_jumps
     beq @apply_grav
     dec air_jumps
     bra @do_jump
+.elseif MECH_ABILITY = AB_WALL_JUMP
+    jsr check_solid_side_l
+    bne @do_jump
+    jsr check_solid_side_r
+    bne @do_jump
+    bra @apply_grav
 .else
     bra @apply_grav
 .endif
@@ -1093,7 +1162,7 @@ advance_stage:
 hurt_player:
     lda invuln_t
     bne @done
-    lda #48
+    lda #RULE_INVULN
     sta invuln_t
     lda #4
     jsr spc_play_sfx
@@ -1168,10 +1237,18 @@ spawn_player_shot:
     sta proj_y, x
     lda facing
     bne @l
+.if MECH_ABILITY = AB_CHARGE_SHOT
+    lda #6
+.else
     lda #4
+.endif
     bra @sv
 @l:
+.if MECH_ABILITY = AB_CHARGE_SHOT
+    lda #$FA
+.else
     lda #$FC
+.endif
 @sv:
     sta proj_vx, x
     stz proj_vy, x
@@ -1274,11 +1351,16 @@ hit_enemies_with_proj:
     ldx #$0000
 @el:
     lda ent_kind, x
-    beq @en
+    bne :+
+    jmp @en
+:
     lda ent_x_lo, x
     sta tmp_w1
     lda ent_x_hi, x
     sta tmp_w1+1
+    lda ent_kind, x
+    cmp #ENT_BOSS
+    beq @el_boss
     rep #$20
     .a16
     lda tmp_w1
@@ -1289,14 +1371,37 @@ hit_enemies_with_proj:
     cmp #24
     sep #$20
     .a8
-    bcs @en
+    bcs @en_skip
     lda ent_y, x
     sec
     sbc tmp1
     clc
     adc #12
     cmp #24
-    bcs @en
+    bcs @en_skip
+    bra @hit
+@en_skip:
+    jmp @en
+@el_boss:
+    rep #$20
+    .a16
+    lda tmp_w1
+    sec
+    sbc tmp_w0
+    clc
+    adc #28
+    cmp #40
+    sep #$20
+    .a8
+    bcs @en_skip
+    lda ent_y, x
+    sec
+    sbc tmp1
+    clc
+    adc #28
+    cmp #40
+    bcs @en_skip
+@hit:
     ; Hit!
     ldy tmp_w2
     lda #0
@@ -1315,6 +1420,13 @@ hit_enemies_with_proj:
     bra @hit_done
 @normal_hit:
     dec ent_hp, x
+.if MECH_ABILITY = AB_CHARGE_SHOT
+    lda ent_hp, x
+    beq @nchg_done
+    dec ent_hp, x
+@nchg_done:
+.endif
+    lda ent_hp, x
     beq @normal_kill
 .if MECH_ENEMY_COMBAT
     jsr enemy_stagger
@@ -1325,6 +1437,14 @@ hit_enemies_with_proj:
 @normal_kill:
     stz ent_kind, x
     jsr add_score_10
+.if MECH_DROP_KILL
+    jsr add_score_10
+    lda hp
+    cmp #RULE_PLAYER_HP
+    bcs @drop_done
+    inc hp
+@drop_done:
+.endif
     lda #4
     jsr spc_play_sfx
 @hit_done:
@@ -1332,7 +1452,9 @@ hit_enemies_with_proj:
 @en:
     inx
     cpx #MAX_ENTS
-    bne @el
+    beq @el_done
+    jmp @el
+@el_done:
     rts
 
 ; Enemy bullets cannot damage their own side. Use full world coordinates.
@@ -1605,6 +1727,9 @@ update_entities:
     sta tmp_w0
     lda ent_x_hi, x
     sta tmp_w0+1
+    lda ent_kind, x
+    cmp #ENT_BOSS
+    beq @cp_boss
     rep #$20
     .a16
     lda tmp_w0
@@ -1623,6 +1748,27 @@ update_entities:
     adc #10
     cmp #20
     bcs @next
+    bra @cp_hurt
+@cp_boss:
+    rep #$20
+    .a16
+    lda tmp_w0
+    sec
+    sbc px_lo
+    clc
+    adc #26
+    cmp #36
+    sep #$20
+    .a8
+    bcs @next
+    lda ent_y, x
+    sec
+    sbc py_lo
+    clc
+    adc #26
+    cmp #36
+    bcs @next
+@cp_hurt:
     phx
     jsr hurt_player
     plx
@@ -2154,8 +2300,7 @@ render_sprites:
     lda #$04
     bra @p_tile
 @walk_f:
-    lda anim_t
-    and #$08
+    lda anim_p_fr
     beq @f0
     lda #$02
     bra @p_tile
@@ -2239,8 +2384,7 @@ render_sprites:
     beq @eboss
     cmp #ENT_FLYER
     beq @efly
-    lda anim_t
-    and #$10
+    lda anim_e_fr
     beq @w0
     lda #$08
     bra @wt

@@ -21,6 +21,28 @@
 | `$5000–$57FF` | 4 KB | BG2 64×32 split tilemap | `BG2SC = $51` |
 | `$6000–$7FFF` | 16 KB | OBJ 4bpp 16-tile-wide sheet | `OBSEL = $03` |
 
+## Mode 7 VRAM & HDMA Layout (`mode7-racer`)
+
+| Resource | Address / Channel | Purpose |
+| --- | --- | --- |
+| Interleaved map & pixels | `$0000–$3FFF` | 128×128 Mode 7 tilemap (low bytes) + 8bpp road/shoulder tiles 0–7 (high bytes; tile `0` mirrors tile `1` grass for `M7SEL = $C0` horizon fill) |
+| OBJ & 95-glyph 4bpp font | `$4000–$7FFF` | 16×16 car sprite + 8×8 HUD/story font at tiles `128..223` (`OBSEL = $02`, 224 OBJ tiles total) |
+| Horizon layer split | HDMA Ch 4 -> `TM` (`$212C`) | OBJ over sky (`$10`) for lines `0..55`, BG1 + OBJ (`$11`) below horizon |
+| Perspective scale | HDMA Ch 5/6 -> `M7A`/`M7D` | Mode-2 direct reciprocal scale `max(128, 32768 / (y - 32))`, activated strictly in VBlank NMI |
+| Sky gradient | HDMA Ch 7 -> `CGADD`/`CGDATA` | Per-scanline BGR555 sky stops (reloaded per stage theme during forced blank) |
+
+## Battery SRAM Layout (25 bytes at `$70:0000` LoROM / `$20:6000` HiROM)
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| `+0..+1` | 2 B | Magic `"S2"` (`$53`, `$32`; committed last; legacy 6-byte `"SN"` saves remain readable) |
+| `+2` | 1 B | `cur_level` (`< LEVEL_COUNT`) |
+| `+3..+4` | 2 B | `score_lo`, `score_hi` (16-bit LE) |
+| `+5..+20` | 16 B | `story_flags[0..15]` (128 story flags) |
+| `+21` | 1 B | `relics` (3-bit RPG relic mask) |
+| `+22` | 1 B | `keys` (carried keys) |
+| `+23..+24` | 2 B | `CRC-16/CCITT-FALSE` (poly `$1021`, init `$FFFF` over `+2..+22`) |
+
 ## SPC700 RAM Layout
 
 | Address | Purpose |

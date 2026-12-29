@@ -70,11 +70,12 @@ pub fn compile_track(lvl: &Level) -> Result<Track, String> {
 
 /// Avoid advertising unsupported combat or dialogue scripting in race specs.
 pub fn validate_spec(spec: &GameSpec) -> Result<(), String> {
-    if spec.mechanics.is_some() || spec.room_cols.is_some() || !spec.dialogues.is_empty()
+    if !spec.enemies.is_empty() || !spec.collectibles.is_empty()
+        || spec.mechanics.is_some() || spec.room_cols.is_some() || !spec.dialogues.is_empty()
         || !spec.cutscenes.is_empty() || !spec.endings.is_empty()
         || spec.stage_overrides.iter().any(|o| o.enemy_behavior.is_some() || o.enemy_hp.is_some()
             || o.pickup_goal.is_some() || o.drop_through.is_some()) {
-        return Err("mode7-racer supports theme/song/race_time_limit stage overrides, title and ending text, not combat mechanics or scripted dialogs".into());
+        return Err("mode7-racer supports theme/song/race_time_limit stage overrides, title and ending text, not combat mechanics, enemies/collectibles, or scripted dialogs".into());
     }
     if let Some(r) = &spec.rules {
         if r.lives.is_some() || r.player_hp.is_some() || r.player_mp.is_some()
@@ -99,12 +100,15 @@ pub fn time_limit(spec: &GameSpec, stage: usize, width: usize) -> u16 {
 }
 
 /// 8bpp Mode 7 pixel bytes, not planar 4bpp. Tile IDs match mode7_racer.s.
+/// Tile 0 mirrors tile 1 grass so M7SEL=$C0 fills beyond-map horizon lines seamlessly.
 pub fn road_tiles() -> Vec<u8> {
     let mut tiles = vec![0; 8 * 64];
     for y in 0..8 {
         for x in 0..8 {
             let i = y * 8 + x;
-            tiles[64 + i] = if (x + y * 3) % 7 == 0 { 34 } else { 33 };
+            let grass = if (x + y * 3) % 7 == 0 { 34 } else { 33 };
+            tiles[i] = grass;
+            tiles[64 + i] = grass;
             tiles[128 + i] = if (x * 3 + y) % 11 == 0 { 36 } else { 35 };
             tiles[192 + i] = if x < 2 { 33 } else if x < 5 { if y < 4 { 37 } else { 38 } } else { 35 };
             tiles[256 + i] = if x > 5 { 33 } else if x > 2 { if y < 4 { 37 } else { 38 } } else { 35 };

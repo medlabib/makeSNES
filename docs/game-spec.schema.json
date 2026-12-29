@@ -82,7 +82,17 @@
         }
       }
     },
-    "endings": { "type": "array" },
+    "endings": {
+      "type": "array", "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["text"],
+        "properties": {
+          "min_score_thousands": {"type": "integer", "minimum": 0, "maximum": 65},
+          "flag_req": {"type": "integer", "minimum": 0, "maximum": 127},
+          "text": {"type": "string", "minLength": 1, "maxLength": 240}
+        }
+      }
+    },
     "rules": { "$ref": "rules.schema.json" },
     "mechanics": { "$ref": "mechanics.schema.json" },
     "notes": { "type": "array", "items": { "type": "string" } }

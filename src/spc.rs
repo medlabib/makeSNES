@@ -736,6 +736,11 @@ fn bit_table_addr(_a: &SpcAsm) -> u16 {
 
 /// Compile BRR samples, directory, song tables, and SPC700 driver into uploadable RAM chunks.
 pub fn compile_spc(music: &CompiledMusic, echo_on: bool, echo_fb: u8) -> Result<CompiledSpc, String> {
+    compile_spc_with_pan(music, echo_on, echo_fb, true)
+}
+
+/// Compile SPC700 driver and song tables with configurable stereo panning (`false` = mono center).
+pub fn compile_spc_with_pan(music: &CompiledMusic, echo_on: bool, echo_fb: u8, stereo_pan: bool) -> Result<CompiledSpc, String> {
     let mut dir = Vec::with_capacity(16 * 4);
     let mut brr = Vec::new();
     for id in 0..13u8 {
@@ -760,8 +765,11 @@ pub fn compile_spc(music: &CompiledMusic, echo_on: bool, echo_fb: u8) -> Result<
         song_data[0x40 + n as usize] = (p >> 8) as u8;
     }
     let chan_srcn = [SMP_LEAD, SMP_HARM, SMP_PAD, SMP_BASS, SMP_ARP, SMP_KICK];
-    let chan_voll = [0x48u8, 0x26, 0x22, 0x4A, 0x1E, 0x42];
-    let chan_volr = [0x34u8, 0x3C, 0x2E, 0x4A, 0x30, 0x42];
+    let (chan_voll, chan_volr) = if stereo_pan {
+        ([0x48u8, 0x26, 0x22, 0x4A, 0x1E, 0x42], [0x34u8, 0x3C, 0x2E, 0x4A, 0x30, 0x42])
+    } else {
+        ([0x3Eu8, 0x31, 0x28, 0x4A, 0x27, 0x42], [0x3Eu8, 0x31, 0x28, 0x4A, 0x27, 0x42])
+    };
     let chan_adsr1 = [0xE6u8, 0xE6, 0xC8, 0xEE, 0xFF, 0xFF];
     let chan_adsr2 = [0x88u8, 0x8A, 0xE2, 0x6A, 0x8E, 0xE0];
     song_data[0x80..0x86].copy_from_slice(&chan_srcn);

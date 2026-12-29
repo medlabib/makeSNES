@@ -6,13 +6,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
-- Real native multi-phase boss HP, attack cadence, warning palette and HUD; bounded straight, aimed and spread projectile patterns. Orbit Lantern now has a three-phase guardian.
+## [0.2.0] - 2026-12-29
 
-- Native `mode7-racer` engine and Dawn Relay, hardware affine road projection, validated track authoring, vehicle handling, configurable leg clocks and timed campaign.
-- Scanline checks now count actual OAM 8×8/16×16 sizes and wrapped Y; smoke timing distinguishes intentional stage uploads.
+### Added
 
-- Native horizontal `shmup` engine with automatic column streaming, four-direction flight, held fire, enemy waves and a boss/collection completion gate.
-- Original Orbit Lantern two-stage showcase, deterministic starfield, ship and drone sprites, planner, schema, and replay support.
+- **Multi-phase boss encounters (P15)**: native `boss_runtime.inc` supporting up to 3 authored phases with independent HP and attack clocks, warning palette/HUD indicator, straight/aimed/3-way spread projectiles, and strict replay assertions (`boss_phase_mask`, `boss_shots`, `boss_attack_events`). Orbit Lantern now features a three-phase guardian duel.
+- **Interruptible ordinary-enemy combat (P16)**: opt-in `mechanics.enemy_combat` (`enemy_runtime.inc`) with windup/recovery/stagger states, telegraph palettes, dodgeable attacks, and full 16-bit world-X patrol boundaries.
+- **Deterministic checkpoints & encounter reachability (P17)**: key-budget reachability linting, platformer world-X checkpoints with full visible BG1 ring reload on teleport, and preserved brick round-trip regressions.
+- **Native RPG progression & procedural campaigns (P18–P20)**: opt-in `mechanics.progression` with relics (`rune`/`blade`/`ward`), switch-operated seals, shrines, MP economy, 25-byte CRC-16 `"S2"` stage-entry battery SRAM checkpoints (legacy `"SN"` readable), `Start+Select` title return, deterministic `campaign` export CLI + MCP `makesnes_level` spec mode (10 MCP tools), and `sweep` seed ranking with independently verified controller playtests.
+- **Native `mode7-racer` engine (`asm/mode7_racer.s`, `src/race.rs`) & Dawn Relay**: interleaved 128×128 Mode 7 VRAM map, HDMA perspective scale, horizon split, boost strips, off-road slowdown, and configurable leg clocks.
+- **Native horizontal `shmup` engine (`asm/shmup.inc`) & Orbit Lantern**: automatic column streaming, 4-direction flight, continuous fire, enemy waves, weaving skimmers, turrets, and final-arena crystal/boss gates.
+- **Showcase artifacts & CI gallery check**: refreshed `screenshot.png`, `preview.gif`, and strict `validation_report.md` for all 4 flagship showcases (`chrono_blade`, `aether_crown`, `orbit_lantern`, `dawn_relay`), plus automated CI verification of `showcase.html` and concurrency control on `release.yml`.
+
+### Fixed
+
+- **Mode 7 hardware safety**: removed mid-frame `jsr race_nmi` from forced-blank `race_setup` so `HDMAEN` and `INIDISP` activate strictly inside VBlank `nmi_fast`; set `M7SEL = $C0` and mirrored grass into Tile `0` to eliminate horizon wrapping onto the start-line checkerboard.
+- **32×32 `ENT_BOSS` hurtboxes & contact checks**: extended boss incoming hitboxes across `platformer.s`, `action_rpg.s` (sword and projectiles), and boss contact boxes in `platformer.s`/`shmup.inc`, while preserving single-hit phase integrity (`AB_CHARGE_SHOT` and `AB_SPIN_SLASH` bonus damage apply only to ordinary enemies).
+- **Compiler & runtime contract honesty**: wired `END_MIN_SC`, `RULE_WIN_THOUS`, `RULE_MOVE_SPEED`, `RULE_INVULN` (`difficulty`), `MECH_HEAL_PICKUP` in RPG, `MECH_DROP_KILL`, `MECH_ANIM_P`/`MECH_ANIM_E`, all 7 `MECH_ABILITY` variants, `CFG_MOSAIC` BG1+BG2 stage fade, `audio.stereo_pan` (`compile_spc_with_pan`), `tile_budget` and `CFG_SPRITE_BUDGET` enforcement, full `collectibles[]` validation, genre-specific `rules`/`room_cols`/`shmup` dialogue/`mode7-racer` enemy checks, `endings[].min_score_thousands <= 65`, and `audit_spec` using `pack_assets_for_genre`.
+- **Scanline & timing accuracy**: counted actual OAM 8×8/16×16 sizes and wrapped Y; separated intentional forced-blank stage uploads from rendered gameplay frame budgets.
 
 ## [0.1.0] - 2026-12-28
 

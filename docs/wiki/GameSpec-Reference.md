@@ -11,25 +11,25 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | `theme` | 1 of 8 themes | `"emerald"` | `emerald`, `glacier`, `cavern`, `volcano`, `starfield`, `twilight`, `citadel`, `sanctuary` |
 | `player` | `{ sprite, abilities }` | `knight` | Sprites: `knight`, `cat`, `mage`, `ranger`, `mech`, `ship`, `car` |
 | `enemies` | 1–4 enemy names | `["slime", "wisp"]` | Built-in enemy sprites |
-| `collectibles` | >= 1 item name | `["gem"]` | First entry sets stage item sprite |
+| `collectibles` | >= 1 item name (empty for `mode7-racer`) | `["gem"]` | All entries validated against built-in items; first entry sets stage item sprite |
 | `levels` | `1..=16` (LoROM) / `1..=32` (HiROM) | `3` | Campaign stage count |
 | `screens` | `2..=8` | `4` | Width per stage in 256px screens |
 | `mapper` | `"lorom"` \| `"hirom"` | `"lorom"` | FastROM `$30` (256 KB) or `$31` (512 KB) |
-| `sram` | bool | `true` | Enables 8 KB checksummed battery SRAM |
+| `sram` | bool | `true` | Enables 8 KB battery SRAM (25-byte CRC-16 `"S2"` stage-entry checkpoint; legacy `"SN"` readable) |
 | `seed` | u64 | `1` | Deterministic level generator seed |
-| `tile_budget` | `1..=512` | `512` | BG1 4bpp tile ceiling |
-| `sprite_budget` | `1..=128` | `128` | Hardware OAM slot ceiling |
-| `video` | `{ hdma_gradient, parallax, color_math, mosaic_transitions }` | all `true` | S-PPU Mode 1 feature flags |
-| `audio` | `{ echo_reverb, stereo_pan }` | all `true` | SPC700 stereo echo & pan flags |
+| `tile_budget` | `1..=512` | `512` | Enforced BG1 4bpp tile ceiling in build & audit |
+| `sprite_budget` | `1..=128` | `128` | Enforced hardware OAM slot ceiling (`CFG_SPRITE_BUDGET`) |
+| `video` | `{ hdma_gradient, parallax, color_math, mosaic_transitions }` | all `true` | S-PPU Mode 1 feature flags (`mosaic_transitions` fades BG1+BG2 on stage entry) |
+| `audio` | `{ echo_reverb, stereo_pan }` | all `true` | SPC700 echo reverb & stereo panning (`false` = mono centered voices) |
 | `level_themes` | `string[]` | `[]` | Optional per-stage theme list |
-| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, native `enemy_behavior` (generic E markers), and racer `race_time_limit` |
-| `room_cols` | `1..=4` | `None` | Multi-room dungeon columns (`action-rpg`) |
-| `rules` | `GameRules` | `None` | `difficulty`, `lives`, `player_hp`, `player_mp`, `win_score_thousands`, `gravity`, `jump_power`, `coyote_frames`, `jump_buffer_frames`, `dash_speed`, `speed_preset`, `magic_cost` |
-| `mechanics` | `Mechanics` | `None` | Genre-checked `ability`, `enemy_behavior`, `interaction`, `objective`, `animation`, `enemy_combat`, `boss_phases` |
+| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, native `enemy_behavior` (generic E markers), RPG `required_relics`, and racer `race_time_limit` |
+| `room_cols` | `1..=4` | `None` | Multi-room dungeon columns (`action-rpg` only) |
+| `rules` | `GameRules` | `None` | `difficulty` (invuln frames & racer grace), `lives`, `player_hp`, `player_mp`/`magic_cost` (`action-rpg` only), `win_score_thousands`, `gravity`/`jump_power`/`coyote_frames`/`jump_buffer_frames` (`platformer` only), `dash_speed` (`platformer`/`action-rpg`), `speed_preset` |
+| `mechanics` | `Mechanics` | `None` | Genre-checked `ability` (all 7 wired), `enemy_behavior`, `interaction` (`heal_on_pickup` & `drop_on_kill` in all Mode 1 engines), `objective`, `animation` (`player_ticks`/`enemy_ticks`), `enemy_combat`, `boss_phases`, `progression` |
 | `music` | `MusicSpec` | `None` | 8/16/32/64-step 6-channel SPC700 songs (`main`, `alt`, `boss`) + `echo` / `echo_feedback` |
-| `dialogues` | `DialogueEntry[]` | `[]` | Up to 16 entries with `room`, `flag_req`, `flag_set`, `speaker`, `text` |
+| `dialogues` | `DialogueEntry[]` | `[]` | Up to 16 entries with `room`, `flag_req`, `flag_set`, `speaker`, `text` (rejected in `shmup` and `mode7-racer`) |
 | `cutscenes` | `CutsceneBeat[]` | `[]` | Up to 16 inter-stage beats with `after_level`, optional `flag_req`, `speaker`, `song`, `flag_set`, `text` |
-| `endings` | `EndingVariant[]` | `[]` | Up to 8 conditional endings gated by `min_score_thousands` and `flag_req` |
+| `endings` | `EndingVariant[]` | `[]` | Up to 8 conditional endings gated by `min_score_thousands` (`0..=65`) and `flag_req` |
 
 > **Keyword note**: `spec::plan_from_idea` matches substrings deterministically (for example, `"knight"` contains `"night"`, selecting the `"twilight"` palette theme unless overridden explicitly in JSON).
 
