@@ -1062,3 +1062,89 @@ fn native_rpg_relic_switch_and_checkpoint_roundtrip() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn procedural_campaign_exports_and_native_quest() {
+    use makesnes::{campaign, mechanics, rules, validate};
+    let dir = makesnes::make_private_temp_dir("ms_procedural_quest").unwrap();
+    let mut sp = spec::plan_from_idea("emerald relic dungeon rpg", Some(1));
+    assert!(sp.mechanics.as_ref().unwrap().progression == Some(true));
+    sp.levels = 2;
+    sp.room_cols = Some(1);
+    sp.rules = Some(rules::GameRules { player_hp: Some(8), lives: Some(8), player_mp: Some(8), speed_preset: Some("normal".into()), ..Default::default() });
+    sp.mechanics.as_mut().unwrap().boss_phases = vec![
+        mechanics::BossPhase { hp: 1, attack_ticks: 40 },
+        mechanics::BossPhase { hp: 1, attack_ticks: 28 },
+    ];
+    let input_spec = dir.join("input.json");
+    let out_spec = dir.join("resolved.json");
+    let out_levels = dir.join("levels.json");
+    fs::write(&input_spec, serde_json::to_vec(&sp).unwrap()).unwrap();
+    assert!(bin().args(["campaign", "--spec"]).arg(&input_spec).args(["--spec-out"]).arg(&out_spec).args(["--levels-out"]).arg(&out_levels).status().unwrap().success());
+    let effective: spec::GameSpec = serde_json::from_str(&fs::read_to_string(&out_spec).unwrap()).unwrap();
+    let maps = level::parse_json_levels(&fs::read_to_string(&out_levels).unwrap()).unwrap();
+    let (expected, expected_maps) = campaign::generate(&sp).unwrap();
+    assert_eq!(maps, expected_maps);
+    assert_eq!(serde_json::to_value(&effective).unwrap(), serde_json::to_value(&expected).unwrap());
+    assert!(bin().args(["campaign", "--idea", "relic dungeon", "--seed", "1", "--spec-out"]).arg(dir.join("idea.json")).args(["--levels-out"]).arg(dir.join("idea-maps.json")).status().unwrap().success());
+    assert!(!bin().args(["campaign", "--spec-out"]).arg(&out_spec).args(["--levels-out"]).arg(&out_levels).status().unwrap().success());
+    assert!(!bin().args(["campaign", "--idea", "dungeon", "--spec-out"]).arg(&out_spec).args(["--levels-out"]).arg(&out_spec).status().unwrap().success());
+
+    let req = serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"makesnes_level","arguments":{"spec":sp}}});
+    let response: serde_json::Value = serde_json::from_str(&mcp::handle_message(&dir, &req.to_string()).unwrap()).unwrap();
+    let payload: serde_json::Value = serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(payload["spec"], serde_json::to_value(&effective).unwrap());
+    assert_eq!(level::parse_json_levels(&payload["levels"].to_string()).unwrap(), maps);
+    assert_eq!(payload["level_issues"].as_array().unwrap().len(), 0);
+
+    for mapper in ["lorom", "hirom"] {
+        sp.mapper = mapper.into();
+        let mut explicit = effective.clone();
+        explicit.mapper = mapper.into();
+        let built = build::build_rom(&sp, None, None, None, None).unwrap();
+        let exported = build::build_rom(&explicit, Some(&maps), None, None, None).unwrap();
+        assert_eq!(built.sha256, exported.sha256, "exported maps and rules must reproduce generated ROM");
+        assert!(built.level_issues.is_empty(), "{:?}", built.level_issues);
+        let rom = dir.join(format!("{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let input = |start, end, buttons: &[&str]| serde_json::json!({"start":start,"end":end,"buttons":buttons});
+        let run = |frames, inputs: &[serde_json::Value]| {
+            let replay = serde_json::from_value(serde_json::json!({"frames":frames,"sample_every":1,"inputs":inputs})).unwrap();
+            validate::run_replay(&rom, Some(&built.dbg), &replay, None).unwrap()
+        };
+        let initial = vec![input(22,26,&["start"]), input(42,46,&["a"]), input(60,155,&["right"]), input(175,179,&["a"])];
+        let mut blocked = initial.clone();
+        blocked.push(input(200,280,&["right"]));
+        let (m, trace, _) = run(295, &blocked);
+        assert_eq!(m.lag_total, 0);
+        assert!(trace.iter().any(|s| s.level == 0 && s.relics == 1 && s.stage_items >= 1));
+        assert!(trace.iter().any(|s| s.state == 1 && s.level == 1 && s.relics == 1 && s.px == 119 && s.switch_on == 0), "generated barrier was not enforced: {m:?}");
+        let x = trace.iter().find(|s| s.level == 1 && s.state == 1 && (92..=96).contains(&s.px)).expect("failed to reach switch column").frame;
+        let mut solved = initial;
+        solved.extend([
+            input(200,x,&["right"]), input(x+6,x+21,&["up"]), input(x+26,x+29,&["y"]),
+            input(x+36,x+51,&["down"]), input(x+58,x+122,&["right"]),
+        ]);
+        // Alternate sword and magic while moving and then hold the exit area.
+        for offset in (60..=220).step_by(16) {
+            solved.push(input(x+offset, x+offset+2, &["a","b"]));
+        }
+        let (mut m, mut trace, _) = run(x+250, &solved);
+        assert!(trace.iter().any(|s| s.level == 1 && s.switch_on == 1), "generated switch detour failed");
+        assert!(trace.iter().any(|s| s.level == 1 && s.relics == 7 && s.relic_goal == 7 && s.stage_items >= 2), "generated relic route did not satisfy gates");
+        if m.reached_state != 3 {
+            // The portal checks victory on overlap. If combat outlasts the
+            // approach, repeat the route and stop on the portal, not the wall.
+            let portal = trace.iter().find(|s| s.state == 1 && s.level == 1 && s.relics == 7 && (185..=191).contains(&s.px)).expect("portal never reached").frame;
+            let walk = solved.iter_mut().find(|v| v["start"].as_u64() == Some(u64::from(x+58))).unwrap();
+            walk["end"] = serde_json::json!(portal);
+            (m, trace, _) = run(x+250, &solved);
+        }
+        assert_eq!(m.reached_state, 3, "generated boss finale not completed: {m:?}, last sample {:?}", trace.last());
+        assert_eq!(m.boss_phase_mask, 3);
+        assert_eq!(m.lag_total, 0);
+        assert!(m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

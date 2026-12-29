@@ -197,24 +197,13 @@ pub fn build_rom(
     assets_override: Option<&AssetOverrides>,
     keep_source: Option<&Path>,
 ) -> Result<BuildOutput, String> {
-    spec.validate()?;
-
-    let levels: Vec<Level> = if let Some(lvls) = levels_override {
-        lvls.to_vec()
+    let (effective, levels) = if let Some(lvls) = levels_override {
+        spec.validate()?;
+        (spec.clone(), lvls.to_vec())
     } else {
-        (0..spec.levels as usize)
-            .map(|i| {
-                level::generate_campaign_level(
-                    &spec.genre,
-                    i,
-                    spec.levels as usize,
-                    spec.screens,
-                    spec.seed,
-                    spec.room_cols.unwrap_or(2),
-                )
-            })
-            .collect()
+        crate::campaign::generate(spec)?
     };
+    let spec = &effective;
     // Overrides determine the campaign length, but must still fit the mapper and WRAM layout.
     let max_levels = if spec.mapper == "hirom" { 32 } else { 16 };
     if levels.is_empty() || levels.len() > max_levels {

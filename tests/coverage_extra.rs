@@ -1028,3 +1028,103 @@ fn rpg_progression_authoring_and_switch_topology() {
     sp.stage_overrides[0].required_relics.clear();
     assert!(stage::validate_progression_levels(&sp, &[lv, later]).unwrap_err().contains("offered locally"));
 }
+
+#[test]
+fn generated_progression_campaign_contracts() {
+    use makesnes::campaign;
+    // Seed, length and room-count matrix: each stage must have a genuine
+    // route with its native relic and shard gates, not a metadata-only goal.
+    for seed in 0..8 {
+        for count in [1, 2, 3, 6] {
+            for rooms in 1..=4 {
+                let mut sp = spec::plan_from_idea("relic dungeon rpg", Some(seed));
+                sp.levels = count;
+                sp.room_cols = Some(rooms);
+                let (effective, maps) = campaign::generate(&sp).unwrap();
+                let (repeat, again) = campaign::generate(&sp).unwrap();
+                assert_eq!(maps, again);
+                assert_eq!(serde_json::to_value(&effective).unwrap(), serde_json::to_value(&repeat).unwrap());
+                let mut inventory = 0;
+                for (i, lv) in maps.iter().enumerate() {
+                    let required = stage::resolve_relic_goal(&effective, i);
+                    let goal = stage::resolve_stage_goal(&effective, i);
+                    assert_eq!(required, if i+1 == count as usize || i >= 2 { 7 } else if i == 1 { 3 } else { 1 });
+                    assert!(level::rpg_exit_route(lv, required & !inventory, goal));
+                    inventory |= required;
+                    assert_eq!(lv.width, rooms as usize * 16);
+                    assert!(lv.entities.len() <= 16);
+                    assert!(lv.entities.iter().all(|e| lv.get(e.x as usize, e.y as usize) == art::MT_EMPTY));
+                    assert!(lv.grid.contains(&art::MT_SHRINE));
+                    assert!(lv.grid.contains(&art::MT_DOOR), "optional chest/key cache absent");
+                    assert_eq!(lv.grid.contains(&art::MT_SEAL), i > 0 || count == 1);
+                    assert_eq!(lv.has_boss, i+1 == count as usize);
+                    assert!(level::lint_levels_with_goals(std::slice::from_ref(lv), "action-rpg", &[goal]).is_empty());
+                    assert_eq!(stage::resolve_enemy_hp(&effective, i), 1+i.min(2) as u8);
+                }
+                assert_eq!(inventory, 7);
+                assert!(effective.cutscenes.len() <= story::MAX_CUTSCENES);
+            }
+        }
+    }
+
+    // Authored rules, themes and story remain authoritative.
+    let mut sp = spec::plan_from_idea("citadel relic quest", Some(u64::MAX));
+    sp.mapper = "hirom".into();
+    sp.levels = 32;
+    sp.room_cols = Some(4);
+    sp.story_line = None;
+    sp.npc_text = None;
+    sp.ending_text = None;
+    sp.level_themes = vec!["emerald".into(), "volcano".into()];
+    let m = sp.mechanics.as_mut().unwrap();
+    m.objective = Some(mechanics::Objective::Collect(1));
+    m.enemy_behavior = Some(mechanics::EnemyBehavior::Guard);
+    sp.stage_overrides = vec![stage::StageOverride {
+        stage: 1, required_relics: vec![stage::Relic::Ward], pickup_goal: Some(2),
+        theme: Some("glacier".into()), enemy_hp: Some(5), enemy_behavior: Some(mechanics::EnemyBehavior::Wisp),
+        ..Default::default()
+    }];
+    sp.cutscenes = serde_json::from_value(serde_json::json!([{"after_level":0,"text":"An authored beginning."}])).unwrap();
+    let (effective, levels) = campaign::generate(&sp).unwrap();
+    assert_eq!(levels.len(), 32);
+    assert_eq!(effective.cutscenes, sp.cutscenes);
+    assert_eq!(effective.stage_overrides[0], sp.stage_overrides[0]);
+    assert_eq!(stage::resolve_stage_goal(&effective, 1), 1);
+    assert_eq!(stage::resolve_stage_theme(&effective, 1), "volcano");
+    assert_eq!(stage::resolve_stage_theme(&effective, 31), "sanctuary");
+    assert_eq!(stage::resolve_enemy_kind(&effective, 1), level::ENT_JUMPER);
+    assert!(effective.story_line.is_some() && effective.npc_text.is_some() && effective.ending_text.is_some());
+    sp.stage_overrides[0].pickup_goal = Some(99);
+    assert!(campaign::generate(&sp).unwrap_err().contains("no proven route"));
+    let standard = spec::plan_from_idea("classic action-rpg", Some(9));
+    let (same, maps) = campaign::generate(&standard).unwrap();
+    assert_eq!(serde_json::to_value(&standard).unwrap(), serde_json::to_value(&same).unwrap());
+    assert_eq!(maps[0], level::generate_campaign_level("action-rpg", 0, 3, 4, 9, 2));
+}
+
+#[test]
+fn relic_gates_and_pickups_require_one_joint_route() {
+    let mut lv = level::Level {
+        width: 16, height: 14, grid: vec![art::MT_GROUND_TOP; 16 * 14],
+        start: (2, 7), exit: (13, 7), has_boss: false,
+        entities: vec![level::EntitySpawn { kind: level::ENT_KEY, x: 3, y: 7 }],
+    };
+    for x in 1..15 { lv.set(x, 7, art::MT_EMPTY); }
+    lv.set(13, 7, art::MT_EXIT);
+    lv.set(9, 7, art::MT_DOOR);
+    lv.set(4, 6, art::MT_DOOR);
+    lv.set(4, 5, art::MT_RUNE);
+    lv.set(12, 7, art::MT_ITEM);
+    assert!(level::rpg_exit_route(&lv, 0, 1));
+    assert!(!level::rpg_exit_route(&lv, 1, 1));
+    lv.set(3, 6, art::MT_CHEST);
+    assert!(level::rpg_exit_route(&lv, 1, 2));
+
+    lv.grid.fill(art::MT_EMPTY);
+    lv.set(13, 7, art::MT_EXIT);
+    for x in 1..=11 {
+        lv.set(x, 3, art::MT_DOOR);
+        lv.set(x, 5, art::MT_CHEST);
+    }
+    assert!(!level::rpg_exit_route(&lv, 0, 0), "truncated search must not certify a route");
+}

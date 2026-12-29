@@ -14,6 +14,14 @@ pub enum Relic {
 }
 
 impl Relic {
+    pub fn tile(self) -> u8 {
+        match self {
+            Self::Rune => art::MT_RUNE,
+            Self::Blade => art::MT_BLADE,
+            Self::Ward => art::MT_WARD,
+        }
+    }
+
     pub fn bit(self) -> u8 {
         match self {
             Self::Rune => 1,

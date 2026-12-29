@@ -169,3 +169,43 @@ checkpoint, skipping the introduction. On progression RPGs, Start+Select
 returns to the title to abandon unsaved stage changes. Continue resets
 health, lives, MP and stage-local tiles/entities, including seals and shrines.
 Completing a Mode 1 campaign invalidates its checkpoint.
+
+### Procedural progression campaigns
+
+For a generated action-RPG, `mechanics.progression: true` now selects a
+deterministic campaign generator, not just a runtime switch. The idea planner
+enables it for RPG concepts mentioning a dungeon, relic, puzzle or progression.
+Examples:
+
+```sh
+makesnes build --idea "emerald relic dungeon RPG" --seed 77 -o quest.sfc
+makesnes campaign --idea "emerald relic dungeon RPG" --seed 77 \
+  --spec-out quest.json --levels-out quest-levels.json
+makesnes build --spec quest.json --levels quest-levels.json -o quest.sfc
+```
+
+The exported GameSpec contains the actual per-stage native rules and story
+cues. Its JSON map array retains exact tile IDs and entity ordering; recompiling
+both files reproduces the direct generated ROM. The MCP `makesnes_level` tool
+accepts a `spec` object and returns the resolved spec, exact JSON maps, human
+readable ASCII and topology issues. The older genre-only level generator is
+unchanged.
+
+The opening teaches Rune-based magic and a reachable shard goal; the next
+vault teaches Y-operated seals and grants the Blade; the later vaults combine
+seals, independent room keys and the Ward. Short campaigns compress the relic
+arc into the final vault. Required relics remain across exits. Seeded switches
+vary above/below the corridor; chests can unlock optional treasure nooks, and
+shrines provide recoveries. Later stages raise normal enemy HP to three and
+vary native patrols, guards, wisps, visuals and music. The planner includes
+telegraphed enemy combat and two native guardian phases.
+
+Explicit authored stage rules, level themes, global enemy behavior, collection
+objectives and cutscenes take precedence over generated defaults. Supplied
+level maps bypass procedural generation entirely. Before compiling a generated
+progression map, the bounded topology search requires **one exit-reaching
+state** with all locally required relics and the pickup quota. It rejects
+unproven routes, including search exhaustion, rather than treating mere item
+presence as playability. This is a tile-level proof, not a claim that every
+seed has been controller-playtested or that relics unlock new traversal
+physics.

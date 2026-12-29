@@ -21,3 +21,5 @@ description: Author 14-row SNES 16x16 metatile campaigns in ASCII or JSON for pl
 
 - **P17 generation:** teach with ground rewards and one-tile gaps, then combine optional ledges/springs, two-tile gaps and distinct enemy types. For RPGs, seal a passage with a single door and place its key or chest on the near side; do not leave an adjacent bypass. Use `--room-cols 1..4` or MCP `room_cols`.
 - **Topology QA:** exactly one P/X per ASCII stage; bounded key/door search considers spent keys, chests and reachable quota on the same exit route. Warnings are not pixel-level proofs. Replays should establish the locked route fails without a key and succeeds after collecting it.
+
+- **Procedural RPG progression:** for a dungeon/relic idea, use `makesnes campaign --idea "relic dungeon RPG" --spec-out quest.json --levels-out quest-levels.json`, then build with both outputs. The exact JSON preserves spawn order. Rune, Blade and Ward are native inventory gates; the seeded switch opens all linked seals. The generator proves a single resource-aware route with the required local relics and pickup quota. Keep manual designs authoritative and controller-test the final encounter.

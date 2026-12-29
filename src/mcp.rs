@@ -58,7 +58,7 @@ pub fn tool_definitions() -> Value {
             { "name": "makesnes_validate", "description": "Validate a .sfc ROM statically and with headless Mesen 2.1.1 (Mode 1, HDMA, SPC700 audio, OAM, cycles).", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "genre": { "type": "string" }, "strict": { "type": "boolean" } }, "required": ["rom"] } },
             { "name": "makesnes_preview", "description": "Capture a PNG screenshot or animated GIF from a .sfc ROM via Mesen 2.1.1.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "output": { "type": "string" }, "format": { "type": "string" }, "genre": { "type": "string" }, "frames": { "type": "integer" } }, "required": ["rom", "output"] } },
             { "name": "makesnes_story", "description": "Lint story graph or emit 28x4 word-wrapped dialog pages.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "wrap": { "type": "string" } } } },
-            { "name": "makesnes_level", "description": "Generate deterministic 14-row SNES ASCII campaign levels.", "inputSchema": { "type": "object", "properties": { "genre": { "type": "string" }, "levels": { "type": "integer" }, "screens": { "type": "integer" }, "seed": { "type": "integer" }, "room_cols": { "type": "integer", "minimum": 1, "maximum": 4 } }, "required": ["genre"] } },
+            { "name": "makesnes_level", "description": "Generate deterministic 14-row levels; pass a GameSpec to export exact maps and resolved native campaign rules.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "genre": { "type": "string" }, "levels": { "type": "integer" }, "screens": { "type": "integer" }, "seed": { "type": "integer" }, "room_cols": { "type": "integer", "minimum": 1, "maximum": 4 } }, "anyOf": [{"required": ["spec"]}, {"required": ["genre"]}] } },
             { "name": "makesnes_audit", "description": "Audit VRAM tile budgets, SPC700 BRR/song sizes, and story graph issues for a GameSpec.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" } }, "required": ["spec"] } },
             { "name": "makesnes_inspect", "description": "Inspect SNES internal header, checksum, mapper, SHA-256, and symbol counts.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" } }, "required": ["rom"] } },
             { "name": "makesnes_playtest", "description": "Run a targeted controller replay with assertions in headless Mesen 2.1.1.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "replay": { "type": "object" } }, "required": ["rom", "replay"] } }
@@ -163,6 +163,14 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
             Ok(json!({ "issues": story::analyze_story_graph(&sp) }))
         }
         "makesnes_level" => {
+            if let Some(value) = args.get("spec") {
+                let sp: spec::GameSpec = serde_json::from_value(value.clone()).map_err(crate::err_str)?;
+                let (effective, levels) = crate::campaign::generate(&sp)?;
+                let ascii = levels.iter().map(|l| l.to_ascii(&effective.genre)).collect::<Vec<_>>().join("---\n");
+                let goals = (0..levels.len()).map(|i| crate::stage::resolve_stage_goal(&effective, i)).collect::<Vec<_>>();
+                let issues = level::lint_levels_with_goals(&levels, &effective.genre, &goals);
+                return Ok(json!({ "spec": effective, "ascii": ascii, "levels": levels.iter().map(level::Level::to_json_value).collect::<Vec<_>>(), "level_issues": issues }));
+            }
             let genre = args["genre"].as_str().ok_or("missing 'genre'")?;
             if !["platformer", "action-rpg", "shmup", "mode7-racer"].contains(&genre) {
                 return Err(format!("unknown level genre '{genre}'"));

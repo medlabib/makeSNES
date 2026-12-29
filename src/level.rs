@@ -517,7 +517,7 @@ fn rpg_solid(tile: u8) -> bool {
     matches!(tile, art::MT_GROUND_TOP | art::MT_GROUND_FILL | art::MT_TREE | art::MT_WATER)
 }
 
-fn rpg_reachability(lvl: &Level) -> RpgReachability {
+fn rpg_reachability(lvl: &Level, required_relics: u8) -> RpgReachability {
     let start = lvl.start.1 as usize * lvl.width + lvl.start.0 as usize;
     let exit = lvl.exit.1 as usize * lvl.width + lvl.exit.0 as usize;
     let mut result = RpgReachability { any_reachable: vec![false; lvl.grid.len()], exit_pickups: None, truncated: false };
@@ -557,7 +557,10 @@ fn rpg_reachability(lvl: &Level) -> RpgReachability {
         let chests = lvl.grid.iter().zip(&visited).filter(|(t, v)| **v && **t == art::MT_CHEST).count();
         let keys = lvl.entities.iter().filter(|e| e.kind == ENT_KEY && visited[e.y as usize * lvl.width + e.x as usize]).count() + chests;
         let pickups = lvl.grid.iter().zip(&visited).filter(|(t, v)| **v && **t == art::MT_ITEM).count() + chests;
-        if visited[exit] {
+        let inventory = [crate::stage::Relic::Rune, crate::stage::Relic::Blade, crate::stage::Relic::Ward]
+            .iter().filter(|r| lvl.grid.iter().zip(&visited).any(|(&t, &v)| v && t == r.tile()))
+            .fold(0, |mask, r| mask | r.bit());
+        if visited[exit] && required_relics & !inventory == 0 {
             result.exit_pickups = Some(result.exit_pickups.unwrap_or(0).max(pickups));
         }
         if keys <= opened.len() { continue; }
@@ -575,6 +578,13 @@ fn rpg_reachability(lvl: &Level) -> RpgReachability {
         }
     }
     result
+}
+
+/// Prove a route with all required local relics AND its pickup quota in
+/// the same key-spending state. Exhausting the bounded search is not a proof.
+pub fn rpg_exit_route(lvl: &Level, required_relics: u8, goal: u8) -> bool {
+    let result = rpg_reachability(lvl, required_relics);
+    !result.truncated && result.exit_pickups.is_some_and(|n| n >= goal as usize)
 }
 
 /// Lint stages without a specified collection quota.
@@ -617,7 +627,7 @@ pub fn lint_levels_with_goals(levels: &[Level], genre: &str, goals: &[u8]) -> Ve
             if has_doors && !has_keys {
                 warn("locked doors present without a local key or chest".into());
             }
-            let route = rpg_reachability(lvl);
+            let route = rpg_reachability(lvl, 0);
             if route.truncated {
                 warn(format!("key/door topology search reached {RPG_SEARCH_STATES} states; reachability inconclusive"));
                 continue;

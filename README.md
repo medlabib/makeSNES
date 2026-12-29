@@ -78,6 +78,11 @@ cargo run -q -- build --spec game.json -o out.sfc \
 cargo run -q -- build --idea "aether crown dungeon rpg" --mapper hirom -o rpg.sfc \
   --validate --strict --screenshot rpg.png --report rpg_report.md
 
+# Export the exact generated dungeon maps and native campaign rules for editing
+cargo run -q -- campaign --idea "emerald relic dungeon RPG" --seed 77 \
+  --spec-out quest.json --levels-out quest-levels.json
+cargo run -q -- build --spec quest.json --levels quest-levels.json -o quest.sfc
+
 # Audit a 4bpp sprite PNG
 cargo run -q -- art examples/knight_sprite.png --audit-only
 

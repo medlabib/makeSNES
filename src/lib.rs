@@ -1,6 +1,7 @@
 pub mod art;
 pub mod art_gen;
 pub mod build;
+pub mod campaign;
 pub mod cli;
 pub mod hardware;
 pub mod iteration;

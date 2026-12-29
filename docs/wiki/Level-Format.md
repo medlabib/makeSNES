@@ -129,3 +129,10 @@ Use exactly one switch if the stage contains seals; do not author the
 runtime-only activated switch marker `s`. The reachability linter models
 switch activation and warns about unreachable relics. Relics are separate
 from the ordinary pickup quota and persist into subsequent stages.
+
+For a fully resolved generated RPG campaign, use `makesnes campaign --idea
+"relic dungeon RPG" --spec-out quest.json --levels-out quest-levels.json`.
+The exact JSON maps preserve native tile IDs and spawn order; ASCII is useful
+for visual editing but may normalize tile IDs and reorder entities. Keep the
+resolved GameSpec alongside edited maps so the exit's native relic and pickup
+requirements stay synchronized.

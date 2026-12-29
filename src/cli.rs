@@ -138,6 +138,19 @@ enum Commands {
         #[arg(long, short)]
         output: Option<PathBuf>,
     },
+    /// Export a resolved GameSpec and exact JSON maps from the campaign generator
+    Campaign {
+        #[arg(long, conflicts_with = "spec")]
+        idea: Option<String>,
+        #[arg(long, conflicts_with = "idea")]
+        spec: Option<PathBuf>,
+        #[arg(long)]
+        seed: Option<u64>,
+        #[arg(long)]
+        spec_out: PathBuf,
+        #[arg(long)]
+        levels_out: PathBuf,
+    },
     /// Start the sandboxed stdio JSON-RPC 2.0 MCP server
     Mcp {
         #[arg(long, default_value = ".")]
@@ -302,6 +315,27 @@ fn execute(cli: Cli) -> Result<i32, String> {
             } else {
                 print!("{txt}");
             }
+            Ok(0)
+        }
+        Commands::Campaign { idea, spec: spec_p, seed, spec_out, levels_out } => {
+            if spec_out == levels_out {
+                return Err("campaign spec and level outputs must be distinct".into());
+            }
+            let mut sp: spec::GameSpec = if let Some(p) = spec_p {
+                serde_json::from_str(&crate::read_text_bounded(&p, crate::MAX_TEXT_FILE_BYTES)?).map_err(crate::err_str)?
+            } else if let Some(i) = idea {
+                spec::plan_from_idea(&i, seed)
+            } else {
+                return Err("pass either --idea or --spec".into());
+            };
+            if let Some(seed) = seed { sp.seed = seed; }
+            let (effective, levels) = crate::campaign::generate(&sp)?;
+            let maps = levels.iter().map(level::Level::to_json_value).collect::<Vec<_>>();
+            crate::ensure_parent(&spec_out)?;
+            crate::ensure_parent(&levels_out)?;
+            fs::write(&spec_out, serde_json::to_string_pretty(&effective).unwrap() + "\n").map_err(crate::io_err)?;
+            fs::write(&levels_out, serde_json::to_string_pretty(&maps).unwrap() + "\n").map_err(crate::io_err)?;
+            println!("exported {} campaign stages", levels.len());
             Ok(0)
         }
         Commands::Mcp { root } => {
