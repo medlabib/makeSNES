@@ -1159,6 +1159,25 @@ pub fn pack_assets_for_genre(
         }
     }
 
+    if genre == "run-and-gun" {
+        // Four purpose-built 8x8 projectile tiles. Single tile projectiles
+        // leave the 16x16 team/enemy sprite budget intact.
+        obj_tiles.resize(100, [0; 32]);
+        for (i, mask) in [
+            ["........","........","...##...","..#++#..","..#++#..","...##...","........","........"],
+            ["........","..#..#..","..#..#..","..+..+..","..+..+..","..#..#..","..#..#..","........"],
+            ["...##...","...++...","...++...","...++...","...++...","...++...","...##...","........"],
+            ["........","...##...","..#++#..",".#++++#.",".#++++#.","..#++#..","...##...","........"],
+        ].iter().enumerate() {
+            let mut px = [0; 64];
+            for (y,row) in mask.iter().enumerate() {
+                for (x,b) in row.bytes().enumerate() {
+                    px[y*8+x] = match b { b'#' => 8, b'+' => 15, _ => 0 };
+                }
+            }
+            obj_tiles[96+i] = crate::tile::encode_4bpp_tile(&px);
+        }
+    }
     if genre == "mode7-racer" {
         obj_tiles.resize(224, [0; 32]);
         for code in 32u8..=126 {

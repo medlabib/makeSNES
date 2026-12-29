@@ -1,4 +1,4 @@
-# Native vertical run-and-gun (P22)
+# Native vertical run-and-gun (P22–P23)
 
 Build an original two-stage cartridge using the deterministic planner:
 
@@ -9,8 +9,14 @@ makesnes level --genre run-and-gun --levels 2 --screens 3 -o levels.txt
 makesnes preview iron.sfc --genre run-and-gun -o iron.png
 ```
 
-D-pad moves and sets eight-direction aim; A or X fires the pulse weapon.
-Start begins a new game; B continues a saved stage-entry checkpoint from the title.
+Each controller uses D-pad for eight-direction movement/aim, A or X to fire,
+and Y to cycle Pulse, Twin, and Lance (P/T/L in the HUD). Press Start on
+controller 1 for solo or on controller 2 for simultaneous co-op. B on
+either controller resumes the saved stage-entry checkpoint in that mode.
+Players have separate lives, HP, weapons, aim, and cooldowns; score and stage
+progress are shared. The camera waits for the trailing player, and extraction
+requires every living teammate within 24 pixels (a fallen teammate cannot
+block the survivor).
 Destroy sentries for points and step onto the extraction marker to advance. The
 camera follows northward progress, never autoscrolls, and does not scroll backward.
 A lost health bar costs one life; all lives lost ends the run.
@@ -28,10 +34,12 @@ unsupported entities, pickups, routes that require retreat behind the camera, an
 
 Native rules: lives, health, movement speed and difficulty-dependent invulnerability;
 stage overrides: theme, song, enemy HP. Up to eight stages fit in the LoROM level
-bank. P22 has a fixed player weapon, three player-projectile slots and one reserved
-enemy-projectile slot. It has no co-op, pickups, bosses, or scripted intermissions yet.
-The 12-enemy cap plus four projectiles and one player bounds worst-case OBJ usage
-to 17 16×16 sprites (34 tiles) on a single scanline.
+bank. P23 reserves two projectile slots per player and two for hostile shots.
+Pulse fires a single bolt; Twin fires two divergent bolts; Lance is faster and
+deals two damage. It has no pickups, bosses, or scripted intermissions yet.
+The 12-enemy cap plus two players (14 large sprites) and six 8×8
+projectiles bounds worst-case OBJ usage to 34 tiles on any scanline.
+The minimum declared sprite budget is 20.
 
 The compiler and ROM use the same original art, music and hardware runtime as the
 other genres, and the controller-driven regression checks actual ring uploads,

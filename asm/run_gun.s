@@ -18,6 +18,42 @@ rg_scroll_delta = $BA
 rg_ey        = $BB
 rg_shot_slot = $BD ; word
 rg_uploads   = $BF
+; P23 independent controller/player state. DP cleared by shared reset.
+rg_p2_x      = $C0
+rg_p2_y      = $C1
+rg_p2_hp     = $C2
+rg_p2_lives  = $C3
+rg_p2_inv    = $C4
+rg_p2_cd     = $C5
+rg_p2_aim_x  = $C6
+rg_p2_aim_y  = $C7
+rg_p2_weapon = $C8
+rg_p2_shots  = $C9
+rg_weapon    = $CA
+rg_active    = $CB
+rg_coop      = $CC
+rg_input     = $CD ; word
+rg_new       = $CF ; word
+rg_p1_up     = $D1
+rg_p2_up     = $D2
+rg_target_x  = $D3
+rg_target_y  = $D4
+rg_end_slot  = $D5 ; word
+rg_hit       = $D7
+rg_probe_x   = $D8
+rg_probe_y   = $D9
+rg_weapon_mask1 = $DA
+rg_weapon_mask2 = $DB
+rg_p1_shots  = $DC
+; Dedicated six-slot projectile pool (4 friendly, 2 hostile); each is 8x8.
+RG_PROJS     = 6
+rg_proj_act  = $0F00
+rg_proj_x    = $0F06
+rg_proj_y    = $0F0C
+rg_proj_vx   = $0F12
+rg_proj_vy   = $0F18
+rg_proj_dmg  = $0F1E
+rg_proj_type = $0F24
 RG_ROW_BUF   = COL_BUF_L
 
 .segment "CODE"
@@ -44,6 +80,7 @@ frame_logic_start:
     jmp @title
 :
     lda joy1_new+1
+    ora joy2_new+1
     and #$10
     bne :+
     jmp main_loop
@@ -51,11 +88,19 @@ frame_logic_start:
     jsr rg_title
     jmp main_loop
 @title:
+    stz rg_coop
+    lda joy2_new+1
+    and #$10
+    beq :+
+    inc rg_coop
+    jmp @new
+:
     lda joy1_new+1
     and #$10
     bne :+
     jmp @continue
 :
+@new:
     stz cur_level
     jsr sram_reset_progress
     jmp @start
@@ -64,21 +109,40 @@ frame_logic_start:
     bne :+
     jmp main_loop
 :
+    lda joy2_new+1
+    and #$80
+    beq :+
+    inc rg_coop
+    jmp @resume
+:
     lda joy1_new+1
     and #$80
     bne :+
     jmp main_loop
 :
+@resume:
     jsr sram_restore
 @start:
     lda #RULE_LIVES
     sta lives
+    stz rg_p2_lives
+    lda rg_coop
+    beq :+
+    lda #RULE_LIVES
+    sta rg_p2_lives
+:
+    stz rg_weapon
+    stz rg_p2_weapon
+    stz rg_weapon_mask1
+    stz rg_weapon_mask2
+    stz rg_p1_shots
+    stz rg_p2_shots
     stz shots_fired
     jsr rg_start_stage
     jmp main_loop
 @play:
-    jsr rg_move
-    jsr rg_fire
+    jsr rg_players
+    jsr rg_scroll
     jsr rg_enemies
     jsr rg_projectiles
     lda state
@@ -88,13 +152,8 @@ frame_logic_start:
 :
     jsr rg_render
     jsr rg_hud
-    lda px_lo
-    sta tmp0
-    lda py_lo
-    sta tmp1
-    jsr rg_tile
-    cmp #MT_EXIT
-    beq :+
+    jsr rg_extraction
+    bcs :+
     jmp main_loop
 :
     ; The authored exit is in the penultimate world row; contact extracts.
@@ -138,14 +197,20 @@ rg_title:
     sta tmp1
     jsr bg3_puts_centered
     ldx #.loword(RG_START)
-    lda #15
+    lda #14
+    jsr rg_center
+    ldx #.loword(RG_COOP)
+    lda #16
+    jsr rg_center
+    ldx #.loword(RG_CONTROLS)
+    lda #18
     jsr rg_center
     lda sram_valid
     bne :+
     jmp @done
 :
     ldx #.loword(RG_CONTINUE)
-    lda #17
+    lda #20
     jsr rg_center
 @done:
     rts
@@ -165,6 +230,15 @@ rg_start_stage:
     sta state
     lda #RULE_PLAYER_HP
     sta hp
+    sta rg_p2_hp
+    lda lives
+    bne :+
+    stz hp
+:
+    lda rg_p2_lives
+    bne :+
+    stz rg_p2_hp
+:
     jsr rg_load_stage
     jsr bg3_clear
     jsr rg_hud
@@ -192,9 +266,14 @@ level_force_blank:
     stz invuln_t
     stz fire_cd
     stz rg_aim_x
+    stz rg_p2_aim_x
+    stz rg_p2_inv
+    stz rg_p2_cd
+    stz rg_active
     stz rg_uploads
     lda #$FF
     sta rg_aim_y
+    sta rg_p2_aim_y
     ldx #0
 @clear:
     stz ent_kind,x
@@ -205,9 +284,9 @@ level_force_blank:
 :
     ldx #0
 @clear_p:
-    stz proj_act,x
+    stz rg_proj_act,x
     inx
-    cpx #MAX_PROJ
+    cpx #RG_PROJS
     beq :+
     jmp @clear_p
 :
@@ -273,7 +352,30 @@ level_force_blank:
     beq :+
     jmp @copy
 :
-
+    lda py_lo
+    sta rg_p2_y
+    sta tmp1
+    lda px_lo
+    sta rg_p2_x
+    clc
+    adc #16
+    sta tmp0
+    jsr rg_solid
+    bcs :+
+    jmp @spawn2
+:
+    lda px_lo
+    sec
+    sbc #16
+    sta tmp0
+    jsr rg_solid
+    bcc :+
+    jmp @spawned2
+:
+@spawn2:
+    lda tmp0
+    sta rg_p2_x
+@spawned2:
     lda cur_level
     tax8
     lda f:STAGE_ENT_CNT,x
@@ -510,15 +612,135 @@ rg_solid:
     sec
     rts
 
+ ; Swap player contexts only inside main-loop game logic; NMI does not
+; consume these fields. P1 is always restored before the frame completes.
+rg_swap:
+    lda px_lo
+    pha
+    lda rg_p2_x
+    sta px_lo
+    pla
+    sta rg_p2_x
+    lda py_lo
+    pha
+    lda rg_p2_y
+    sta py_lo
+    pla
+    sta rg_p2_y
+    lda hp
+    pha
+    lda rg_p2_hp
+    sta hp
+    pla
+    sta rg_p2_hp
+    lda lives
+    pha
+    lda rg_p2_lives
+    sta lives
+    pla
+    sta rg_p2_lives
+    lda invuln_t
+    pha
+    lda rg_p2_inv
+    sta invuln_t
+    pla
+    sta rg_p2_inv
+    lda fire_cd
+    pha
+    lda rg_p2_cd
+    sta fire_cd
+    pla
+    sta rg_p2_cd
+    lda rg_aim_x
+    pha
+    lda rg_p2_aim_x
+    sta rg_aim_x
+    pla
+    sta rg_p2_aim_x
+    lda rg_aim_y
+    pha
+    lda rg_p2_aim_y
+    sta rg_aim_y
+    pla
+    sta rg_p2_aim_y
+    lda rg_weapon
+    pha
+    lda rg_p2_weapon
+    sta rg_weapon
+    pla
+    sta rg_p2_weapon
+    lda rg_active
+    eor #1
+    sta rg_active
+    rts
+
+rg_players:
+    stz rg_p1_up
+    stz rg_p2_up
+    lda lives
+    bne :+
+    jmp @p2
+:
+    rep #$20
+    .a16
+    lda joy1_cur
+    sta rg_input
+    lda joy1_new
+    sta rg_new
+    sep #$20
+    .a8
+    jsr rg_move
+    lda rg_dy
+    sta rg_p1_up
+    jsr rg_select_weapon
+    jsr rg_fire
+@p2:
+    lda rg_p2_lives
+    bne :+
+    jmp @done
+:
+    jsr rg_swap
+    rep #$20
+    .a16
+    lda joy2_cur
+    sta rg_input
+    lda joy2_new
+    sta rg_new
+    sep #$20
+    .a8
+    jsr rg_move
+    lda rg_dy
+    sta rg_p2_up
+    jsr rg_select_weapon
+    jsr rg_fire
+    jsr rg_swap
+@done:
+    rts
+
+rg_select_weapon:
+    lda rg_new+1
+    and #$40
+    bne :+
+    jmp @done
+:
+    inc rg_weapon
+    lda rg_weapon
+    cmp #3
+    bcs :+
+    jmp @done
+:
+    stz rg_weapon
+@done:
+    rts
+
 rg_move:
     stz rg_dx
     stz rg_dy
-    stz rg_scroll_delta
     lda invuln_t
     beq :+
     dec invuln_t
 :
-    lda joy1_cur+1
+    lda rg_input+1
     and #$03
     cmp #$01
     bne :+
@@ -528,7 +750,7 @@ rg_move:
     bne :+
     dec rg_dx
 :
-    lda joy1_cur+1
+    lda rg_input+1
     and #$0C
     cmp #$04
     bne :+
@@ -568,42 +790,118 @@ rg_move:
     adc rg_dy
     cmp #16
     bcs :+
-    jmp @scroll
+    jmp @next
 :
     sta tmp1
     jsr rg_solid
     bcc :+
-    jmp @scroll
+    jmp @next
 :
     lda tmp1
     sta py_lo
-@scroll:
-    lda rg_dy
-    bmi :+
-    jmp @next
+@next:
+    dec rg_steps
+    beq :+
+    jmp @step
 :
-    lda py_lo
-    cmp #96
-    bcc :+
-    jmp @next
-:
+@done:
+    rts
+
+; Follow the leading living player while preserving space for the trailing
+; player. Apply the same coordinate change to both players and all shots.
+rg_scroll:
+    stz rg_scroll_delta
+    lda #RULE_MOVE_SPEED
+    sta rg_steps
+@step:
     lda cam_y_lo
     ora cam_y_hi
     bne :+
-    jmp @next
+    jmp @row
 :
+    lda lives
+    bne :+
+    jmp @lead2
+:
+    lda py_lo
+    cmp #200
+    bcc :+
+    jmp @row
+:
+    lda rg_p1_up
+    bmi :+
+    jmp @lead2
+:
+    lda py_lo
+    cmp #96
+    bcs :+
+    jmp @check2
+:
+@lead2:
+    lda rg_p2_lives
+    bne :+
+    jmp @row
+:
+    lda rg_p2_up
+    bmi :+
+    jmp @row
+:
+    lda rg_p2_y
+    cmp #96
+    bcc :+
+    jmp @row
+:
+@check2:
+    lda rg_p2_lives
+    bne :+
+    jmp @advance
+:
+    lda rg_p2_y
+    cmp #200
+    bcc :+
+    jmp @row
+:
+@advance:
     rep #$20
     .a16
     dec cam_y_lo
     inc cam_x_lo
     sep #$20
     .a8
+    lda lives
+    beq :+
     inc py_lo
+:
+    lda rg_p2_lives
+    beq :+
+    inc rg_p2_y
+:
     inc rg_scroll_delta
-@next:
     dec rg_steps
     beq :+
     jmp @step
+:
+@row:
+    ldx #0
+@shots:
+    lda rg_proj_act,x
+    bne :+
+    jmp @next
+:
+    lda rg_proj_y,x
+    clc
+    adc rg_scroll_delta
+    cmp #208
+    bcc :+
+    stz rg_proj_act,x
+    jmp @next
+:
+    sta rg_proj_y,x
+@next:
+    inx
+    cpx #RG_PROJS
+    beq :+
+    jmp @shots
 :
     rep #$20
     .a16
@@ -625,8 +923,72 @@ rg_move:
 @done:
     rts
 
-; A/X held fires along the eight-way facing. Three player slots, one
-; independently reserved enemy projectile slot.
+; Stage advances when a living player touches extraction and a living
+; teammate is nearby. A fallen teammate does not softlock the survivor.
+rg_extraction:
+    lda lives
+    bne :+
+    jmp @check2
+:
+    lda px_lo
+    sta tmp0
+    lda py_lo
+    sta tmp1
+    jsr rg_tile
+    cmp #MT_EXIT
+    bne :+
+    jmp @near
+:
+@check2:
+    lda rg_p2_lives
+    bne :+
+    jmp @no
+:
+    lda rg_p2_x
+    sta tmp0
+    lda rg_p2_y
+    sta tmp1
+    jsr rg_tile
+    cmp #MT_EXIT
+    beq :+
+    jmp @no
+:
+@near:
+    lda lives
+    bne :+
+    jmp @yes
+:
+    lda rg_p2_lives
+    bne :+
+    jmp @yes
+:
+    lda px_lo
+    sec
+    sbc rg_p2_x
+    clc
+    adc #24
+    cmp #49
+    bcc :+
+    jmp @no
+:
+    lda py_lo
+    sec
+    sbc rg_p2_y
+    clc
+    adc #24
+    cmp #49
+    bcc :+
+    jmp @no
+:
+@yes:
+    sec
+    rts
+@no:
+    clc
+    rts
+
+; Y cycles Pulse (single), Twin (two divergent bolts) and Lance (fast,
+; two damage). Each player owns two slots; enemies can never starve them.
 rg_fire:
     lda fire_cd
     bne :+
@@ -635,45 +997,134 @@ rg_fire:
     dec fire_cd
     rts
 @check:
-    lda joy1_cur
+    lda rg_input
     and #$C0
     bne :+
     jmp @done
 :
     ldx #0
-@find:
-    lda proj_act,x
-    bne :+
-    jmp @spawn
+    lda rg_active
+    beq :+
+    ldx #2
 :
-    inx
-    cpx #3
+    lda rg_weapon
+    cmp #1
     beq :+
     jmp @find
 :
+    lda rg_proj_act,x
+    ora rg_proj_act+1,x
+    beq :+
+    jmp @done
+:
+    jsr rg_spawn_shot
+    lda rg_aim_y
+    bne :+
+    jmp @fan_y
+:
+    dec rg_proj_vx,x
+    dec rg_proj_vx,x
+    inx
+    jsr rg_spawn_shot
+    inc rg_proj_vx,x
+    inc rg_proj_vx,x
+    jmp @fired
+@fan_y:
+    dec rg_proj_vy,x
+    dec rg_proj_vy,x
+    inx
+    jsr rg_spawn_shot
+    inc rg_proj_vy,x
+    inc rg_proj_vy,x
+    jmp @fired
+@find:
+    lda rg_proj_act,x
+    bne :+
+    jmp @single
+:
+    inx
+    lda rg_proj_act,x
+    beq :+
+    jmp @done
+:
+@single:
+    jsr rg_spawn_shot
+@fired:
+    lda rg_weapon
+    tax8
+    lda f:RG_COOLDOWN,x
+    sta fire_cd
+    lda f:RG_BIT,x
+    pha
+    lda rg_active
+    beq :+
+    jmp @mask2
+:
+    pla
+    ora rg_weapon_mask1
+    sta rg_weapon_mask1
+    jmp @sound
+@mask2:
+    pla
+    ora rg_weapon_mask2
+    sta rg_weapon_mask2
+@sound:
+    lda #2
+    jmp spc_play_sfx
 @done:
     rts
-@spawn:
-    lda #12
-    sta fire_cd
+
+rg_spawn_shot:
     lda #1
-    sta proj_act,x
-    stz proj_from_e,x
+    sta rg_proj_act,x
+    sta rg_proj_dmg,x
+    lda rg_weapon
+    sta rg_proj_type,x
     lda px_lo
-    sta proj_x_lo,x
+    sta rg_proj_x,x
     lda py_lo
-    sta proj_y,x
+    sta rg_proj_y,x
     lda rg_aim_x
     asl a
     asl a
-    sta proj_vx,x
+    sta rg_proj_vx,x
     lda rg_aim_y
     asl a
     asl a
-    sta proj_vy,x
-    inc shots_fired
+    sta rg_proj_vy,x
+    lda rg_weapon
+    cmp #2
+    beq :+
+    jmp @count
+:
     lda #2
-    jmp spc_play_sfx
+    sta rg_proj_dmg,x
+    lda rg_aim_x
+    asl a
+    clc
+    adc rg_aim_x
+    asl a
+    sta rg_proj_vx,x
+    lda rg_aim_y
+    asl a
+    clc
+    adc rg_aim_y
+    asl a
+    sta rg_proj_vy,x
+@count:
+    inc shots_fired
+    lda rg_active
+    beq :+
+    jmp @p2
+:
+    inc rg_p1_shots
+    rts
+@p2:
+    inc rg_p2_shots
+    rts
+
+RG_COOLDOWN: .byte 12,20,18
+RG_BIT: .byte 1,2,4
 
 ; Convert enemy world Y (hi:lo) to screen Y. Carry set if outside viewport.
 rg_visible:
@@ -690,7 +1141,106 @@ rg_visible:
     sta rg_ey
     rts
 
+ ; Target either living player, alternating when both are alive.
+rg_target:
+    lda lives
+    bne :+
+    jmp @p2
+:
+    lda rg_p2_lives
+    bne :+
+    jmp @p1
+:
+    lda frame
+    and #$20
+    beq :+
+    jmp @p2
+:
+@p1:
+    lda px_lo
+    sta rg_target_x
+    lda py_lo
+    sta rg_target_y
+    rts
+@p2:
+    lda rg_p2_x
+    sta rg_target_x
+    lda rg_p2_y
+    sta rg_target_y
+    rts
+
+; Check probe against both living players. P1 and P2 each take independent
+; contact damage. Carry records overlap, even during invulnerability.
+rg_probe_players:
+    stz rg_hit
+    lda lives
+    bne :+
+    jmp @p2
+:
+    lda rg_probe_x
+    sec
+    sbc px_lo
+    clc
+    adc #12
+    cmp #24
+    bcc :+
+    jmp @p2
+:
+    lda rg_probe_y
+    sec
+    sbc py_lo
+    clc
+    adc #12
+    cmp #24
+    bcc :+
+    jmp @p2
+:
+    inc rg_hit
+    phx
+    jsr rg_hurt
+    plx
+@p2:
+    lda rg_p2_lives
+    bne :+
+    jmp @done
+:
+    lda rg_probe_x
+    sec
+    sbc rg_p2_x
+    clc
+    adc #12
+    cmp #24
+    bcc :+
+    jmp @done
+:
+    lda rg_probe_y
+    sec
+    sbc rg_p2_y
+    clc
+    adc #12
+    cmp #24
+    bcc :+
+    jmp @done
+:
+    inc rg_hit
+    phx
+    jsr rg_swap
+    jsr rg_hurt
+    jsr rg_swap
+    plx
+@done:
+    lda rg_hit
+    bne :+
+    jmp @no
+:
+    sec
+    rts
+@no:
+    clc
+    rts
+
 rg_enemies:
+    jsr rg_target
     ldx #0
 @loop:
     lda ent_kind,x
@@ -712,7 +1262,7 @@ rg_enemies:
     jmp @contact
 :
     lda ent_x_lo,x
-    cmp px_lo
+    cmp rg_target_x
     bne :+
     jmp @contact
 :
@@ -735,27 +1285,10 @@ rg_enemies:
     sta ent_x_lo,x
 @contact:
     lda ent_x_lo,x
-    sec
-    sbc px_lo
-    clc
-    adc #12
-    cmp #24
-    bcc :+
-    jmp @shoot
-:
+    sta rg_probe_x
     lda rg_ey
-    sec
-    sbc py_lo
-    clc
-    adc #12
-    cmp #24
-    bcc :+
-    jmp @shoot
-:
-    phx
-    jsr rg_hurt
-    plx
-@shoot:
+    sta rg_probe_y
+    jsr rg_probe_players
     lda ent_kind,x
     cmp #ENT_TURRET
     beq :+
@@ -766,16 +1299,24 @@ rg_enemies:
     beq :+
     jmp @next
 :
-    lda proj_act+3
+    ldy #4
+    lda rg_proj_act,y
+    bne :+
+    jmp @shoot
+:
+    iny
+    lda rg_proj_act,y
     beq :+
     jmp @next
 :
+@shoot:
     lda #1
-    sta proj_act+3
-    sta proj_from_e+3
+    sta rg_proj_act,y
+    lda #3
+    sta rg_proj_type,y
     lda ent_x_lo,x
-    sta proj_x_lo+3
-    cmp px_lo
+    sta rg_proj_x,y
+    cmp rg_target_x
     bne :+
     jmp @still
 :
@@ -790,10 +1331,10 @@ rg_enemies:
 @still:
     lda #0
 @evx:
-    sta proj_vx+3
+    sta rg_proj_vx,y
     lda rg_ey
-    sta proj_y+3
-    cmp py_lo
+    sta rg_proj_y,y
+    cmp rg_target_y
     bcs :+
     jmp @edown
 :
@@ -802,7 +1343,7 @@ rg_enemies:
 @edown:
     lda #2
 @evy:
-    sta proj_vy+3
+    sta rg_proj_vy,y
 @next:
     inx
     cpx #MAX_ENTS
@@ -814,52 +1355,37 @@ rg_enemies:
 rg_projectiles:
     ldx #0
 @loop:
-    lda proj_act,x
+    lda rg_proj_act,x
     bne :+
     jmp @next
 :
-    lda proj_x_lo,x
+    lda rg_proj_x,x
     clc
-    adc proj_vx,x
-    sta proj_x_lo,x
+    adc rg_proj_vx,x
+    sta rg_proj_x,x
     sta tmp0
-    lda proj_y,x
+    lda rg_proj_y,x
     clc
-    adc rg_scroll_delta
-    clc
-    adc proj_vy,x
-    sta proj_y,x
+    adc rg_proj_vy,x
+    sta rg_proj_y,x
     sta tmp1
     jsr rg_solid
     bcc :+
     jmp @remove
 :
-    cpx #3
-    beq :+
+    cpx #4
+    bcs :+
     jmp @hit_enemy
 :
-    lda proj_x_lo,x
-    sec
-    sbc px_lo
-    clc
-    adc #12
-    cmp #24
+    lda rg_proj_x,x
+    sta rg_probe_x
+    lda rg_proj_y,x
+    sta rg_probe_y
+    jsr rg_probe_players
     bcc :+
-    jmp @next
-:
-    lda proj_y,x
-    sec
-    sbc py_lo
-    clc
-    adc #12
-    cmp #24
-    bcc :+
-    jmp @next
-:
-    phx
-    jsr rg_hurt
-    plx
     jmp @remove
+:
+    jmp @next
 @hit_enemy:
     stx rg_shot_slot
     ldx #0
@@ -875,7 +1401,7 @@ rg_projectiles:
     ldy rg_shot_slot
     lda ent_x_lo,x
     sec
-    sbc proj_x_lo,y
+    sbc rg_proj_x,y
     clc
     adc #12
     cmp #24
@@ -884,17 +1410,26 @@ rg_projectiles:
 :
     lda rg_ey
     sec
-    sbc proj_y,y
+    sbc rg_proj_y,y
     clc
     adc #12
     cmp #24
     bcc :+
     jmp @other
 :
-    dec ent_hp,x
-    beq :+
-    jmp @hit
+    lda ent_hp,x
+    sec
+    sbc rg_proj_dmg,y
+    bcs :+
+    jmp @killed
 :
+    bne :+
+    jmp @killed
+:
+    sta ent_hp,x
+    jmp @hit
+@killed:
+    stz ent_hp,x
     stz ent_kind,x
     inc stage_items
     rep #$20
@@ -919,10 +1454,10 @@ rg_projectiles:
     ldx rg_shot_slot
     jmp @next
 @remove:
-    stz proj_act,x
+    stz rg_proj_act,x
 @next:
     inx
-    cpx #MAX_PROJ
+    cpx #RG_PROJS
     beq :+
     jmp @loop
 :
@@ -932,6 +1467,10 @@ rg_hurt:
     lda state
     cmp #ST_PLAY
     beq :+
+    jmp @done
+:
+    lda lives
+    bne :+
     jmp @done
 :
     lda invuln_t
@@ -954,6 +1493,10 @@ rg_hurt:
     sta hp
     rts
 @over:
+    lda rg_p2_lives
+    beq :+
+    jmp @done
+:
     lda #ST_GAMEOVER
     sta state
     jsr bg3_clear
@@ -965,10 +1508,14 @@ rg_hurt:
 
 rg_render:
     jsr oam_clear
+    lda lives
+    bne :+
+    jmp @p2
+:
     lda invuln_t
     and #4
     beq :+
-    jmp @enemies
+    jmp @p2
 :
     lda px_lo
     sta tmp0
@@ -981,6 +1528,31 @@ rg_render:
     lda rg_aim_x
     bpl :+
     lda #$60
+    sta tmp3
+:
+    lda #0
+    jsr oam_push_16
+@p2:
+    lda rg_p2_lives
+    bne :+
+    jmp @enemies
+:
+    lda rg_p2_inv
+    and #4
+    beq :+
+    jmp @enemies
+:
+    lda rg_p2_x
+    sta tmp0
+    lda rg_p2_y
+    sta tmp1
+    lda #0
+    sta tmp2
+    lda #$2C
+    sta tmp3
+    lda rg_p2_aim_x
+    bpl :+
+    lda #$6C
     sta tmp3
 :
     lda #0
@@ -1027,32 +1599,63 @@ rg_render:
 :
     ldx #0
 @bullet:
-    lda proj_act,x
+    lda rg_proj_act,x
     bne :+
     jmp @bnext
 :
-    lda proj_x_lo,x
+    lda rg_proj_x,x
+    clc
+    adc #4
     sta tmp0
-    lda proj_y,x
+    lda rg_proj_y,x
+    clc
+    adc #4
     sta tmp1
-    lda #$0E
+    lda rg_proj_type,x
+    clc
+    adc #$60
     sta tmp2
     lda #$2A
-    cpx #3
-    bne :+
+    cpx #4
+    bcc :+
     lda #$24
 :
     sta tmp3
     phx
-    lda #0
-    jsr oam_push_16
+    jsr rg_oam_8
     plx
 @bnext:
     inx
-    cpx #MAX_PROJ
+    cpx #RG_PROJS
     beq :+
     jmp @bullet
 :
+    rts
+
+; OAM high table was zeroed by oam_clear; low coordinate and small-size
+; flags remain 0. 14 large + 6 small = at most 34 tiles on any scanline.
+rg_oam_8:
+    lda oam_count
+    cmp #CFG_SPRITE_BUDGET
+    bcc :+
+    jmp @done
+:
+    ldx oam_slot
+    lda tmp0
+    sta OAM_BUF,x
+    lda tmp1
+    sta OAM_BUF+1,x
+    lda tmp2
+    sta OAM_BUF+2,x
+    lda tmp3
+    sta OAM_BUF+3,x
+    inx
+    inx
+    inx
+    inx
+    stx oam_slot
+    inc oam_count
+@done:
     rts
 
 rg_hud:
@@ -1066,26 +1669,63 @@ rg_hud:
     lda #4
     sta tmp2
     jsr bg3_puts
-    lda #4
+    lda #5
     sta tmp0
     lda hp
     jsr bg3_put_u8_2d
-    lda #11
+    lda #9
     sta tmp0
     lda lives
     jsr bg3_put_u8_2d
-    lda #20
+    lda #13
+    sta tmp0
+    lda rg_weapon
+    jsr rg_hud_weapon
+    lda #16
     sta tmp0
     lda cur_level
     inc a
     jsr bg3_put_u8_2d
-    lda #27
+    lda #21
     sta tmp0
     lda stage_items
-    jmp bg3_put_u8_2d
+    jsr bg3_put_u8_2d
+    lda rg_coop
+    bne :+
+    jmp @done
+:
+    ldx #.loword(RG_HUD2)
+    stx ptr_lo
+    lda #2
+    sta tmp1
+    lda #1
+    sta tmp0
+    jsr bg3_puts
+    lda #5
+    sta tmp0
+    lda rg_p2_hp
+    jsr bg3_put_u8_2d
+    lda #9
+    sta tmp0
+    lda rg_p2_lives
+    jsr bg3_put_u8_2d
+    lda #13
+    sta tmp0
+    lda rg_p2_weapon
+    jsr rg_hud_weapon
+@done:
+    rts
+rg_hud_weapon:
+    tax8
+    lda f:RG_WEAPON_GLYPH,x
+    jmp bg3_putc
 
-RG_HUD: .byte "HP    LIFE    STG    K.O.",0
-RG_START: .byte "START: DEPLOY  A/X: FIRE",0
+RG_WEAPON_GLYPH: .byte "PTL"
+RG_HUD: .byte "P1 H00 L00 W0 S00 KO00",0
+RG_HUD2: .byte "P2 H00 L00 W0",0
+RG_START: .byte "P1 START: SOLO",0
+RG_COOP: .byte "P2 START: CO-OP",0
+RG_CONTROLS: .byte "A/X FIRE  Y: WEAPON P/T/L",0
 RG_CONTINUE: .byte "B: CONTINUE SAVE",0
 RG_VICTORY: .byte "RELAY SECURED - START: TITLE",0
 RG_OVER: .byte "SIGNAL LOST - START: TITLE",0

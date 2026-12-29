@@ -323,7 +323,7 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
     let mut story = crate::story::template_story(genre, 3);
     if genre == "run-and-gun" {
         story.story_line = "Restore the Meridian relay".into();
-        story.npc_text = "D-pad moves. A or X fires.".into();
+        story.npc_text = "D-pad moves. A/X fires. Y selects weapons. P2 Start deploys together.".into();
         story.ending_text = "The relay is secure.".into();
         story.dialogues.clear();
         story.cutscenes.clear();
@@ -346,7 +346,7 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
             abilities: if genre == "mode7-racer" {
                 vec!["accelerate".into(), "brake".into(), "steer".into()]
             } else if genre == "run-and-gun" {
-                vec!["move_8way".into(), "shoot".into()]
+                vec!["move_8way".into(), "shoot".into(), "weapon_cycle".into(), "coop".into()]
             } else if genre == "action-rpg" {
                 vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()]
             } else if genre == "shmup" {

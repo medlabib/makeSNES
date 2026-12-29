@@ -1588,3 +1588,41 @@ fn run_gun_authoring_rejects_unplayable_maps() {
     let too_many = vec![original; 9];
     assert!(build::build_rom(&sp, Some(&too_many), None, None, None).is_err());
 }
+
+#[test]
+fn native_run_gun_coop_weapons() {
+    use makesnes::validate::{ReplayInput, ReplaySpec, run_replay};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../examples/iron-meridian/spec.json")).unwrap();
+    sp.levels = 1;
+    sp.screens = 2;
+    sp.level_themes.clear();
+    sp.rules.as_mut().unwrap().player_hp = Some(8);
+    let tmp = makesnes::make_private_temp_dir("ms_iron_coop").unwrap();
+    for mapper in ["lorom", "hirom"] {
+        sp.mapper = mapper.into();
+        let built = build::build_rom(&sp, None, None, None, None).unwrap();
+        let rom = tmp.join(format!("{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let input = |start,end,buttons: &[&str]| ReplayInput { start,end,buttons: buttons.iter().map(|b| (*b).into()).collect() };
+        let replay = ReplaySpec { frames: 600, sample_every: 2, assertions: vec![],
+            inputs: vec![input(35,85,&["up","a"]), input(90,93,&["y"]), input(100,145,&["a"]),
+                input(150,153,&["y"]),input(156,580,&["up","a"])],
+            inputs_p2: vec![input(22,26,&["start"]), input(45,53,&["right","a"]),input(58,66,&["left","a"]),
+                input(90,93,&["y"]),input(100,145,&["up","a"]),input(150,153,&["y"]),
+                input(156,580,&["up","a"])],
+        };
+        let (m,samples,_) = run_replay(&rom, Some(&built.dbg), &replay, None).unwrap();
+        assert!(m.reached_state == 3 && m.lag_total == 0, "{mapper}: {m:?}");
+        assert!(m.max_scanline_sprites <= 32 && m.max_scanline_tiles <= 34);
+        assert!(m.max_rendered_logic_cycles <= makesnes::validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_nmi_cycles + makesnes::validate::NMI_EDGE_ALLOWANCE <= makesnes::validate::MAX_NTSC_NMI_CYCLES);
+        assert!(m.spc_heartbeat_changes > 0 && m.spc_kon_count > 0);
+        assert!(samples.iter().any(|s| s.coop == 1 && s.p2_x > 148 && s.px == 128));
+        assert!(samples.iter().any(|s| s.coop == 1 && s.p1_projectiles > 0 && s.p2_projectiles > 0));
+        assert!(samples.iter().any(|s| s.p1_weapon_mask == 7 && s.p2_weapon_mask == 7));
+        assert!(samples.iter().any(|s| s.p1_projectiles == 2 || s.p2_projectiles == 2));
+        assert!(samples.iter().any(|s| s.p1_shots > 0 && s.p2_shots > 0));
+        assert!(samples.iter().any(|s| s.p2_hp > 0 && s.p2_lives > 0));
+    }
+    fs::remove_dir_all(tmp).unwrap();
+}

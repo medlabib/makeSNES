@@ -3,13 +3,13 @@ use crate::{art::*, level::{EntitySpawn, Level, ENT_TURRET, ENT_WALKER}, spec::G
 use std::collections::VecDeque;
 
 pub fn validate_spec(spec: &GameSpec) -> Result<(), String> {
-    if spec.levels > 8 || spec.sprite_budget < 17 || spec.enemies.len() != 2
+    if spec.levels > 8 || spec.sprite_budget < 20 || spec.enemies.len() != 2
         || !spec.collectibles.is_empty() || spec.mechanics.is_some()
         || !spec.dialogues.is_empty() || !spec.cutscenes.is_empty() || !spec.endings.is_empty()
         || spec.rules.as_ref().is_some_and(|r| r.win_score_thousands.is_some())
         || spec.stage_overrides.iter().any(|o| o.enemy_behavior.is_some() || o.pickup_goal.is_some())
     {
-        return Err("run-and-gun requires 1..=8 stages, two enemy sprites, at least 17 OBJ slots, and no pickup, scripted story, or foreign mechanics".into());
+        return Err("run-and-gun requires 1..=8 stages, two enemy sprites, at least 20 OBJ slots, and no pickup, scripted story, or foreign mechanics".into());
     }
     Ok(())
 }

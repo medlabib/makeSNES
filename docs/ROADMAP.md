@@ -97,7 +97,7 @@ Further native genre expansion and physical-hardware verification remain separat
 ## Iron Meridian — original vertical run-and-gun showcase
 
 - **P22:** native Mode 1 run-and-gun foundation, two-stage vertical slice, controller-driven combat and extraction. 32×64 BG1 ring scrolls through up to 128 metatile rows; one row is queued for VBlank at a time.
-- **P23:** independent player-two movement, weapons, team damage/respawn and ammunition.
+- **P23:** independent player-two movement, Pulse/Twin/Lance weapons, independent health/lives, team camera and extraction. Ammunition/pickup tuning follows with the campaign.
 - **P24:** eight distinct authored stages, objectives, bosses and difficulty pacing.
 - **P25:** original showcase art, sound, HUD and campaign presentation.
 - **P26:** complete controller replays, timing and mapper gates, browser showcase packaging.
