@@ -9,7 +9,7 @@ const root = resolve(process.argv[2] || '_site');
 const manifest = JSON.parse(await readFile(resolve(root, 'roms/manifest.json'), 'utf8'));
 const rom = manifest.games.find(game => game.genre === 'action-rpg' && game.mapper === 'lorom');
 assert.ok(rom, 'Missing LoROM action-RPG showcase');
-const files = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.sfc': 'application/octet-stream' };
+const files = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.sfc': 'application/octet-stream', '.png': 'image/png' };
 const server = createServer(async (req, res) => {
   try {
     const pathname = new URL(req.url, 'http://localhost').pathname;
@@ -105,6 +105,23 @@ SnesEmulator.prototype.set_button = function(player, button, pressed) {
   // Selecting an invalid file must show a useful error without killing the active ROM.
   await page.locator('#file').setInputFiles({ name: 'empty.sfc', mimeType: 'application/octet-stream', buffer: Buffer.alloc(0) });
   assert.match(await status.innerText(), /empty/i);
+  // The real Iron Meridian cartridge must accept player-two keyboard Start
+  // as well as independent gamepad ports. The rendered HUD changes on boot.
+  const iron = manifest.games.find(game => game.genre === 'run-and-gun' && game.mapper === 'lorom');
+  assert.ok(iron, 'Missing LoROM run-and-gun showcase');
+  await page.goto(origin + '/?rom=roms/' + encodeURIComponent(iron.file));
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Ready:'), undefined, { timeout: 30000 });
+  await page.locator('#play-btn').click();
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Playing '), undefined, { timeout: 30000 });
+  await page.waitForFunction(brightPixels, { y: 56, height: 8, threshold: 40, comparison: 'above' });
+  await page.keyboard.press('NumpadEnter');
+  await page.waitForFunction(() => window.testButtonCalls.some(([p,b,on]) => p === 1 && b === 3 && on));
+  await page.waitForFunction(brightPixels, { y: 16, height: 8, threshold: 30, comparison: 'above' });
+  await page.keyboard.down('KeyX');
+  await page.keyboard.down('Numpad3');
+  await page.waitForFunction(() => [0, 1].every(port => window.testButtonCalls.some(([p,b,on]) => p === port && b === 8 && on)));
+  await page.keyboard.up('KeyX');
+  await page.keyboard.up('Numpad3');
   await page.goto(origin + '/?rom=%25xy');
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Invalid ROM URL'));
   // A hosted deep link must enforce the exact manifest hash, just like the shelf.

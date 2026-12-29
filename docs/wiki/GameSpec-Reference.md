@@ -7,9 +7,9 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | Field | Type / Range | Default | Notes |
 | --- | --- | --- | --- |
 | `title` | printable ASCII, 1–28 chars | `"CHRONO BLADE"` | Uppercased & padded to 21 bytes in SNES internal header |
-| `genre` | `"platformer"` \| `"action-rpg"` \| `"shmup"` \| `"mode7-racer"` | `"platformer"` | Native gameplay engines |
+| `genre` | `"platformer"` \| `"action-rpg"` \| `"shmup"` \| `"mode7-racer"` \| `"run-and-gun"` | `"platformer"` | Native gameplay engines |
 | `theme` | 1 of 8 themes | `"emerald"` | `emerald`, `glacier`, `cavern`, `volcano`, `starfield`, `twilight`, `citadel`, `sanctuary` |
-| `player` | `{ sprite, abilities }` | `knight` | Sprites: `knight`, `cat`, `mage`, `ranger`, `mech`, `ship`, `car` |
+| `player` | `{ sprite, abilities }` | `knight` | Sprites: `knight`, `cat`, `mage`, `ranger`, `mech`, `ship`, `car`, `relay_courier` |
 | `enemies` | 1–4 enemy names | `["slime", "wisp"]` | Built-in enemy sprites |
 | `collectibles` | >= 1 item name (empty for `mode7-racer`) | `["gem"]` | All entries validated against built-in items; first entry sets stage item sprite |
 | `levels` | `1..=16` (LoROM) / `1..=32` (HiROM) | `3` | Campaign stage count |
@@ -22,7 +22,7 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | `video` | `{ hdma_gradient, parallax, color_math, mosaic_transitions }` | all `true` | S-PPU Mode 1 feature flags (`mosaic_transitions` fades BG1+BG2 on stage entry) |
 | `audio` | `{ echo_reverb, stereo_pan }` | all `true` | SPC700 echo reverb & stereo panning (`false` = mono centered voices) |
 | `level_themes` | `string[]` | `[]` | Optional per-stage theme list |
-| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, native `enemy_behavior` (generic E markers), RPG `required_relics`, and racer `race_time_limit` |
+| `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, native `enemy_behavior` (generic E markers), RPG `required_relics`, racer `race_time_limit`, and run-and-gun `name` (1–20 printable ASCII chars) |
 | `room_cols` | `1..=4` | `None` | Multi-room dungeon columns (`action-rpg` only) |
 | `rules` | `GameRules` | `None` | `difficulty` (invuln frames & racer grace), `lives`, `player_hp`, `player_mp`/`magic_cost` (`action-rpg` only), `win_score_thousands`, `gravity`/`jump_power`/`coyote_frames`/`jump_buffer_frames` (`platformer` only), `dash_speed` (`platformer`/`action-rpg`), `speed_preset` |
 | `mechanics` | `Mechanics` | `None` | Genre-checked `ability` (all 7 wired), `enemy_behavior`, `interaction` (`heal_on_pickup` & `drop_on_kill` in all Mode 1 engines), `objective`, `animation` (`player_ticks`/`enemy_ticks`), `enemy_combat`, `boss_phases`, `progression` |
@@ -271,3 +271,14 @@ Generated paired seeds mirror courses, while higher seed bits vary curve
 rhythm, initial approach and boost spacing. Seed 0/1 retain the original
 profile; other previously generated tracks may change. Authored maps and
 existing showcase cartridges are not regenerated from these seed rules.
+
+### Vertical run-and-gun
+
+Use `genre: "run-and-gun"`, two enemy sprites and 1–8 stages. The built-in
+`relay_courier`, `relay_pursuer` and `relay_sentry` sprites are purpose-built
+for an overhead view. Optional stage `name` appears in the native HUD. The
+controller selects Pulse, Twin or Lance with Y; Start on P2 selects co-op.
+Both players use independent health, lives and aiming. Maps use the 14-row
+longitudinal format, with `o` relay core and `G` guardian markers. The
+compiler proves a northbound route collecting every required core. See the
+[authoring guide](../RUN-AND-GUN.md) and [Iron Meridian](../../games/iron_meridian/).

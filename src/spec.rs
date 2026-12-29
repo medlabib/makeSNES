@@ -280,7 +280,7 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
     let player_sprite = if genre == "mode7-racer" {
         "car"
     } else if genre == "run-and-gun" {
-        "ranger"
+        "relay_courier"
     } else if genre == "shmup" {
         "ship"
     } else if lower.contains("cat") || lower.contains("fox") {
@@ -310,7 +310,7 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
     let (enemies, collectible, room_cols) = if genre == "mode7-racer" {
         (vec![], "crystal", None)
     } else if genre == "run-and-gun" {
-        (vec!["guard".into(), "drone".into()], "crystal", None)
+        (vec!["relay_pursuer".into(), "relay_sentry".into()], "crystal", None)
     } else if genre == "action-rpg" {
         (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2))
     } else if genre == "shmup" {
@@ -322,7 +322,7 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
     let procedural = genre == "action-rpg" && ["dungeon", "relic", "puzzle", "progression"].iter().any(|k| lower.contains(k));
     let mut story = crate::story::template_story(genre, 3);
     if genre == "run-and-gun" {
-        story.story_line = "Restore the Meridian relay".into();
+        story.story_line = "Restore the relay network".into();
         story.npc_text = "D-pad moves. A/X fires. Y selects weapons. P2 Start deploys together.".into();
         story.ending_text = "The relay is secure.".into();
         story.dialogues.clear();

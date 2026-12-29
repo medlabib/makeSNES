@@ -219,6 +219,7 @@
     .cart-btn[data-genre="action-rpg"] { --lbl-a: #14532d; --lbl-b: #0d2b24; }
     .cart-btn[data-genre="shmup"] { --lbl-a: #483476; --lbl-b: #1c234b; }
     .cart-btn[data-genre="mode7-racer"] { --lbl-a: #985022; --lbl-b: #382525; }
+    .cart-btn[data-genre="run-and-gun"] { --lbl-a: #116675; --lbl-b: #172c3c; }
     .cart-code { font: 700 0.62rem/1 ui-monospace, monospace; color: rgba(255, 255, 255, 0.75); }
     .cart-title { font: 800 0.78rem/1.15 system-ui, sans-serif; text-transform: uppercase; color: #fff; }
     .cart-meta { display: flex; justify-content: space-between; font: 700 0.62rem/1 ui-monospace, monospace; text-transform: uppercase; color: rgba(255, 255, 255, 0.85); }
@@ -323,6 +324,7 @@
     <footer>
       <span id="gamepad-status" role="status">Gamepads: none connected</span><br>
       Keyboard: Arrows/<code>WASD</code> (D-Pad) · <code>Z</code>/<code>J</code> (B) · <code>X</code>/<code>K</code> (A) · <code>U</code> (Y) · <code>I</code> (X) · <code>Q</code> (L) · <code>E</code> (R) · <code>Space</code>/<code>Shift</code> (Select) · <code>Enter</code> (Start) · <code>P</code> (Pause). Gamepads also supported.<br>
+      P2 keyboard (numeric keypad): <code>8/4/2/6</code> D-Pad · <code>1</code> (B) · <code>3</code> (A) · <code>7</code> (Y) · <code>9</code> (X) · <code>/</code> (L) · <code>*</code> (R) · <code>0</code> (Select) · keypad <code>Enter</code> (Start).<br>
       Powered by <a href="https://github.com/harrowm/snes-rs">snes-rs</a> 0.2.0 (<code>MIT OR Apache-2.0</code>). Emulator playback does not establish physical console compatibility.
     </footer>
   </div>
@@ -344,6 +346,12 @@
       KeyE: 'r',
       Space: 'select', ShiftLeft: 'select', ShiftRight: 'select',
       Enter: 'start',
+    };
+
+    const P2_CODE_TO_BTN = {
+      Numpad8: 'up', Numpad2: 'down', Numpad4: 'left', Numpad6: 'right',
+      Numpad1: 'b', Numpad3: 'a', Numpad7: 'y', Numpad9: 'x',
+      NumpadDivide: 'l', NumpadMultiply: 'r', Numpad0: 'select', NumpadEnter: 'start',
     };
 
     const statusEl = document.getElementById('status');
@@ -884,16 +892,18 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
     window.addEventListener('keydown', (e) => {
       if (!romLoaded || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('button, a, input, textarea, select, [contenteditable]')) return;
       if (e.code === 'KeyP') { if (!e.repeat) pauseBtn.click(); return; }
-      const btn = CODE_TO_BTN[e.code];
+      const player = Object.hasOwn(P2_CODE_TO_BTN, e.code) ? 1 : 0;
+      const btn = player ? P2_CODE_TO_BTN[e.code] : CODE_TO_BTN[e.code];
       if (!btn) return;
       e.preventDefault();
       ensureAudio();
-      setButtonState(btn, `key:${e.code}`, true);
+      setButtonState(btn, `key:${e.code}`, true, player);
     });
     window.addEventListener('keyup', (e) => {
-      const btn = CODE_TO_BTN[e.code];
+      const player = Object.hasOwn(P2_CODE_TO_BTN, e.code) ? 1 : 0;
+      const btn = player ? P2_CODE_TO_BTN[e.code] : CODE_TO_BTN[e.code];
       if (!btn) return;
-      setButtonState(btn, `key:${e.code}`, false);
+      setButtonState(btn, `key:${e.code}`, false, player);
     });
     window.addEventListener('blur', clearInputs);
     document.addEventListener('visibilitychange', () => {

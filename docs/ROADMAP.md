@@ -102,4 +102,4 @@ Further native genre expansion and physical-hardware verification remain separat
 - **P25:** original showcase art, sound, HUD and campaign presentation.
 - **P26:** complete controller replays, timing and mapper gates, browser showcase packaging.
 
-The P22 vertical slice remains a minimal authoring example; the eight-zone campaign is separate. P25 adds genre-specific assets and the authored native SPC score. Full-campaign and public showcase verification are P26 gates.
+The P22 vertical slice remains a minimal authoring example; the eight-zone campaign is separate. P25 adds genre-specific assets and the authored native SPC score. P26 records real controller inputs, verifies both modes and mappers, and publishes the browser showcase.

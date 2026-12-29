@@ -1,4 +1,4 @@
-# Native vertical run-and-gun (P22–P25)
+# Native vertical run-and-gun (P22–P26)
 
 Build an original two-stage cartridge using the deterministic planner:
 
@@ -48,7 +48,7 @@ combat, stage transitions, both mappers, audio and hardware budgets.
 ## Eight-zone Iron Meridian campaign (P24)
 
 ```sh
-makesnes build --spec examples/iron-meridian/campaign-spec.json --levels examples/iron-meridian/campaign-levels.txt -o iron-meridian.sfc --validate --strict
+makesnes build --spec games/iron_meridian/spec.json --levels games/iron_meridian/levels.txt -o iron-meridian.sfc --validate --strict
 ```
 
 The authored campaign has eight original routes (Relaywood, Tidal Conduit,
@@ -75,3 +75,13 @@ to title). Stage names are optional, printable ASCII captions of 1–20 characte
 The showcase starts with five lives and eight HP per courier, fast movement
 and replenishing relay cores; later zones increase resistance and introduce
 more objectives. These are original design choices, not a replica of another game.
+
+## P26: native replay and browser showcase
+
+The canonical campaign is now in [games/iron_meridian](../games/iron_meridian/).
+The solo and co-op replays are recorded from real native controller input,
+then checked independently without the read-only pilot. Release builds require
+both replays on LoROM and HiROM and package the distinct reports in the ROM
+collection. The gallery screenshot is captured from the deployed WASM core.
+The browser supports P2 via a second gamepad or the numeric keypad; its P2
+Start enters co-op, and the live native HUD identifies the second courier.

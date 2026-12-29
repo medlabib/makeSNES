@@ -15,6 +15,7 @@ GENRES = {
     "shmup": "Scrolling shooter",
     "mode7-racer": "Mode 7 time attack",
     "action-rpg": "Action-RPG",
+    "run-and-gun": "Vertical run-and-gun · 1–2 players",
 }
 MAPPERS = {"lorom": "LoROM $30", "hirom": "HiROM $31"}
 

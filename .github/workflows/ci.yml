@@ -27,7 +27,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test suite
-        run: cargo test --locked -- --show-output
+        run: cargo test --locked
       - name: Build and test browser cartridges
         run: |
           cargo build --locked --release
@@ -38,9 +38,9 @@ jobs:
             cp "$screenshot" "_site/showcase/$game.png"
           done
           python3 scripts/build_showcases.py --output _site/roms
+          node scripts/test_browser_core.mjs _site
           python3 scripts/build_showcase_page.py --site _site
           ! grep -q "Screenshot not available" _site/showcase.html
-          node scripts/test_browser_core.mjs _site
       - name: Browser UI regression tests
         run: |
           npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1

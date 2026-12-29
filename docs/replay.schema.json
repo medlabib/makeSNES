@@ -18,7 +18,7 @@
         }
       }
     },
-    "inputs_p2": { "type": "array" },
+    "inputs_p2": { "$ref": "#/properties/inputs" },
     "assertions": {
       "type": "array",
       "items": {

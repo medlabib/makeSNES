@@ -903,6 +903,11 @@ end, emu.eventType.endFrame)
             "rendered_updates" => Some(metrics.rendered_updates),
             "forced_blank_updates" => Some(metrics.forced_blank_updates),
             "max_scanline_tiles" => Some(metrics.max_scanline_tiles as u32),
+            // Count actual initialized gameplay snapshots, not controller
+            // activity alone: a second input port does not prove co-op.
+            "coop_active_samples" => Some(samples.iter().filter(|s| s.state == 1 && s.coop == 1).count() as u32),
+            "coop_two_alive_samples" => Some(samples.iter().filter(|s| s.state == 1 && s.coop == 1 && s.lives > 0 && s.p2_lives > 0).count() as u32),
+            "coop_dual_fire_samples" => Some(samples.iter().filter(|s| s.state == 1 && s.coop == 1 && s.p1_projectiles > 0 && s.p2_projectiles > 0).count() as u32),
             metric => metric.strip_prefix("stage_").and_then(|s| s.strip_suffix("_updates"))
                 .and_then(|s| s.parse::<usize>().ok()).and_then(|n| n.checked_sub(1))
                 .and_then(|n| metrics.stage_updates.get(n).copied()).filter(|&n| n > 0),

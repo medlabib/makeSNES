@@ -53,10 +53,12 @@ jobs:
           touch _site/.nojekyll
 
           python3 scripts/build_showcases.py --output _site/roms
-          python3 scripts/build_showcase_page.py --site _site
           cat _site/roms/manifest.json
-      - name: Smoke-test the deployed WASM core and all showcase cartridges
-        run: node scripts/test_browser_core.mjs _site
+      - name: Smoke-test the deployed WASM core and capture relay gameplay
+        run: |
+          node scripts/test_browser_core.mjs _site
+          python3 scripts/build_showcase_page.py --site _site
+          ! grep -q "Screenshot not available" _site/showcase.html
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload Pages artifact
