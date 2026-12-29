@@ -52,7 +52,8 @@
     .now-meta { margin: 4px 0 0; color: var(--muted); font-size: .77rem; overflow-wrap: anywhere; }
     .deck-top .btn { flex-shrink: 0; }
     .stage { background: #0b0f14; display: flex; justify-content: center; align-items: center; padding: 12px; }
-    .screen-wrap { position: relative; width: min(100%, calc(64dvh * 256 / 224), 880px); aspect-ratio: 256 / 224; background: #050708; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px #35414a, 0 8px 28px #0009; }
+    .screen-wrap { position: relative; width: min(100%, calc(59dvh * 256 / 224), 880px); aspect-ratio: 256 / 224; background: #050708; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px #35414a, 0 8px 28px #0009; }
+    @media (min-width: 1021px) and (min-height: 750px) { .play-deck:not(:fullscreen):not(.focus-mode):has(.controllers:not([hidden])) .screen-wrap { width: min(100%, calc(max(30dvh, 100dvh - 570px) * 256 / 224)); } }
     #snes_canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
     #snes_canvas:focus-visible { outline-offset: -3px; }
     .scanlines { position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, transparent 0 2px, #0004 2px 3px); pointer-events: none; }
@@ -1027,6 +1028,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       btn.setAttribute('aria-label', `Insert ${titleText} cartridge (${genre}, ${mapper})`);
       const picture = document.createElement('span');
       picture.className = 'cart-picture';
+      picture.setAttribute('aria-hidden', 'true');
       const img = document.createElement('img');
       img.alt = '';
       img.loading = 'lazy';

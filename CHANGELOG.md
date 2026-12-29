@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 ## [Unreleased]
 
 - P27 browser console: larger native game display, searchable screenshot-based cartridge library, mapper filter, mobile-first dual touch controllers with diagonal D-pad sliding, independent player ports, volume and fullscreen fallback, and broader Chromium regression checks.
+- P27 native run-and-gun: Select toggles Standard/Veteran, shoulder-button aim lock, tougher enemies, collision-checked pursuit and faster staggered attacks, with additional controller-replay evidence.
 
 ## [0.2.0] - 2026-12-29
 

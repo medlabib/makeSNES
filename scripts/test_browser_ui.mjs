@@ -134,6 +134,7 @@ SnesEmulator.prototype.set_button = function(player, button, pressed) {
   await page.waitForFunction(() => window.testButtonCalls.some(([p,b,on]) => p === 1 && b === 3 && on));
   await page.waitForFunction(brightPixels, { y: 16, height: 8, threshold: 30, comparison: 'above' });
   await page.locator('#reset').click();
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Playing '), undefined, { timeout: 30000 });
   await page.waitForFunction(brightPixels, { y: 56, height: 8, threshold: 40, comparison: 'above' });
   await page.evaluate(() => { window.testButtonCalls = []; });
   await page.keyboard.press('NumpadEnter');

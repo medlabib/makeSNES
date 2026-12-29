@@ -50,6 +50,8 @@ rg_gate_wait = $DE
 rg_gate_drawn = $DF
 rg_win_pending = $E0
 rg_guard_view = $E1
+rg_veteran   = $E2 ; selected on the native title; shared difficulty
+rg_hp_cap    = $E3 ; computed on start/continue; applied to both players
 ; Dedicated six-slot projectile pool (4 friendly, 2 hostile); each is 8x8.
 RG_PROJS     = 6
 rg_proj_act  = $0F00
@@ -108,6 +110,17 @@ frame_logic_start:
     jmp main_loop
 @title:
     stz rg_coop
+    ; Either player's Select switches difficulty; one shared edge per frame.
+    lda joy1_new+1
+    ora joy2_new+1
+    and #$20
+    beq :+
+    lda rg_veteran
+    eor #1
+    sta rg_veteran
+    jsr rg_mode_caption
+    jmp main_loop
+:
     lda joy2_new+1
     and #$10
     beq :+
@@ -144,10 +157,31 @@ frame_logic_start:
 @start:
     lda #RULE_LIVES
     sta lives
+    lda #RULE_PLAYER_HP
+    sta rg_hp_cap
+    lda rg_veteran
+    beq :+
+    ; Veteran: one fewer life and two fewer HP, never less than one.
+    lda lives
+    cmp #2
+    bcc @hp_cap
+    dec lives
+@hp_cap:
+    lda rg_hp_cap
+    cmp #3
+    bcc @one_hp
+    sec
+    sbc #2
+    bra @set_cap
+@one_hp:
+    lda #1
+@set_cap:
+    sta rg_hp_cap
+:
     stz rg_p2_lives
     lda rg_coop
     beq :+
-    lda #RULE_LIVES
+    lda lives
     sta rg_p2_lives
 :
     stz rg_weapon
@@ -246,7 +280,20 @@ rg_title:
     lda #20
     jsr rg_center
 @done:
-    rts
+    jsr rg_mode_caption
+    ldx #.loword(RG_STRAFE)
+    lda #24
+    jmp rg_center
+
+; Labels have identical widths so toggling leaves no stale tile.
+rg_mode_caption:
+    ldx #.loword(RG_STANDARD)
+    lda rg_veteran
+    beq :+
+    ldx #.loword(RG_VETERAN)
+:
+    lda #22
+    jmp rg_center
 
 ; Center a string in the CODE bank, X address and A row.
 rg_center:
@@ -261,7 +308,7 @@ rg_center:
 rg_start_stage:
     lda #ST_PLAY
     sta state
-    lda #RULE_PLAYER_HP
+    lda rg_hp_cap
     sta hp
     sta rg_p2_hp
     lda lives
@@ -476,6 +523,16 @@ level_force_blank:
     lda cur_level
     clc
     adc #10
+    pha
+    lda rg_veteran
+    beq @regular_boss
+    pla
+    clc
+    adc #4
+    bra @boss_health
+@regular_boss:
+    pla
+@boss_health:
     sta boss_hp
     sta ent_hp,x
     lda #1
@@ -483,6 +540,8 @@ level_force_blank:
     jmp @spawn_done
 @ordinary:
     lda stage_enemy_hp
+    clc
+    adc rg_veteran
     sta ent_hp,x
 @spawn_done:
     inx
@@ -841,7 +900,7 @@ rg_collect_one:
     inc patch_count
     inc stage_items
     lda hp
-    cmp #RULE_PLAYER_HP
+    cmp rg_hp_cap
     bcs :+
     inc hp
 :
@@ -948,10 +1007,16 @@ rg_move:
     bne :+
     jmp @done
 :
+    ; Holding either shoulder button preserves the last aim while moving.
+    ; rg_swap keeps each courier's facing independent in simultaneous co-op.
+    lda rg_input
+    and #$30
+    bne :+
     lda rg_dx
     sta rg_aim_x
     lda rg_dy
     sta rg_aim_y
+:
     lda #RULE_MOVE_SPEED
     sta rg_steps
 @step:
@@ -1511,6 +1576,13 @@ rg_enemies:
     lda tmp0
     sta ent_x_lo,x
 @contact:
+    lda rg_veteran
+    beq :+
+    lda ent_kind,x
+    cmp #ENT_WALKER
+    bne :+
+    jsr rg_pursue_y
+:
     lda ent_x_lo,x
     sta rg_probe_x
     lda rg_ey
@@ -1541,10 +1613,22 @@ rg_enemies:
     bne :+
     jmp @slow_boss
 :
+    lda rg_veteran
+    beq :+
+    lda frame
+    and #$07
+    jmp @shoot_test
+:
     lda frame
     and #$0F
     jmp @shoot_test
 @slow_boss:
+    lda rg_veteran
+    beq :+
+    lda frame
+    and #$0F
+    jmp @shoot_test
+:
     lda frame
     and #$1F
     jmp @shoot_test
@@ -1553,6 +1637,15 @@ rg_enemies:
     cmp #ENT_TURRET
     beq :+
     jmp @next
+:
+    lda rg_veteran
+    beq :+
+    ; Stagger Veteran sentries so they don't all request one slot together.
+    txa
+    clc
+    adc frame
+    and #$1F
+    jmp @shoot_test
 :
     lda frame
     and #$3F
@@ -1620,6 +1713,48 @@ rg_enemies:
     beq :+
     jmp @loop
 :
+    rts
+
+; Veteran walkers hunt along both axes at bounded intervals; only move into
+; passable terrain, keeping viewport and world coordinates in agreement.
+; X=entity index, rg_ey=screen Y from rg_visible. No extra sprite slots.
+rg_pursue_y:
+    lda frame
+    and #7
+    bne @done
+    lda rg_ey
+    cmp rg_target_y
+    beq @done
+    bcc @south
+    cmp #17
+    bcc @done
+    dec a
+    sta tmp1
+    lda ent_x_lo,x
+    sta tmp0
+    jsr rg_solid
+    bcs @done
+    dec rg_ey
+    lda ent_y,x
+    bne :+
+    dec ent_room,x
+:
+    dec ent_y,x
+    rts
+@south:
+    cmp #191
+    bcs @done
+    inc a
+    sta tmp1
+    lda ent_x_lo,x
+    sta tmp0
+    jsr rg_solid
+    bcs @done
+    inc rg_ey
+    inc ent_y,x
+    bne @done
+    inc ent_room,x
+@done:
     rts
 
 rg_projectiles:
@@ -1715,10 +1850,17 @@ rg_projectiles:
 :
     lda ent_hp,x
     sta boss_hp
-    cmp #6
-    bcc :+
-    jmp @hit
-:
+    lda rg_veteran
+    beq @normal_phase
+    lda boss_hp
+    cmp #9             ; Veteran enrages at eight HP or less.
+    bcs @hit
+    bra @enrage
+@normal_phase:
+    lda boss_hp
+    cmp #6             ; Preserve the original Standard campaign behavior.
+    bcs @hit
+@enrage:
     lda #1
     sta boss_phase
     lda #3
@@ -1790,7 +1932,7 @@ rg_hurt:
     bne :+
     jmp @over
 :
-    lda #RULE_PLAYER_HP
+    lda rg_hp_cap
     sta hp
     rts
 @over:
@@ -2102,6 +2244,16 @@ rg_hud_static:
     sta tmp1
     jsr bg3_puts
 :
+    lda rg_veteran
+    beq :+
+    ldx #.loword(RG_VETERAN_HUD)
+    stx ptr_lo
+    lda #2
+    sta tmp1
+    lda #23
+    sta tmp0
+    jsr bg3_puts
+:
     lda rg_coop
     beq @done
     ldx #.loword(RG_HUD2)
@@ -2201,6 +2353,10 @@ RG_START: .byte "P1 START: SOLO",0
 RG_COOP: .byte "P2 START: CO-OP",0
 RG_CONTROLS: .byte "A/X FIRE  Y: WEAPON P/T/L",0
 RG_CONTINUE: .byte "B: CONTINUE SAVE",0
+RG_STANDARD: .byte "SELECT: STANDARD",0
+RG_VETERAN: .byte "SELECT: VETERAN ",0
+RG_STRAFE: .byte "L/R: HOLD AIM",0
+RG_VETERAN_HUD: .byte "VETERAN",0
 RG_VICTORY: .byte "RELAY SECURED - START: TITLE",0
 RG_OVER: .byte "SIGNAL LOST - START: TITLE",0
 

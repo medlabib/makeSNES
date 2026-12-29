@@ -4,9 +4,13 @@ An original eight-zone, northbound arcade run-and-gun for the SNES, compiled ent
 
 ## Play
 
-Start on P1 for solo, or Start on P2 for simultaneous co-op. Both players move and aim with the D-pad, fire with A/X and cycle weapons with Y (Pulse, Twin, Lance). P2 has independent lives, health and weapons. Collect each zone's relay cores, defeat its guardian if present, and enter the extraction pad together. A lone survivor can continue. B on the title resumes from the saved stage checkpoint.
+Start on P1 for solo, or Start on P2 for simultaneous co-op. Both players move and aim with the D-pad, fire with A/X and cycle weapons with Y (Pulse, Twin, Lance). Hold either shoulder button (L/R) to keep the last aim while strafing. P2 has independent lives, health and weapons. Collect each zone's relay cores, defeat its guardian if present, and enter the extraction pad together. A lone survivor can continue. B on the title resumes from the saved stage checkpoint.
 
 The browser supports two gamepads, P1 keyboard plus P2 numeric keypad (8/4/2/6 movement, 3 fire, 7 cycle, keypad Enter Start), or two separate touch controllers. Enable **Player 2** and press START on the P2 pad.
+
+## Difficulty
+
+Select on either controller at the title toggles Standard and Veteran. Standard retains the five-life, eight-HP arcade rules; Veteran starts each courier with four lives and six HP, gives enemies one additional HP and guardians four, improves pursuer movement along both axes, and increases sentry and guardian attack cadence. The second guardian phase starts at eight HP in Veteran. The selected mode applies to new games or the stage-entry checkpoint resumed with B.
 
 ## Campaign
 
@@ -44,7 +48,7 @@ makesnes validate iron_meridian.sfc --genre run-and-gun --strict --replay games/
 makesnes validate iron_meridian.sfc --genre run-and-gun --strict --replay games/iron_meridian/coop.json
 ```
 
-The co-op assertion set verifies actual simultaneous gameplay samples, including
+CI also records a native Veteran solo run and replays its input on the other mapper; targeted runs exercise independent aiming while strafing, difficulty selection from either port, enemy pursuit, and timing limits. The co-op assertion set verifies actual simultaneous gameplay samples, including
 both couriers alive and both friendly projectile pools active. See the
 [verified release collection](https://github.com/medlabib/makeSNES/actions/workflows/release.yml)
 for build artifacts and reports.

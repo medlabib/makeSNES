@@ -35,6 +35,9 @@ end
 local function decide(f,player)
     local state=rd(0)
     if state==0 then
+        if rg_auto_veteran and rd(0xE2)==0 then
+            return player==1 and f>=20 and f%8==0 and 128 or 0
+        end
         return ((rg_auto_coop and player==2) or (not rg_auto_coop and player==1)) and f>=20 and f%8==0 and 64 or 0
     end
     if state~=1 then return 0 end

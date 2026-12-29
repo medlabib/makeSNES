@@ -98,6 +98,16 @@ pub struct ReplaySample {
     pub run_gun_kills: u8,
     #[serde(default)]
     pub run_gun_gate_wait: u8,
+    #[serde(default)]
+    pub run_gun_veteran: u8,
+    #[serde(default)]
+    pub p1_aim_x: u8,
+    #[serde(default)]
+    pub p1_aim_y: u8,
+    #[serde(default)]
+    pub p2_aim_x: u8,
+    #[serde(default)]
+    pub p2_aim_y: u8,
     pub enemy_projectiles: u8,
     pub tile_patches_applied: u8,
     pub patch_vram_tile: u16,
@@ -659,6 +669,12 @@ pub fn run_run_gun_autoplay_coop(rom: &Path, dbg: &str, frames: u32) -> Result<R
     run_autoplay(rom, dbg, frames, pilot)
 }
 
+/// Record a full Veteran run using only ordinary title and gameplay input.
+pub fn run_run_gun_autoplay_veteran(rom: &Path, dbg: &str, frames: u32) -> Result<RecordedRun, String> {
+    let pilot = concat!("local rg_auto_veteran=true\n", include_str!("../scripts/run_gun_autoplay.lua"));
+    run_autoplay(rom, dbg, frames, pilot)
+}
+
 fn run_autoplay(rom: &Path, dbg: &str, frames: u32, pilot: &str) -> Result<RecordedRun, String> {
     let replay = ReplaySpec { frames, inputs: vec![], inputs_p2: vec![], sample_every: 4, assertions: vec![] };
     replay_inner(rom, Some(dbg), &replay, None, Some(pilot))
@@ -807,7 +823,7 @@ emu.addEventCallback(function()
       local va=2*(0x4000+math.floor(col/16)*0x400+22*32+(col%16)*2)
       camera_floor_tile=emu.read(va, emu.memType.snesVideoRam)+256*emu.read(va+1, emu.memType.snesVideoRam)
     end
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"checkpoint_x":%d,"camera_floor_tile":%d,"vertical_camera":%d,"vertical_row_uploads":%d,"vertical_ring_tile":%d,"coop":%d,"p2_x":%d,"p2_y":%d,"p2_hp":%d,"p2_lives":%d,"p1_weapon":%d,"p2_weapon":%d,"p1_weapon_mask":%d,"p2_weapon_mask":%d,"p1_shots":%d,"p2_shots":%d,"p1_projectiles":%d,"p2_projectiles":%d,"run_gun_kills":%d,"run_gun_gate_wait":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d,"mp":%d,"relics":%d,"relic_goal":%d,"switch_on":%d,"sram_valid":%d,"story_flags0":%d,"shots_fired":%d,"lives":%d,"dialog_open":%d}}',
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"checkpoint_x":%d,"camera_floor_tile":%d,"vertical_camera":%d,"vertical_row_uploads":%d,"vertical_ring_tile":%d,"coop":%d,"p2_x":%d,"p2_y":%d,"p2_hp":%d,"p2_lives":%d,"p1_weapon":%d,"p2_weapon":%d,"p1_weapon_mask":%d,"p2_weapon_mask":%d,"p1_shots":%d,"p2_shots":%d,"p1_projectiles":%d,"p2_projectiles":%d,"run_gun_kills":%d,"run_gun_gate_wait":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d,"mp":%d,"relics":%d,"relic_goal":%d,"switch_on":%d,"sram_valid":%d,"story_flags0":%d,"shots_fired":%d,"lives":%d,"dialog_open":%d,"run_gun_veteran":%d,"p1_aim_x":%d,"p1_aim_y":%d,"p2_aim_x":%d,"p2_aim_y":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -825,7 +841,7 @@ emu.addEventCallback(function()
       emu.read(0x91, emu.memType.snesWorkRam)+256*emu.read(0x92, emu.memType.snesWorkRam),
       emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam), race_map_tile,
       boss_byte(0x0E), boss_byte(0x7A), boss_byte(0x90), boss_byte(0x91),
-      boss_byte(0x7B), boss_byte(0x94), boss_byte(0x92), boss_byte(0x93), boss_byte(0x98), enemy_diagonal, boss_byte(0x08), boss_byte(0xA8), boss_byte(0xA9), boss_byte(0xAA), emu.read(0x34, emu.memType.snesWorkRam), boss_byte(0x60), boss_byte(0x0B), emu.read(0x06, emu.memType.snesWorkRam), boss_byte(0x33)))
+      boss_byte(0x7B), boss_byte(0x94), boss_byte(0x92), boss_byte(0x93), boss_byte(0x98), enemy_diagonal, boss_byte(0x08), boss_byte(0xA8), boss_byte(0xA9), boss_byte(0xAA), emu.read(0x34, emu.memType.snesWorkRam), boss_byte(0x60), boss_byte(0x0B), emu.read(0x06, emu.memType.snesWorkRam), boss_byte(0x33), rg_byte(0xE2), rg_byte(0xB7), rg_byte(0xB8), rg_byte(0xC6), rg_byte(0xC7)))
   end
   if f == {shot_f} and shot_file then
     local fh = io.open(shot_file, "wb")

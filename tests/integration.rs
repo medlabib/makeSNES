@@ -1751,5 +1751,82 @@ fn iron_full_campaign_record_and_replay() {
             }
         }
     }
+    // A separate, read-only Veteran pilot selects the native mode and records
+    // a complete run. The opposite mapper must win using only that timeline.
+    let hard = validate::run_run_gun_autoplay_veteran(&lo_path, &lorom.dbg, 12_000).unwrap();
+    assert_eq!(hard.metrics.reached_state, 3, "Veteran pilot: {:?}", hard.metrics);
+    assert_eq!(hard.metrics.final_level, 7);
+    assert!(hard.samples.iter().any(|s| s.state == 1 && s.run_gun_veteran == 1 && s.lives == 4));
+    assert!(hard.replay.inputs.iter().any(|i| i.buttons.iter().any(|b| b == "select")));
+    let (repeat, samples, _) = validate::run_replay(&hi_path, Some(&hirom.dbg), &hard.replay, None).unwrap();
+    for metrics in [&hard.metrics, &repeat] {
+        assert_eq!(metrics.reached_state, 3, "Veteran: {metrics:?}");
+        assert_eq!(metrics.final_level, 7);
+        assert_eq!(metrics.lag_total, 0);
+        assert!(metrics.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(metrics.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        assert!(metrics.max_scanline_sprites <= 32 && metrics.max_scanline_tiles <= 34);
+        assert!(metrics.spc_heartbeat_changes > 100 && metrics.spc_kon_count > 0);
+    }
+    assert!(samples.iter().filter(|s| s.state == 1).all(|s| s.run_gun_veteran == 1));
+    assert_eq!(hard.metrics.stage_updates, repeat.stage_updates);
+    assert_eq!(hard.metrics.final_score, repeat.final_score);
+    println!("Veteran native campaign: {} frames, score {}, stage updates {:?}", hard.metrics.frames_run, hard.metrics.final_score, hard.metrics.stage_updates);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn run_gun_veteran_and_independent_strafe() {
+    use makesnes::validate::{self, ReplayInput, ReplaySpec};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../examples/iron-meridian/spec.json")).unwrap();
+    sp.levels = 1;
+    sp.screens = 2;
+    sp.level_themes.clear();
+    sp.rules.as_mut().unwrap().lives = Some(5);
+    sp.rules.as_mut().unwrap().player_hp = Some(8);
+    let mut map = makesnes::run_gun::generate(0, 2, 7);
+    map.grid.fill(makesnes::art::MT_EMPTY);
+    map.set(30, 7, makesnes::art::MT_EXIT);
+    map.entities = vec![level::EntitySpawn { kind: level::ENT_WALKER, x: 9, y: 5 },
+        level::EntitySpawn { kind: level::ENT_TURRET, x: 10, y: 10 }];
+    let dir = makesnes::make_private_temp_dir("ms_iron_veteran").unwrap();
+    let input = |start, end, buttons: &[&str]| ReplayInput {
+        start, end, buttons: buttons.iter().map(|b| (*b).into()).collect(),
+    };
+    for mapper in ["lorom", "hirom"] {
+        sp.mapper = mapper.into();
+        let built = build::build_rom(&sp, Some(std::slice::from_ref(&map)), None, None, None).unwrap();
+        let rom = dir.join(format!("{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let base = ReplaySpec { frames: 180, sample_every: 1, assertions: vec![],
+            inputs: vec![input(42, 60, &["left", "l", "a"]), input(85, 93, &["right"]), input(95, 115, &["down", "r", "a"])],
+            inputs_p2: vec![input(30, 34, &["start"]), input(45, 57, &["right", "r", "a"]), input(63, 70, &["left"]), input(80, 100, &["down", "l", "a"])],
+        };
+        let (normal, ns, _) = validate::run_replay(&rom, Some(&built.dbg), &base, None).unwrap();
+        let mut hard = base.clone();
+        if mapper == "lorom" { hard.inputs.insert(0, input(22, 25, &["select"])); }
+        else { hard.inputs_p2.insert(0, input(22, 25, &["select"])); }
+        let (veteran, vs, _) = validate::run_replay(&rom, Some(&built.dbg), &hard, None).unwrap();
+        let initial = |samples: &[validate::ReplaySample]| samples.iter().find(|s| s.state == 1 && s.coop == 1 && (38..=41).contains(&s.frame) && s.first_enemy_kind != 0 && s.hp > 0 && s.p2_hp > 0).unwrap().clone();
+        let n = initial(&ns);
+        let v = initial(&vs);
+        assert_eq!((n.run_gun_veteran, n.hp, n.lives, n.p2_hp, n.p2_lives), (0, 8, 5, 8, 5));
+        assert_eq!((v.run_gun_veteran, v.hp, v.lives, v.p2_hp, v.p2_lives), (1, 6, 4, 6, 4));
+        assert_eq!(v.first_enemy_hp, n.first_enemy_hp + 1);
+        assert!(ns.iter().filter(|s| s.state == 1).all(|s| s.first_enemy_y == n.first_enemy_y));
+        assert!(vs.iter().any(|s| s.state == 1 && s.first_enemy_y != v.first_enemy_y), "{mapper}: Veteran pursuer did not move vertically");
+        for (metrics, samples) in [(normal, ns), (veteran, vs)] {
+            assert!(samples.iter().any(|s| (49..=58).contains(&s.frame) && s.px < 128 && s.p2_x > 144
+                && (s.p1_aim_x, s.p1_aim_y, s.p2_aim_x, s.p2_aim_y) == (0,255,0,255)));
+            assert!(samples.iter().any(|s| (100..=110).contains(&s.frame)
+                && (s.p1_aim_x, s.p1_aim_y, s.p2_aim_x, s.p2_aim_y) == (1,0,255,0)));
+            assert!(samples.iter().any(|s| s.p1_projectiles > 0 && s.p2_projectiles > 0));
+            assert_eq!(metrics.lag_total, 0, "{mapper}: {metrics:?}");
+            assert!(metrics.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+            assert!(metrics.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+            assert!(metrics.max_scanline_sprites <= 32 && metrics.max_scanline_tiles <= 34);
+            assert!(metrics.spc_heartbeat_changes > 0 && metrics.spc_kon_count > 0);
+        }
+    }
     fs::remove_dir_all(dir).unwrap();
 }

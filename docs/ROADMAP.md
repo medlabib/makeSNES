@@ -103,3 +103,13 @@ Further native genre expansion and physical-hardware verification remain separat
 - **P26:** complete controller replays, timing and mapper gates, browser showcase packaging.
 
 The P22 vertical slice remains a minimal authoring example; the eight-zone campaign is separate. P25 adds genre-specific assets and the authored native SPC score. P26 records real controller inputs, verifies both modes and mappers, and publishes the browser showcase.
+
+### P27 — Browser console and native combat depth
+
+- Large game-first display, searchable cartridge library, actual screenshots,
+  LoROM/HiROM filter, independent on-screen co-op ports, diagonal drag movement,
+  volume and fullscreen/focus mode.
+- Standard/Veteran difficulty, native shoulder-button aim lock, tougher enemies
+  and collision-aware pursuit, plus replay evidence for both ports and mappers.
+- Further campaign expansion should add authored encounters and objectives,
+  not artificially inflate movement time; human playtesting remains necessary.

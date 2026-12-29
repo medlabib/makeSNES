@@ -1,4 +1,4 @@
-# Native vertical run-and-gun (P22–P26)
+# Native vertical run-and-gun (P22–P27)
 
 Build an original two-stage cartridge using the deterministic planner:
 
@@ -83,5 +83,22 @@ The solo and co-op replays are recorded from real native controller input,
 then checked independently without the read-only pilot. Release builds require
 both replays on LoROM and HiROM and package the distinct reports in the ROM
 collection. The gallery screenshot is captured from the deployed WASM core.
-The browser supports P2 via a second gamepad or the numeric keypad; its P2
+The browser supports P2 via a second gamepad, numeric keypad or its independent on-screen controller; its P2
 Start enters co-op, and the live native HUD identifies the second courier.
+
+## P27: native difficulty and combat controls
+
+Select on either controller at the title toggles Standard/Veteran. Standard
+keeps the authored caps and enemy behavior. Veteran reduces the authored life
+cap by one and HP by two (minimum one each), increases ordinary enemy HP by
+one and guardian HP by four, adds collision-checked longitudinal pursuit, and
+staggers faster sentry fire. Veteran guardians intensify at eight HP. All
+enemy and friendly projectile slots and scanline bounds remain unchanged.
+Both modes use the same eight-zone source campaign; difficulty can be
+selected before resuming the stage-entry checkpoint.
+
+Holding L or R locks the last aim while moving; this works independently for
+both couriers. Controller-driven Mesen tests sample the mode and each port's
+aim, verify the new health and enemy behavior, and preserve the original
+Standard solo/co-op replay gates. Human playtime and physical hardware
+compatibility still need testing.
