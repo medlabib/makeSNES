@@ -83,7 +83,9 @@ local function decide(f,player)
         for e=0,15 do
             if rd(0x0D00+e)==5 then
                 local ex,ey=rd(0x0D10+e),rd(0x0D30+e)+256*rd(0x0D80+e)
-                if math.abs(px-ex)<=10 and wy>=ey+48 and wy<=ey+104 then
+                -- A guardian just north of the camera is not yet an active
+                -- target, even if world-space range is otherwise correct.
+                if ey>=cam and ey-cam<192 and math.abs(px-ex)<=10 and wy>=ey+48 and wy<=ey+104 then
                     local mask=1
                     if rd(weapon)~=2 and f%4==0 then mask=mask+8 end
                     if rd(aimy)~=255 or rd(aimx)~=0 then mask=mask+256 end
