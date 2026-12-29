@@ -1484,6 +1484,8 @@ fn native_race_seed_sweep_drives_both_mappers() {
     let payload: serde_json::Value = serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(payload["selected_seed"], 77, "{payload}");
     assert_eq!(payload["candidates"][0]["replay_verified"], true);
+    assert!(payload["candidates"][0]["metrics"]["spc_heartbeat"].as_u64().unwrap() > 0);
+    assert!(payload["candidates"][0]["metrics"]["spc_heartbeat_changes"].as_u64().unwrap() > 0);
     assert!(payload["candidates"][0]["quality"]["stages"].as_array().unwrap().iter().all(|s| s["race"]["boosts"].as_u64().unwrap() > 0));
     let incomplete = quality::sweep(&sp, 1, 120).unwrap();
     assert!(incomplete.selected_seed.is_none());

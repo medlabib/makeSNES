@@ -239,6 +239,12 @@ rejections have a reason but no ROM or replay.
 Set the input spec's seed to `selected_seed`, build it normally, and extract the
 selected candidate's `replay` JSON object into a separate file to use with
 `makesnes validate --strict --genre action-rpg --replay replay.json game.sfc`.
+The wrapping SPC heartbeat byte must be nonzero at the end and change during
+the replay. The pilot records at least 20 neutral frames after the terminal
+state and, within the original budget, waits past a zero wrap. A frozen
+heartbeat or a zero reading at the frame cap still fails; the independent
+controller-only replay must match the full evidence.
+
 The report is evidence of one controller route, not a guarantee of every route,
 subjective enjoyment, or physical-console behavior.
 

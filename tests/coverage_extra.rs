@@ -1135,7 +1135,7 @@ fn quality_evidence_and_replay_compression() {
     let mut m = ReplayMetrics {
         reached_state: 3, timing_instrumented: true, rendered_updates: 350,
         max_rendered_logic_cycles: 100_000, max_nmi_cycles: 10_000,
-        spc_heartbeat: 1, spc_kon_count: 1, bg_mode: 1,
+        spc_heartbeat: 1, spc_heartbeat_changes: 10, spc_kon_count: 1, bg_mode: 1,
         stage_updates: vec![100, 200], ..Default::default()
     };
     let first = ReplaySample { state: 1, frame: 8, hp: 5, mp: 4, lives: 3, ..Default::default() };
@@ -1301,7 +1301,7 @@ fn race_seed_profiles_and_sampled_quality() {
     }
     let mut m = ReplayMetrics {
         reached_state: 3, final_level: 1, timing_instrumented: true, rendered_updates: 180,
-        max_rendered_logic_cycles: 70_000, max_nmi_cycles: 15_000, spc_heartbeat: 1,
+        max_rendered_logic_cycles: 70_000, max_nmi_cycles: 15_000, spc_heartbeat: 1, spc_heartbeat_changes: 20,
         spc_kon_count: 3, bg_mode: 7, hdma_seen: true, stage_updates: vec![80, 100],
         ..Default::default()
     };
@@ -1329,6 +1329,9 @@ fn race_seed_profiles_and_sampled_quality() {
     assert_eq!(last.road_samples, 2);
     assert_eq!(last.offroad_permille, 0);
     assert!(good.stages[1].min_hp.is_none());
+    let mut frozen = m.clone();
+    frozen.spc_heartbeat_changes = 0;
+    assert!(!quality::analyze_race(&frozen, &[], 2).unwrap().hardware_ok);
     assert!(quality::analyze_race(&m, &[], 0).is_err());
     assert!(quality::analyze_race(&m, &[], 33).is_err());
     m.reached_state = 4;

@@ -49,7 +49,7 @@ fn native_hardware_ok(metrics: &ReplayMetrics, mode: u8) -> bool {
         && metrics.max_nmi_cycles > 0
         && metrics.max_nmi_cycles.saturating_add(validate::NMI_EDGE_ALLOWANCE) <= validate::MAX_NTSC_NMI_CYCLES
         && metrics.lag_total == 0 && metrics.max_scanline_sprites <= 32 && metrics.max_scanline_tiles <= 34
-        && metrics.spc_heartbeat > 0 && metrics.spc_kon_count > 0 && metrics.bg_mode == mode
+        && metrics.spc_heartbeat > 0 && metrics.spc_heartbeat_changes > 0 && metrics.spc_kon_count > 0 && metrics.bg_mode == mode
 }
 
 /// Analyze only observed gameplay samples, excluding menus and dialogue.
@@ -281,6 +281,9 @@ pub fn sweep(spec: &GameSpec, count: u32, frames: u32) -> Result<SweepReport, St
             if quality.accepted {
                 run.replay.assertions.push(validate::ReplayAssertion {
                     metric: "reached_state".into(), min: None, max: None, eq: Some(3),
+                });
+                run.replay.assertions.push(validate::ReplayAssertion {
+                    metric: "spc_heartbeat_changes".into(), min: Some(1), max: None, eq: None,
                 });
                 for stage in 1..=effective.levels {
                     run.replay.assertions.push(validate::ReplayAssertion {

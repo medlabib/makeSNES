@@ -124,6 +124,9 @@ pub struct ReplayMetrics {
     pub max_logic_cycles: u32,
     pub max_nmi_cycles: u32,
     pub spc_heartbeat: u8,
+    /// Number of frame-to-frame changes in the wrapping SPC heartbeat byte.
+    #[serde(default)]
+    pub spc_heartbeat_changes: u32,
     pub spc_kon_count: u8,
     pub bg_mode: u8,
     pub hdma_seen: bool,
@@ -658,6 +661,7 @@ fn replay_inner(
         let _ = writeln!(lua, "emu.addMemoryCallback(function() if nmi_s then local d = emu.getState().masterClock - nmi_s; if d > nmi_peak then nmi_peak = d end; nmi_s = nil end end, emu.callbackType.exec, 0x{nret_a:06X})");
     }
     let _ = writeln!(lua, "local auto_records, auto_mode, terminal_f, finished = {{}}, {auto}, nil, false");
+    let _ = writeln!(lua, "local previous_heartbeat, heartbeat_changes = nil, 0");
     if let Some(pilot) = pilot {
         lua.push_str(pilot);
         lua.push('\n');
@@ -683,7 +687,13 @@ emu.addEventCallback(function()
   f = f + 1
   local s_now=emu.read({st_a}, emu.memType.snesWorkRam)
   if auto_mode and (s_now==3 or s_now==4) and not terminal_f then terminal_f=f end
-  local complete = f >= {target_f} or (terminal_f and f >= terminal_f+20)
+  local heartbeat=emu.read(0x0010, emu.memType.spcRam)
+  if previous_heartbeat~=nil and heartbeat~=previous_heartbeat then heartbeat_changes=heartbeat_changes+1 end
+  previous_heartbeat=heartbeat
+  -- The SPC byte wraps at 256. A pilot waits at least 20 neutral frames
+  -- after the terminal state and, within the original frame cap, waits
+  -- past a zero wrap. Frozen audio still fails the independent change check.
+  local complete = f >= {target_f} or (terminal_f and f >= terminal_f+20 and heartbeat~=0)
   local st = emu.getState()
   if st["ppu.bgMode"] and st["ppu.bgMode"] > 0 then bg_mode = st["ppu.bgMode"] end
   if st["dmaController.hdmaChannels"] and st["dmaController.hdmaChannels"] ~= 0 then hdma_seen = true end
@@ -767,9 +777,9 @@ emu.addEventCallback(function()
     finished=true
     local fh = io.open(out_file, "w")
     fh:write(string.format(
-      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"boss_phase_mask":%d,"boss_shots":%d,"boss_attack_events":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s],"auto":[%s]}}\n',
+      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_heartbeat_changes":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"boss_phase_mask":%d,"boss_shots":%d,"boss_attack_events":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s],"auto":[%s]}}\n',
       f, lag_total, max_spr, max_tiles, logic_peak, nmi_peak,
-      emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
+      heartbeat, heartbeat_changes, emu.read(0x0013, emu.memType.spcRam),
       bg_mode, tostring(hdma_seen),
       emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({sc_a}, emu.memType.snesWorkRam) + emu.read({sc_a}+1, emu.memType.snesWorkRam)*256,
@@ -805,6 +815,7 @@ end, emu.eventType.endFrame)
             "boss_shots" => Some(metrics.boss_shots as u32),
             "boss_attack_events" => Some(metrics.boss_attack_events as u32),
             "spc_heartbeat" => Some(metrics.spc_heartbeat as u32),
+            "spc_heartbeat_changes" => Some(metrics.spc_heartbeat_changes),
             "spc_kon_count" => Some(metrics.spc_kon_count as u32),
             "lag_total" => Some(metrics.lag_total),
             "bg_mode" => Some(metrics.bg_mode as u32),
