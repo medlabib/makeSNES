@@ -9,151 +9,202 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #10141a;
-      --surface: #181e26;
-      --surface-2: #222a34;
-      --border: #343e49;
-      --text: #f2f2e9;
-      --muted: #a7b3bd;
-      --accent: #f4c36e;
-      --accent-dark: #30271b;
-      --ok: #94d7bd;
-      --warn: #f4c36e;
-      --err: #ff9b94;
+      color-scheme: light;
+      --bg: #242329;
+      --shell: #d5d2c6;
+      --plastic: #e9e5d8;
+      --edge: #77737b;
+      --ink: #272530;
+      --muted: #595663;
+      --accent: #673a69;
+      --light: #fbf8eb;
+      --screen: #16181d;
       --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    html, body { min-height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
-    body { padding: 0 max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+    html, body { margin: 0; min-width: 0; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; }
+    body { padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
     button, input, select { font: inherit; }
-    button { -webkit-tap-highlight-color: transparent; }
-    button, a, input, select, summary, canvas { outline-offset: 4px; }
-    :focus-visible { outline: 2px solid var(--accent); }
-    a { color: inherit; text-decoration: none; }
-    .app { max-width: 1500px; margin: auto; }
-    .site-header { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--border); }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand img { width: 35px; height: 35px; }
-    h1 { margin: 0; font-size: 1.4rem; font-weight: 850; letter-spacing: -0.06em; }
-    .brand-sub { color: var(--muted); font-size: .72rem; margin: 2px 0 0; }
-    .sub { display: flex; align-items: center; gap: clamp(10px, 2vw, 26px); font-size: .84rem; font-weight: 600; }
-    .sub a { color: var(--muted); white-space: nowrap; }
-    .sub a:hover, .sub a:focus-visible { color: var(--accent); }
-    .sub [aria-current] { color: var(--text); }
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(278px, 340px); align-items: start; gap: 20px; padding: 22px 0; }
-    .play-deck { display: flex; flex-direction: column; }
-    .play-deck, .panel { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
-    .deck-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; }
-    .now-playing { min-width: 0; }
-    .kicker { margin: 0 0 4px; color: var(--muted); font: 600 .68rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-    .now-playing h2 { margin: 0; font-size: clamp(1.1rem, 2.4vw, 1.55rem); line-height: 1.18; overflow-wrap: anywhere; letter-spacing: -.035em; }
-    .now-meta { margin: 4px 0 0; color: var(--muted); font-size: .77rem; overflow-wrap: anywhere; }
-    .deck-top .btn { flex-shrink: 0; }
-    .stage { background: #0b0f14; display: flex; justify-content: center; align-items: center; padding: 12px; }
-    .screen-wrap { position: relative; width: min(100%, calc(59dvh * 256 / 224), 880px); aspect-ratio: 256 / 224; background: #050708; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px #35414a, 0 8px 28px #0009; }
-    @media (min-width: 1021px) and (min-height: 750px) { .play-deck:not(:fullscreen):not(.focus-mode):has(.controllers:not([hidden])) .screen-wrap { width: min(100%, calc(max(30dvh, 100dvh - 570px) * 256 / 224)); } }
+    button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    button, a, input, select, summary, canvas { outline-offset: 2px; }
+    :focus-visible { outline: 3px solid #ff9a3d; }
+    a { color: inherit; }
+    .app { height: calc(100dvh - max(6px, env(safe-area-inset-top)) - max(6px, env(safe-area-inset-bottom))); max-width: 1500px; min-height: 268px; margin: auto; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 7px; }
+    .site-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; color: #f8f2e1; padding: 0 3px; }
+    .brand { display: flex; align-items: center; gap: 8px; text-decoration: none; }
+    .brand img { width: 29px; height: 29px; }
+    h1 { margin: 0; font: 900 1.23rem/1 var(--mono); letter-spacing: -.075em; }
+    .sub { display: flex; align-items: center; gap: 14px; font: 600 .74rem var(--mono); }
+    .sub a { color: #ddd6e4; text-decoration: none; }
+    .sub a:hover { color: #ffca80; }
+    .layout { min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 285px); gap: 9px; }
+    .play-deck { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 2px solid #8d8a81; border-top-color: #f5f1df; border-left-color: #e8e2d2; border-radius: 13px 13px 23px 23px; background: linear-gradient(165deg, var(--plastic), var(--shell) 85%); box-shadow: inset 0 -5px 0 #aaa69b, 0 3px 0 #111217, 0 7px 15px #0005; }
+    .deck-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none; min-height: 37px; padding: 0 3px; }
+    .now-playing { min-width: 0; flex: 1; }
+    .now-playing h2 { margin: 0; font: 850 clamp(.82rem, 1.5vw, 1.15rem)/1.13 var(--mono); letter-spacing: -.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .now-meta { color: var(--muted); font: .64rem/1.15 var(--mono); margin: 3px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .deck-top .bar { flex: none; }
+    .stage { min-height: 0; min-width: 0; flex: 1 1 0; position: relative; background: linear-gradient(135deg, #31313c, #18191e); border: 3px solid #494750; border-top-color: #6d6974; border-bottom-color: #1d1d25; border-radius: 10px; padding: 6px; display: grid; place-items: center; container-type: size; box-shadow: inset 0 1px 6px #000c; }
+    .screen-wrap { position: relative; width: min(100cqw, calc(100cqh * var(--screen-ratio, 1.142857))); aspect-ratio: 8 / 7; background: #050708; border-radius: 3px; overflow: hidden; box-shadow: 0 0 0 2px #0b0b0e; }
     #snes_canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
     #snes_canvas:focus-visible { outline-offset: -3px; }
-    .scanlines { position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, transparent 0 2px, #0004 2px 3px); pointer-events: none; }
-    .play-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; isolation: isolate; background: #131b24; padding: clamp(12px, 3vw, 30px); text-align: center; }
-    .preview { position: absolute; z-index: -2; width: 100%; height: 100%; inset: 0; object-fit: cover; image-rendering: pixelated; opacity: .40; }
-    .play-overlay::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, #0b10169c, #0b1016e8); }
-    .play-title { font-size: clamp(1.25rem, 3.3vw, 2.25rem); line-height: 1.05; font-weight: 800; letter-spacing: -.05em; text-wrap: balance; }
-    .play-overlay p { margin: 0; font-size: .89rem; color: #d3dce2; max-width: 34ch; line-height: 1.45; }
-    .status { margin: 0; font-size: .76rem; color: var(--ok); min-height: 1.3em; overflow-wrap: anywhere; }
-    .status.warn { color: var(--warn); }
-    .status.error { color: var(--err); }
-    .status-line { min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: #10151b; }
-    .resolution { color: var(--muted); font: .69rem var(--mono); white-space: nowrap; }
-    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .action-bar { padding: 10px 14px; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border); }
-    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: .78rem; font-weight: 650; line-height: 1.1; cursor: pointer; white-space: nowrap; }
-    .btn:hover:not(:disabled) { background: #303b46; border-color: #647381; }
-    .btn:disabled { opacity: .38; cursor: not-allowed; }
-    .btn.primary { background: var(--accent); color: #231a0d; border-color: var(--accent); font-weight: 800; }
-    .btn.primary:hover:not(:disabled) { background: #ffda94; }
-    .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-dark); }
-    .secondary-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 14px; }
-    .audio-controls { display: flex; align-items: center; gap: 9px; }
-    .audio-controls label { color: var(--muted); font-size: .73rem; }
-    #volume { width: 82px; accent-color: var(--accent); }
-    .volume-value { min-width: 3ch; font: .72rem var(--mono); color: var(--muted); }
-    .pad-settings { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    #gamepad-status { color: var(--muted); font-size: .73rem; }
-    .controllers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 14px 14px; }
+    .scanlines { position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, transparent 0 2px, #0003 2px 3px); pointer-events: none; }
+    .play-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(5px, 1.2vh, 12px); isolation: isolate; background: #171820; padding: 6px; text-align: center; color: #fff7db; }
+    .preview { position: absolute; z-index: -2; width: 100%; height: 100%; inset: 0; object-fit: cover; image-rendering: pixelated; opacity: .47; }
+    .play-overlay::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, #12121c55, #11111ce5); }
+    .play-title { font: 900 clamp(.8rem, 3vw, 2rem)/1.05 var(--mono); letter-spacing: -.06em; text-wrap: balance; }
+    .play-overlay p { margin: 0; max-width: 34ch; font-size: clamp(.62rem, 1.6vw, .82rem); line-height: 1.25; color: #f1e9d8; }
+    .status-line { min-height: 20px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 3px; }
+    .status { margin: 0; min-width: 0; color: #174b37; font: 650 .68rem/1.15 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .status.warn { color: #815015; }
+    .status.error { color: #a12c3a; white-space: normal; overflow-wrap: anywhere; }
+    .resolution { color: var(--muted); font: .63rem var(--mono); white-space: nowrap; }
+    .bar { display: flex; align-items: center; gap: 5px; }
+    .action-bar { display: flex; flex: none; justify-content: center; align-items: center; gap: 6px; padding: 1px 3px 5px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; border: 1px solid #777381; border-top-color: #fffbeb; border-radius: 5px; padding: 4px 10px; background: linear-gradient(#eee9de, #c8c5cb); box-shadow: 0 2px 0 #77737d, inset 0 1px #fff9; color: #292630; font: 700 .72rem/1 var(--mono); white-space: nowrap; }
+    .btn:hover:not(:disabled) { filter: brightness(1.06); }
+    .btn:active:not(:disabled), .btn[aria-pressed="true"] { transform: translateY(1px); box-shadow: inset 0 2px 3px #0003, 0 1px 0 #736675; }
+    .btn[aria-pressed="true"] { background: #b1a1ba; border-color: #66536e; color: #302039; }
+    .btn:disabled { opacity: .46; cursor: not-allowed; }
+    .btn.primary { background: linear-gradient(#87658b, #5b396a); border-color: #54345e; border-top-color: #c6aaca; color: #fff9ec; box-shadow: 0 2px 0 #3b2946, inset 0 1px #ffffff38; }
+    .btn.primary[aria-pressed="true"] { background: #c09baa; color: #31243a; }
+    .library-open { display: none; }
+    .controllers { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: center; gap: 5px; flex: none; padding: 0 3px 3px; min-width: 0; }
     .controllers.dual { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .controller { --pad-color: #8bd5ca; --pad-size: 44px; min-width: 0; background: #131920; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px 10px; user-select: none; -webkit-user-select: none; }
-    .controller[data-player="1"] { --pad-color: var(--accent); }
-    .controller-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font: .68rem var(--mono); gap: 5px; margin-bottom: 6px; }
-    .controller-head strong { color: var(--pad-color); }
-    .shoulders { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-    .shoulder-btn { min-width: 68px; min-height: 34px; border-radius: 7px; background: #29333e; border: 1px solid #455462; color: var(--text); font: 700 .76rem var(--mono); cursor: pointer; }
+    .controller { --pad-size: clamp(34px, 4.8dvh, 43px); --port: #713e68; min-width: 0; width: min(100%, 510px); position: relative; padding: 4px 12px 9px; border-radius: 27px 27px 48px 48px; border: 1px solid #a09a90; border-top-color: #fffdf1; background: radial-gradient(ellipse at 50% 10%, #f2edde, #d5d1c9 90%); box-shadow: inset 0 -4px #b4afa5, 0 2px 3px #0004; -webkit-user-select: none; user-select: none; }
+    .controller[data-player="1"] { --port: #326c72; }
+    .controller-head { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; color: var(--port); font: 900 .77rem var(--mono); letter-spacing: .08em; }
+    .controller-head::before { content: ''; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: var(--port); box-shadow: 0 0 0 1px #fff; }
+    .shoulders { display: flex; justify-content: space-between; gap: 12px; margin: 0 5px 3px; }
+    .shoulder-btn { width: 29%; height: 23px; border-radius: 11px 11px 4px 4px; background: linear-gradient(#f8f6ee, #bcb9c1); border: 1px solid #89858f; border-top-color: white; box-shadow: 0 2px #77737c; color: #302b37; font: 800 .72rem var(--mono); }
     .controller button { touch-action: none; -webkit-user-select: none; user-select: none; }
-    .pad-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; justify-content: space-between; gap: 6px; }
+    .pad-row { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; align-items: center; justify-content: space-between; gap: 4px; }
     .dpad, .abxy { width: calc(var(--pad-size) * 3); height: calc(var(--pad-size) * 3); position: relative; flex-shrink: 0; }
-    .dpad { touch-action: none; }
-    .dpad::before { content: ''; position: absolute; inset: var(--pad-size) 0; background: #2b3640; border: 1px solid #455462; border-radius: 8px; }
-    .pad-btn, .face-btn { position: absolute; width: var(--pad-size); height: var(--pad-size); color: var(--text); font: 800 .89rem var(--mono); cursor: pointer; }
-    .pad-btn { background: #2b3640; border: 1px solid #455462; border-radius: 7px; }
-    .up { top: 0; left: var(--pad-size); }
-    .down { bottom: 0; left: var(--pad-size); }
-    .left { top: var(--pad-size); left: 0; }
-    .right { top: var(--pad-size); right: 0; }
-    .controller button.active { background: var(--pad-color); color: #10151b; border-color: var(--pad-color); box-shadow: inset 0 0 0 2px #10151b55; }
-    .center-btns { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; }
-    .pill-btn { background: #2b3640; border: 1px solid #455462; border-radius: 99px; color: var(--text); font: 700 .65rem var(--mono); padding: 8px 10px; min-height: 34px; cursor: pointer; }
-    .face-btn { border-radius: 50%; border: 1px solid #ffffff42; box-shadow: inset 0 -3px 0 #0004; }
-    .x-btn { top: 0; left: var(--pad-size); background: #536a9c; }
-    .y-btn { top: var(--pad-size); left: 0; background: #30755f; }
-    .a-btn { top: var(--pad-size); right: 0; background: #9d4c51; }
-    .b-btn { bottom: 0; left: var(--pad-size); background: #9c743c; }
-    .panel { padding: 16px; }
-    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-    .panel-head h2 { font-size: 1.12rem; margin: 0; letter-spacing: -.025em; }
-    .library-count { color: var(--muted); font: .72rem var(--mono); white-space: nowrap; }
-    .library-tools { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
-    .library-tools input, .library-tools select { width: 100%; min-height: 39px; background: #11181f; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; color: var(--text); font-size: .83rem; }
-    .library-tools input::placeholder { color: var(--muted); }
-    .games-grid { display: grid; gap: 7px; }
-    .cart-btn { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; text-align: left; gap: 11px; min-height: 83px; padding: 7px; background: #131a22; border: 1px solid var(--border); color: var(--text); border-radius: 10px; cursor: pointer; }
-    .cart-btn:hover { background: #27323a; border-color: #657583; }
-    .cart-btn.inserted { border-color: var(--accent); background: #30281e; }
-    .cart-picture { position: relative; overflow: hidden; aspect-ratio: 256 / 224; border-radius: 6px; background: #283543; display: grid; place-items: center; }
-    .cart-picture::before { content: 'SFC'; color: #c3cad0; font: 700 .72rem var(--mono); }
+    .dpad { touch-action: none; isolation: isolate; }
+    .dpad::before, .dpad::after { content: ''; position: absolute; z-index: -1; background: #2c2e34; box-shadow: 0 2px 1px #111, 0 0 0 1px #59575e; border-radius: 5px; }
+    .dpad::before { inset: var(--pad-size) 0; }
+    .dpad::after { inset: 0 var(--pad-size); }
+    .dpad-center { position: absolute; inset: var(--pad-size); display: grid; place-items: center; pointer-events: none; }
+    .dpad-center::before { content: ''; display: block; width: 54%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(#25272c, #383b42); box-shadow: inset 1px 2px 3px #121217; }
+    .pad-btn, .face-btn { position: absolute; width: var(--pad-size); height: var(--pad-size); font: 900 .84rem var(--mono); }
+    .pad-btn { color: #bcbcc6; background: linear-gradient(145deg, #50525a, #25262b 88%); border: 0; border-radius: 4px; box-shadow: inset 0 2px 0 #666771; }
+    .up { top: 0; left: var(--pad-size); border-radius: 5px 5px 0 0; }
+    .down { bottom: 0; left: var(--pad-size); border-radius: 0 0 5px 5px; }
+    .left { top: var(--pad-size); left: 0; border-radius: 5px 0 0 5px; }
+    .right { top: var(--pad-size); right: 0; border-radius: 0 5px 5px 0; }
+    .center-btns { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; align-items: center; }
+    .pill-btn { background: none; border: none; color: #514b5a; font: 800 .52rem var(--mono); padding: 0; min-width: 35px; min-height: 36px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px; }
+    .pill-btn::before { content: ''; display: block; width: 30px; height: 12px; border-radius: 12px; background: linear-gradient(#696570, #33313c); border: 1px solid #403c47; box-shadow: 0 2px 1px #79737d, inset 0 1px #9994a0; transform: rotate(-22deg); }
+    .abxy { background: radial-gradient(ellipse, #b7b1b7 0 51%, transparent 52%); }
+    .face-btn { border: 1px solid #33313d; border-radius: 50%; color: white; text-shadow: 0 1px #0006; box-shadow: 0 3px 0 #514b58, inset 0 -3px #0004, inset 0 2px #ffffff59; background: radial-gradient(circle at 38% 30%, var(--shine), var(--button) 60%); }
+    .x-btn { top: 0; left: var(--pad-size); --shine: #858ee1; --button: #535aac; }
+    .y-btn { top: var(--pad-size); left: 0; --shine: #67bba6; --button: #28735c; }
+    .a-btn { top: var(--pad-size); right: 0; --shine: #df7c83; --button: #a0354b; }
+    .b-btn { bottom: 0; left: var(--pad-size); --shine: #f5dc77; --button: #ba8a26; color: #282126; text-shadow: none; }
+    .controller button.active { transform: translateY(2px); filter: brightness(1.18); box-shadow: inset 0 3px 4px #0008; }
+    .controller .pill-btn.active { transform: none; box-shadow: none; color: var(--port); }
+    .controller .pill-btn.active::before { background: var(--port); box-shadow: inset 0 2px 4px #0008; }
+    .controller .pad-btn.active { color: #fff8db; background: #565865; }
+    .panel, .option-dialog { color: var(--ink); background: var(--plastic); border: 2px solid #b3aca1; border-top-color: #faf5e6; border-radius: 12px; padding: 10px; box-shadow: 0 4px 10px #0005; }
+    .panel { width: 100%; height: 100%; min-width: 0; min-height: 0; max-width: none; max-height: none; margin: 0; }
+    .panel[open] { display: flex; flex-direction: column; gap: 8px; position: static; overflow: hidden; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none; }
+    .panel-head h2 { font: 900 .83rem var(--mono); margin: 0; text-transform: uppercase; letter-spacing: -.03em; }
+    .library-count { color: var(--muted); font: .68rem var(--mono); white-space: nowrap; }
+    .library-close { display: none; }
+    .library-tools { display: grid; gap: 5px; flex: none; }
+    .library-tools input, .library-tools select { width: 100%; min-width: 0; min-height: 31px; color: var(--ink); border: 1px solid #9e99a5; border-radius: 4px; background: #fdf9ed; padding: 5px 7px; font-size: .77rem; box-shadow: inset 0 1px 2px #0002; }
+    .library-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 3px 5px 0; scrollbar-color: #8c8798 #d6d1c5; }
+    .games-grid { display: grid; gap: 6px; }
+    .cart-btn { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; text-align: left; gap: 7px; min-height: 66px; padding: 5px 7px; background: linear-gradient(#dbd8d4, #bcb9c2); border: 1px solid #8c8794; border-top-color: #fffbef; border-radius: 8px 8px 4px 4px; color: var(--ink); box-shadow: 0 2px 0 #8a8490, inset 0 -3px #a7a1ac; }
+    .cart-btn:hover { filter: brightness(1.06); }
+    .cart-btn.inserted { border-color: #715476; box-shadow: inset 4px 0 #795784, inset 0 -3px #97899f, 0 2px 0 #8c788d; background: linear-gradient(#e8dbe5, #bfaac7); }
+    .cart-picture { position: relative; overflow: hidden; aspect-ratio: 8 / 7; border: 1px solid #534d5d; border-radius: 3px; background: #36303d; display: grid; place-items: center; }
+    .cart-picture::before { content: 'SFC'; color: #fff7db; font: 700 .72rem var(--mono); }
     .cart-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
-    .cart-label { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-    .cart-title { font-size: .9rem; line-height: 1.17; font-weight: 760; letter-spacing: -.015em; overflow-wrap: anywhere; }
-    .cart-meta { color: var(--muted); font-size: .71rem; line-height: 1.3; overflow-wrap: anywhere; }
-    .cart-mapper { font: .65rem var(--mono); color: #c2c8d0; }
-    .cart-btn.inserted .cart-mapper { color: var(--accent); }
-    .library-empty { color: var(--muted); font-size: .83rem; }
-    .archive { padding-top: 14px; margin: 14px 0 0; border-top: 1px solid var(--border); }
-    .compat-note { font-size: .75rem; color: var(--muted); line-height: 1.6; margin: 8px 0 0; }
-    .archive a, footer a { color: var(--accent); text-underline-offset: 3px; text-decoration: underline; }
-    .help { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-    .help summary { cursor: pointer; padding: 13px 16px; font-size: .85rem; font-weight: 700; }
-    .help-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 0 16px 16px; }
-    .help-content h3 { margin: 0 0 8px; font-size: .88rem; }
-    .help-content dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 5px 13px; font-size: .79rem; color: var(--muted); }
-    .help-content dd { margin: 0; color: var(--text); }
-    kbd { font-family: var(--mono); font-size: .75rem; }
-    footer { color: var(--muted); font-size: .72rem; line-height: 1.55; display: flex; flex-wrap: wrap; gap: 5px 18px; justify-content: space-between; padding: 0 0 12px; }
-    .drag-overlay { position: fixed; inset: 0; display: grid; place-items: center; background: #11181fef; border: 4px dashed var(--accent); font-size: 1.25rem; font-weight: 700; z-index: 20; pointer-events: none; }
-    .play-deck:fullscreen, .play-deck.focus-mode { display: flex; flex-direction: column; border: 0; border-radius: 0; width: 100%; height: 100%; background: #0b0f14; overflow: auto; }
-    .play-deck.focus-mode { position: fixed; inset: 0; z-index: 10; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-    .play-deck:fullscreen .stage, .play-deck.focus-mode .stage { min-height: 0; flex: 1 0 auto; padding: 6px; }
-    .play-deck:fullscreen .screen-wrap, .play-deck.focus-mode .screen-wrap { width: min(100%, calc(66dvh * 256 / 224)); }
-    .play-deck:fullscreen .controllers, .play-deck.focus-mode .controllers { width: min(100%, 900px); margin: auto; }
-    .play-deck:fullscreen:has(.controllers:not([hidden])) .screen-wrap, .play-deck.focus-mode:has(.controllers:not([hidden])) .screen-wrap { width: min(100%, calc(52dvh * 256 / 224)); }
+    .cart-label { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .cart-title { font: 800 .76rem/1.12 var(--mono); letter-spacing: -.035em; overflow-wrap: anywhere; }
+    .cart-meta { color: #4d4856; font-size: .67rem; line-height: 1.15; overflow-wrap: anywhere; }
+    .cart-mapper { font: .61rem var(--mono); color: #51495e; }
+    .library-empty { color: var(--muted); font-size: .77rem; }
+    .archive { flex: none; border-top: 1px solid #b4aca7; padding-top: 5px; font-size: .72rem; }
+    .compat-note { font-size: .65rem; color: var(--muted); line-height: 1.4; margin: 5px 0 0; }
+    .archive a, .option-dialog a { color: #603965; text-underline-offset: 2px; }
+    .option-dialog { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; }
+    dialog::backdrop { background: #101014c7; }
+    .option-dialog h2 { margin: 0; font: 850 .96rem var(--mono); }
+    .option-dialog .bar { flex-wrap: wrap; margin: 12px 0; }
+    .audio-controls { display: flex; align-items: center; gap: 9px; margin: 13px 0; font: .76rem var(--mono); }
+    #volume { min-width: 0; flex: 1; accent-color: var(--accent); }
+    .volume-value { min-width: 3ch; }
+    #gamepad-status { color: var(--muted); font: .72rem var(--mono); margin: 8px 0; }
+    .help { margin: 10px 0; border-top: 1px solid #b4aca7; }
+    .help summary { padding: 10px 0; cursor: pointer; font: 700 .75rem var(--mono); }
+    .help-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .help-content h3 { margin: 0 0 8px; font-size: .76rem; }
+    .help-content dl { margin: 0; display: grid; gap: 2px; font-size: .7rem; color: var(--muted); }
+    .help-content dd { margin: 0 0 5px; color: var(--ink); }
+    .credits { color: var(--muted); font-size: .65rem; line-height: 1.4; }
+    .drag-overlay { position: fixed; inset: 0; display: grid; place-items: center; background: #191820ee; color: #fff3d9; border: 4px dashed #d2afe0; font: 800 1.1rem var(--mono); z-index: 20; pointer-events: none; }
+    .play-deck:fullscreen, .play-deck.focus-mode { width: 100%; height: 100%; max-height: none; border-radius: 0; padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+    .play-deck.focus-mode { position: fixed; inset: 0; z-index: 10; }
+    .play-deck:fullscreen .library-open, .play-deck.focus-mode .library-open { display: none; }
     body.focus-mode-active { overflow: hidden; }
-    @media (max-width: 1020px) { .layout { gap: 12px; grid-template-columns: minmax(0, 1fr) 280px; } .controllers.dual { grid-template-columns: 1fr; } }
-    @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 0; } .panel { padding: 12px; } .games-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .screen-wrap { width: min(100%, calc(60dvh * 256 / 224)); } .site-header { min-height: 60px; } .brand-sub { display:none; } .sub { font-size: .75rem; gap: 12px; } }
-    @media (max-width: 760px) { .play-deck:not(:fullscreen):not(.focus-mode) .controllers { order: 1; padding-top: 8px; } .play-deck:not(:fullscreen):not(.focus-mode) .secondary-bar { order: 2; border-top: 1px solid var(--border); } .play-deck:not(:fullscreen):not(.focus-mode) .action-bar { order: 3; border-top: 1px solid var(--border); border-bottom: 0; } }
-    @media (max-width: 480px) { body { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); } .site-header { flex-wrap: wrap; padding: 9px 4px; gap: 7px; } .brand img { width: 29px; height: 29px; } h1 { font-size: 1.2rem; } .sub { gap: 10px; flex-wrap: wrap; } .sub .secondary-nav { display:none; } .layout { gap: 10px; } .deck-top { padding: 11px 12px; } .stage { padding: 7px; } .screen-wrap { width: 100%; } .status-line { padding: 8px 10px; } .resolution { display: none; } .action-bar, .secondary-bar { padding: 8px 9px; } .action-bar .bar { gap: 5px; } .btn { padding: 7px 9px; min-height: 40px; font-size: .74rem; } .controller { padding: 7px 8px 8px; } .controllers { padding: 0 8px 8px; } .pad-row { grid-template-columns: auto auto; gap: 4px; } .abxy { grid-column: 2; grid-row: 1; justify-self: end; } .center-btns { grid-column: 1 / -1; grid-row: 2; } .shoulder-btn { min-height: 36px; } .games-grid, .help-content { grid-template-columns: 1fr; } .cart-btn { min-height: 72px; grid-template-columns: 72px minmax(0, 1fr); } .play-overlay { gap: 9px; } }
-    @media (pointer: coarse) { .btn { min-height: 44px; } .controller .pill-btn, .controller .shoulder-btn { min-height: 44px; } }
-    @media (orientation: landscape) and (max-height: 540px) { .play-deck:fullscreen, .play-deck.focus-mode { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 45%); grid-template-rows: auto auto auto auto; align-items: start; align-content: start; } .play-deck:fullscreen .deck-top, .play-deck.focus-mode .deck-top { grid-column: 1 / -1; padding: 5px 12px; } .play-deck:fullscreen .stage, .play-deck.focus-mode .stage { grid-column: 1; grid-row: 2 / span 3; } .play-deck:fullscreen .screen-wrap, .play-deck.focus-mode .screen-wrap, .play-deck:fullscreen:has(.controllers:not([hidden])) .screen-wrap, .play-deck.focus-mode:has(.controllers:not([hidden])) .screen-wrap { width: min(100%, calc(78dvh * 256 / 224)); } .play-deck:fullscreen .status-line, .play-deck.focus-mode .status-line { display:none; } .play-deck:fullscreen .action-bar, .play-deck.focus-mode .action-bar { grid-column: 2; grid-row: 4; align-self: start; } .play-deck:fullscreen .secondary-bar, .play-deck.focus-mode .secondary-bar { grid-column: 2; grid-row: 3; } .play-deck:fullscreen .controllers, .play-deck.focus-mode .controllers { grid-column: 2; grid-row: 2; } }
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .library-open { display: inline-flex; }
+      .panel[open] { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100vw - 20px)); height: min(640px, calc(100dvh - 20px)); }
+      .library-close { display: inline-flex; }
+      .cart-btn { grid-template-columns: 70px minmax(0, 1fr); }
+    }
+    @media (max-width: 660px) {
+      .site-header { min-height: 28px; }
+      .sub { gap: 10px; font-size: .65rem; }
+      .sub .secondary-nav { display: none; }
+      .brand img { width: 25px; height: 25px; }
+      h1 { font-size: 1.06rem; }
+      .play-deck { padding: 5px; gap: 3px; }
+      .deck-top { min-height: 31px; }
+      .deck-top .btn { min-height: 29px; padding: 3px 6px; font-size: .63rem; }
+      .stage { padding: 4px; }
+      .resolution { display: none; }
+      .action-bar { gap: 4px; padding: 1px 0 3px; }
+      .action-bar .btn { padding: 4px 6px; font-size: .67rem; min-height: 33px; }
+      .controllers.dual { grid-template-columns: 1fr; }
+      .controller { --pad-size: clamp(32px, 9.6vw, 41px); padding: 3px 9px 6px; width: min(100%, 420px); }
+      .controllers.dual .controller { --pad-size: clamp(28px, 8.5vw, 36px); }
+      .controllers.dual .shoulder-btn { height: 20px; }
+      .controller-head { top: 7px; }
+      .controller .center-btns { gap: 2px; }
+      .controller .pill-btn { font-size: .49rem; min-width: 28px; }
+      .pill-btn::before { width: 25px; }
+    }
+    @media (max-width: 370px) {
+      body { padding-left: max(4px, env(safe-area-inset-left)); padding-right: max(4px, env(safe-area-inset-right)); }
+      .now-meta { display: none; }
+      .action-bar { gap: 3px; }
+      .action-bar .btn { padding: 4px 5px; }
+      .controller { --pad-size: 32px; }
+      .controllers.dual .controller { --pad-size: 28px; }
+    }
+    @media (orientation: landscape) and (max-height: 540px) {
+      .app { gap: 4px; }
+      .site-header { min-height: 25px; }
+      .play-deck:has(.controllers:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 43%); grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 3px 6px; }
+      .play-deck:has(.controllers:not([hidden])) .deck-top { grid-column: 1 / -1; min-height: 28px; }
+      .play-deck:has(.controllers:not([hidden])) .stage { grid-area: 2 / 1 / 4 / 2; }
+      .play-deck:has(.controllers:not([hidden])) .status-line { grid-area: 4 / 1; }
+      .play-deck:has(.controllers:not([hidden])) .controllers { grid-area: 2 / 2 / 4 / 3; grid-template-columns: 1fr; align-content: center; }
+      .play-deck:has(.controllers:not([hidden])) .action-bar { grid-area: 4 / 2; flex-wrap: wrap; }
+      .controller { --pad-size: clamp(26px, 8dvh, 35px); padding: 2px 8px 5px; }
+      .controllers.dual .controller { --pad-size: clamp(22px, 6dvh, 29px); }
+      .shoulder-btn { height: 19px; }
+      .controller-head { top: 5px; }
+      .play-overlay p { display: none; }
+      .resolution { display: none; }
+      .action-bar .btn { padding: 4px 5px; min-height: 28px; font-size: .64rem; }
+    }
   </style>
 </head>
 <body>
@@ -161,9 +212,8 @@
   <noscript>JavaScript is required to run the SNES emulator.</noscript>
   <div class="app">
     <header class="site-header">
-      <a class="brand" href="index.html"><img src="favicon.svg" alt=""><div><h1>makeSNES</h1><p class="brand-sub">Native 16-bit homebrew</p></div></a>
+      <a class="brand" href="index.html"><img src="favicon.svg" alt=""><h1>makeSNES</h1></a>
       <nav class="sub" aria-label="Primary">
-        <a href="index.html" aria-current="page">Player</a>
         <a href="showcase.html">Showcase</a>
         <a class="secondary-nav" href="gemini.html">Gemini</a>
         <a class="secondary-nav" href="https://github.com/medlabib/makeSNES/releases/latest">Releases</a>
@@ -173,8 +223,8 @@
     <main class="layout">
       <section class="play-deck" id="play-deck" aria-label="SNES player">
         <div class="deck-top">
-          <div class="now-playing"><p class="kicker">Cartridge player</p><h2 id="now-title">Select a game</h2><p class="now-meta" id="now-meta">SNES / Super Famicom</p></div>
-          <button type="button" class="btn" id="full">Fullscreen</button>
+          <div class="now-playing"><h2 id="now-title">Select a game</h2><p class="now-meta" id="now-meta">SNES / Super Famicom</p></div>
+          <div class="bar"><button type="button" class="btn library-open" id="library-open" aria-haspopup="dialog">Games</button><button type="button" class="btn" id="full">Fullscreen</button></div>
         </div>
         <div class="stage"><div class="screen-wrap">
           <canvas id="snes_canvas" width="256" height="224" tabindex="0" aria-label="SNES display canvas"></canvas>
@@ -190,53 +240,53 @@
           </div>
         </div></div>
         <div class="status-line"><p class="status" id="status" role="status" aria-live="polite">Loading WASM core…</p><span class="resolution" id="resolution">256 × 224 · NTSC</span></div>
-        <div class="bar action-bar">
-          <div class="bar">
-            <button type="button" class="btn primary" id="pause" aria-pressed="false" disabled>Pause</button>
-            <button type="button" class="btn" id="reset" disabled>Reset</button>
-            <button type="button" class="btn" id="mute" aria-pressed="false">Mute</button>
-            <button type="button" class="btn" id="scan-toggle" aria-pressed="false">Scanlines</button>
-          </div>
-          <div class="bar">
-            <button type="button" class="btn" id="pick">Open ROM…</button>
-            <button type="button" class="btn" id="download-rom" disabled>Download ROM</button>
-            <button type="button" class="btn" id="capture-frame" disabled>Screenshot</button>
-          </div>
+        <div class="action-bar">
+          <button type="button" class="btn primary" id="pause" aria-pressed="false" disabled>Pause</button>
+          <button type="button" class="btn" id="reset" disabled>Reset</button>
+          <button type="button" class="btn" id="touch-toggle" aria-controls="controllers" aria-pressed="false">Pads</button>
+          <button type="button" class="btn" id="p2-toggle" aria-controls="controller-p2" aria-pressed="false">2P</button>
+          <button type="button" class="btn" id="options-open" aria-haspopup="dialog">Options</button>
           <input type="file" id="file" accept=".sfc,.smc" hidden>
-        </div>
-        <div class="secondary-bar">
-          <div class="audio-controls"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="100" value="75"><output class="volume-value" for="volume" id="volume-value">75%</output></div>
-          <div class="pad-settings">
-            <button type="button" class="btn" id="touch-toggle" aria-controls="controllers" aria-pressed="false">Touch controls</button>
-            <button type="button" class="btn" id="p2-toggle" aria-controls="controller-p2" aria-pressed="false">Player 2</button>
-            <span id="gamepad-status" role="status">Gamepads: none connected</span>
-          </div>
         </div>
         <div class="controllers" id="controllers" hidden>
           <div class="controller" data-player="0" aria-label="Player 1 on-screen controller">
-            <div class="controller-head"><strong>P1</strong><span>Touch controller</span></div>
+            <div class="controller-head"><strong>P1</strong></div>
             <div class="shoulders"><button type="button" class="shoulder-btn" data-btn="l" aria-label="L shoulder">L</button><button type="button" class="shoulder-btn" data-btn="r" aria-label="R shoulder">R</button></div>
             <div class="pad-row">
-              <div class="dpad"><button type="button" class="pad-btn up" data-btn="up" aria-label="Up">▲</button><button type="button" class="pad-btn left" data-btn="left" aria-label="Left">◀</button><button type="button" class="pad-btn down" data-btn="down" aria-label="Down">▼</button><button type="button" class="pad-btn right" data-btn="right" aria-label="Right">▶</button></div>
+              <div class="dpad"><span class="dpad-center" aria-hidden="true"></span><button type="button" class="pad-btn up" data-btn="up" aria-label="Up">▲</button><button type="button" class="pad-btn left" data-btn="left" aria-label="Left">◀</button><button type="button" class="pad-btn down" data-btn="down" aria-label="Down">▼</button><button type="button" class="pad-btn right" data-btn="right" aria-label="Right">▶</button></div>
               <div class="center-btns"><button type="button" class="pill-btn" data-btn="select">SELECT</button><button type="button" class="pill-btn" data-btn="start">START</button></div>
               <div class="abxy"><button type="button" class="face-btn x-btn" data-btn="x" aria-label="X button">X</button><button type="button" class="face-btn y-btn" data-btn="y" aria-label="Y button">Y</button><button type="button" class="face-btn a-btn" data-btn="a" aria-label="A button">A</button><button type="button" class="face-btn b-btn" data-btn="b" aria-label="B button">B</button></div>
             </div>
           </div>
         </div>
-      </section>
-      <aside class="panel" id="showcase-panel" aria-label="Cartridge library">
-        <div class="panel-head"><h2>Cartridge library</h2><span class="library-count" id="library-count"></span></div>
-        <div class="library-tools"><input type="search" id="library-search" aria-label="Search cartridges" placeholder="Search games…"><select id="mapper-filter" aria-label="Cartridge format"><option value="lorom">LoROM · standard</option><option value="hirom">HiROM · alternate</option><option value="all">All cartridge formats</option></select></div>
-        <div class="games-grid" id="games-grid"></div>
-        <p class="library-empty" id="library-empty">Loading library…</p>
-        <div class="archive"><a href="showcase.html">Explore the full showcase</a><p class="compat-note" id="compat-note"></p></div>
-      </aside>
+        <dialog class="option-dialog" id="options-dialog" aria-label="Player options">
+          <div class="panel-head"><h2>Console options</h2><button type="button" class="btn" id="options-close">Close</button></div>
+          <div class="bar">
+            <button type="button" class="btn" id="pick">Open ROM…</button>
+            <button type="button" class="btn" id="download-rom" disabled>Download ROM</button>
+            <button type="button" class="btn" id="capture-frame" disabled>Screenshot</button>
+          </div>
+          <div class="bar">
+            <button type="button" class="btn" id="mute" aria-pressed="false">Mute</button>
+            <button type="button" class="btn" id="scan-toggle" aria-pressed="false">Scanlines</button>
+          </div>
+          <div class="audio-controls"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="100" value="75"><output class="volume-value" for="volume" id="volume-value">75%</output></div>
+          <p id="gamepad-status" role="status">Gamepads: none connected</p>
       <details class="help"><summary>Keyboard and gamepad controls</summary><div class="help-content">
         <div><h3>Player 1</h3><dl><dt>Move</dt><dd><kbd>Arrows / WASD</kbd></dd><dt>A / B</dt><dd><kbd>X / K · Z / J</kbd></dd><dt>X / Y</dt><dd><kbd>I · U</kbd></dd><dt>L / R</dt><dd><kbd>Q · E</kbd></dd><dt>Start / Select</dt><dd><kbd>Enter · Space / Shift</kbd></dd><dt>Pause</dt><dd><kbd>P</kbd></dd></dl></div>
         <div><h3>Player 2 (numeric keypad)</h3><dl><dt>Move</dt><dd><kbd>8 / 4 / 2 / 6</kbd></dd><dt>A / B</dt><dd><kbd>3 · 1</kbd></dd><dt>X / Y</dt><dd><kbd>9 · 7</kbd></dd><dt>L / R</dt><dd><kbd>/ · *</kbd></dd><dt>Start / Select</dt><dd><kbd>Enter · 0</kbd></dd><dt>Gamepads</dt><dd>Two independent ports</dd></dl></div>
       </div></details>
+          <p class="credits">Powered by <a href="https://github.com/harrowm/snes-rs">snes-rs</a> 0.2.0 · MIT / Apache-2.0. Native ROMs; browser playback is not physical-console verification.</p>
+        </dialog>
+      </section>
+      <dialog class="panel" id="showcase-panel" aria-label="Cartridge library">
+        <div class="panel-head"><h2>Cartridge library</h2><span class="library-count" id="library-count"></span><button class="btn library-close" type="button" id="library-close">Close</button></div>
+        <div class="library-tools"><input type="search" id="library-search" aria-label="Search cartridges" placeholder="Search games…"><select id="mapper-filter" aria-label="Cartridge format"><option value="lorom">LoROM · standard</option><option value="hirom">HiROM · alternate</option><option value="all">All cartridge formats</option></select></div>
+        <div class="library-scroll"><div class="games-grid" id="games-grid"></div><p class="library-empty" id="library-empty">Loading library…</p></div>
+        <div class="archive"><a href="showcase.html">Explore the full showcase</a><p class="compat-note" id="compat-note"></p></div>
+      </dialog>
+
     </main>
-    <footer><span>Powered by <a href="https://github.com/harrowm/snes-rs">snes-rs</a> 0.2.0 · MIT / Apache-2.0</span><span>Native ROMs · Browser playback is not physical-console verification.</span></footer>
   </div>
 
   <script type="module">
@@ -308,12 +358,44 @@
     controllers.append(secondController);
     const portButtons = [firstController, secondController].map(pad =>
       new Map(Array.from(pad.querySelectorAll('[data-btn]'), b => [b.dataset.btn, b])));
-    let touchVisible = matchMedia('(pointer: coarse)').matches;
+    let touchVisible = true;
     let dualTouch = false;
     let volume = Number(volumeInput.value) / 100;
     let focusMode = false;
     const gamesGrid = document.getElementById('games-grid');
     const compatNote = document.getElementById('compat-note');
+    const library = document.getElementById('showcase-panel');
+    const compact = matchMedia('(max-width: 920px)');
+    const options = document.getElementById('options-dialog');
+    function uiModalOpen() { return options.open || (compact.matches && library.open); }
+    function resetMenuInput() {
+      clearInputs();
+      clearAudioBuffer();
+      lastTs = accMs = 0;
+    }
+    function closeDialog(dialog) {
+      if (dialog.open) dialog.close();
+      resetMenuInput();
+      if (romLoaded && !paused) canvas.focus({ preventScroll: true });
+    }
+    function syncLibrary() {
+      if (library.open) library.close();
+      if (!compact.matches) library.show();
+    }
+    compact.addEventListener('change', () => { syncLibrary(); resetMenuInput(); });
+    syncLibrary();
+    document.getElementById('library-open').addEventListener('click', () => {
+      if (compact.matches && !library.open) { resetMenuInput(); library.showModal(); }
+    });
+    document.getElementById('library-close').addEventListener('click', () => closeDialog(library));
+    document.getElementById('options-open').addEventListener('click', () => { resetMenuInput(); options.showModal(); });
+    document.getElementById('options-close').addEventListener('click', () => closeDialog(options));
+    for (const dialog of [library, options]) {
+      dialog.addEventListener('cancel', event => {
+        if (dialog === library && !compact.matches) { event.preventDefault(); return; }
+        event.preventDefault(); closeDialog(dialog);
+      });
+    }
 
     let wasmExports = null;
     let emu = null;
@@ -400,6 +482,7 @@
 
     function setStatus(text, kind = 'ok') {
       statusEl.textContent = text;
+      statusEl.title = text;
       statusEl.className = 'status' + (kind === 'ok' ? '' : ' ' + kind);
     }
 
@@ -583,6 +666,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         canvas.width = w;
         canvas.height = h;
         canvas.parentElement.style.aspectRatio = `${w} / ${h}`;
+        canvas.parentElement.style.setProperty('--screen-ratio', String(w / h));
         document.getElementById('resolution').textContent = `${w} × ${h} · NTSC`;
         imageData = ctx.createImageData(w, h);
       }
@@ -596,7 +680,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
     function tick(ts) {
       requestAnimationFrame(tick);
       if (!document.hidden) pollGamepad();
-      if (!romLoaded || paused || document.hidden || !emu) { lastTs = ts; return; }
+      if (!romLoaded || paused || uiModalOpen() || document.hidden || !emu) { lastTs = ts; return; }
       if (!lastTs) lastTs = ts;
       const dt = Math.min(100, ts - lastTs);
       lastTs = ts;
@@ -807,7 +891,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       pendingRom = null;
       startRom(bytes, fileName, expectedSha);
     });
-    pickBtn.addEventListener('click', () => fileInput.click());
+    pickBtn.addEventListener('click', () => { closeDialog(options); fileInput.click(); });
     overlayPickBtn.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', () => {
       const file = fileInput.files?.[0];
@@ -908,14 +992,14 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
     // receive its keyboard controls. Keyboard users keep their native focus.
     for (const btn of [muteBtn, scanToggle, touchToggle, p2Toggle]) {
       btn.addEventListener('click', event => {
-        if (event.detail > 0 && romLoaded && !paused) canvas.focus({ preventScroll: true });
+        if (event.detail > 0 && romLoaded && !paused && !options.open) canvas.focus({ preventScroll: true });
       });
     }
 
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && focusMode) { setFocusMode(false); fullBtn.focus(); return; }
-      if (!romLoaded || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('button, a, input, textarea, select, [contenteditable]')) return;
+      if (!romLoaded || uiModalOpen() || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('button, a, input, textarea, select, [contenteditable]')) return;
       if (e.code === 'KeyP') { if (!e.repeat) pauseBtn.click(); return; }
       const player = Object.hasOwn(P2_CODE_TO_BTN, e.code) ? 1 : 0;
       const btn = player ? P2_CODE_TO_BTN[e.code] : CODE_TO_BTN[e.code];
@@ -1051,7 +1135,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       btn.addEventListener('click', () => {
         void ensureAudio();
         fetchAndLoadRom(cartridgeUrl(game), titleText, true, game.file, cartridgeHash(game));
-        if (matchMedia('(max-width: 760px)').matches) playDeck.scrollIntoView({ block: 'start', behavior: 'instant' });
+        if (compact.matches) closeDialog(library);
       });
       return btn;
     }

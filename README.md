@@ -110,7 +110,7 @@ measure of fun. See [Gameplay QA](docs/wiki/GameSpec-Reference.md#gameplay-qa-an
 
 ## Showcase Games
 
-Play the current cartridges (including HiROM variants) in the [browser WASM player](https://medlabib.github.io/makeSNES/), browse the [showcase gallery](https://medlabib.github.io/makeSNES/showcase.html), or download verified releases with SHA-256 checksums from [GitHub Releases](https://github.com/medlabib/makeSNES/releases/latest). Pages builds are labeled `build_only`; [Release CI](.github/workflows/release.yml) builds every cartridge twice and checks full controller campaigns in Mesen 2.1.1.
+Play the current cartridges (including HiROM variants) in the [browser WASM player](https://medlabib.github.io/makeSNES/), browse the [showcase gallery](https://medlabib.github.io/makeSNES/showcase.html), or download verified releases with SHA-256 checksums from [GitHub Releases](https://github.com/medlabib/makeSNES/releases/latest). The retro player keeps the screen, D-pad, face buttons and console controls within one viewport; on smaller screens, Games opens the cartridge drawer and Options opens settings without advancing gameplay. Toggle Pads for a larger screen or 2P for a second on-screen controller. Pages builds are labeled `build_only`; [Release CI](.github/workflows/release.yml) builds every cartridge twice and checks full controller campaigns in Mesen 2.1.1.
 
 <table>
   <tr>
