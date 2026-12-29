@@ -228,7 +228,6 @@ show_win_screen:
     ldx #.loword(STR_VICTORY)
     stx ptr_lo
     jsr bg3_puts
-    jsr wait_frame
     lda #2
     jsr spc_play_song
     ldx #.loword(STR_END_DEFAULT)

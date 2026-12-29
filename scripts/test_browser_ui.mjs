@@ -32,6 +32,21 @@ try {
   const page = await browser.newPage({ viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.testPads = [];
+    window.testButtonCalls = [];
+    Object.defineProperty(navigator, 'getGamepads', { value: () => window.testPads });
+  });
+  await page.route('**/snes-emulator.js', async route => {
+    const response = await route.fetch();
+    const original = await response.text();
+    await route.fulfill({ response, body: original + `
+const realSetButton = SnesEmulator.prototype.set_button;
+SnesEmulator.prototype.set_button = function(player, button, pressed) {
+  window.testButtonCalls.push([player, button, pressed]);
+  return realSetButton.call(this, player, button, pressed);
+};` });
+  });
   const status = page.locator('#status');
   await page.route('**/roms/' + rom.file, route => route.fulfill({ body: Buffer.from('stale edge cache') }));
   await page.goto(origin + '/?rom=roms/' + encodeURIComponent(rom.file));
@@ -60,6 +75,24 @@ try {
   await page.waitForTimeout(500);
   await page.locator('[data-btn="a"]').tap();
   await page.waitForFunction(brightPixels, { y: 0, height: 8, threshold: 40, comparison: 'above' });
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#capture-frame').click();
+  const screenshot = await downloadPromise;
+  assert.equal(screenshot.suggestedFilename(), rom.file.replace(/\.sfc$/, '-frame.png'));
+  const png = await readFile(await screenshot.path());
+  assert.deepEqual(png.subarray(0, 8), Buffer.from([137,80,78,71,13,10,26,10]));
+  await page.evaluate(() => {
+    const pad = index => ({ index, connected: true, buttons: Array.from({length: 16}, (_, i) => ({pressed: i === 1})), axes: [0,0] });
+    window.testButtonCalls = [];
+    window.testPads = [pad(0), pad(1)];
+  });
+  await page.waitForFunction(() => [0, 1].every(port => window.testButtonCalls.some(([p, b, on]) => p === port && b === 8 && on)));
+  assert.match(await page.locator('#gamepad-status').innerText(), /P1 connected · P2 connected/);
+  await page.evaluate(() => { window.testButtonCalls = []; window.testPads = [null, window.testPads[1]]; });
+  await page.waitForFunction(() => window.testButtonCalls.some(([p,b,on]) => p === 0 && b === 8 && !on));
+  assert.match(await page.locator('#gamepad-status').innerText(), /^Gamepads: P2 connected$/);
+  await page.evaluate(() => { window.testButtonCalls = []; window.testPads = []; });
+  await page.waitForFunction(() => window.testButtonCalls.some(([p,b,on]) => p === 1 && b === 8 && !on));
   await page.locator('#pause').click();
   assert.equal(await page.locator('#pause').innerText(), 'Resume');
   await page.locator('#reset').click();
@@ -80,7 +113,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('SHA-256 mismatch'));
   assert.ok(!(await page.locator('#play-btn').isVisible()));
   assert.deepEqual(errors, []);
-  console.log('PASS Chromium: mobile layout, real ROM boot, keyboard Start, touch dialogue, deep-link verification, pause/reset, mute, scanlines, invalid file and URL');
+  console.log('PASS Chromium: mobile layout, real ROM boot, keyboard Start, touch dialogue, PNG screenshot, independent gamepad ports, deep-link verification, pause/reset, mute, scanlines, invalid file and URL');
 } finally {
   await browser?.close();
   server.close();

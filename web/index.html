@@ -273,6 +273,7 @@
         <div class="bar">
           <button type="button" class="btn" id="pick">Open ROM…</button>
           <button type="button" class="btn" id="download-rom" disabled>Download ROM</button>
+          <button type="button" class="btn" id="capture-frame" disabled>Screenshot</button>
           <button type="button" class="btn" id="pause" aria-pressed="false" disabled>Pause</button>
           <button type="button" class="btn" id="reset" disabled>Reset</button>
           <button type="button" class="btn" id="mute" aria-pressed="false">Mute</button>
@@ -318,6 +319,7 @@
     </main>
 
     <footer>
+      <span id="gamepad-status" role="status">Gamepads: none connected</span><br>
       Keyboard: Arrows/<code>WASD</code> (D-Pad) · <code>Z</code>/<code>J</code> (B) · <code>X</code>/<code>K</code> (A) · <code>U</code> (Y) · <code>I</code> (X) · <code>Q</code> (L) · <code>E</code> (R) · <code>Space</code>/<code>Shift</code> (Select) · <code>Enter</code> (Start) · <code>P</code> (Pause). Gamepads also supported.<br>
       Powered by <a href="https://github.com/harrowm/snes-rs">snes-rs</a> 0.2.0 (<code>MIT OR Apache-2.0</code>). Emulator playback does not establish physical console compatibility.
     </footer>
@@ -356,6 +358,8 @@
     const fileInput = document.getElementById('file');
     const pickBtn = document.getElementById('pick');
     const downloadRomBtn = document.getElementById('download-rom');
+    const captureFrameBtn = document.getElementById('capture-frame');
+    const gamepadStatus = document.getElementById('gamepad-status');
     const pauseBtn = document.getElementById('pause');
     const resetBtn = document.getElementById('reset');
     const muteBtn = document.getElementById('mute');
@@ -389,10 +393,13 @@
     let gainNode = null;
     let audioInitPromise = null;
 
-    const pressedSources = new Map(Object.keys(BTN_ID).map((n) => [n, new Set()]));
+    const controllerPorts = Array.from({ length: 2 }, () => ({
+      pressedSources: new Map(Object.keys(BTN_ID).map((n) => [n, new Set()])),
+      tapFrames: new Map(),
+      appliedButtons: new Set(),
+    }));
+    const gamepadSlots = [null, null];
     const activeBtnPointers = new Map();
-    const tapFrames = new Map();
-    const appliedButtons = new Set();
 
     function setStatus(text, kind = 'ok') {
       statusEl.textContent = text;
@@ -400,10 +407,12 @@
     }
 
     function clearInputs() {
-      for (const s of pressedSources.values()) s.clear();
+      for (const port of controllerPorts) {
+        for (const s of port.pressedSources.values()) s.clear();
+        port.tapFrames.clear();
+        port.appliedButtons.clear();
+      }
       activeBtnPointers.clear();
-      tapFrames.clear();
-      appliedButtons.clear();
       document.querySelectorAll('[data-btn].active').forEach(btn => btn.classList.remove('active'));
       emu?.clear_buttons();
     }
@@ -416,7 +425,8 @@
       return ++loadGeneration;
     }
 
-    function setButtonState(name, source, down) {
+    function setButtonState(name, source, down, player = 0) {
+      const { pressedSources, tapFrames } = controllerPorts[player];
       const set = pressedSources.get(name);
       if (!set) return;
       const before = set.size > 0;
@@ -428,16 +438,18 @@
     }
 
     function applyControllerFrame() {
-      for (const [name, sources] of pressedSources) {
-        const remaining = tapFrames.get(name) || 0;
-        const down = sources.size > 0 || remaining > 0;
-        if (down !== appliedButtons.has(name)) {
-          emu.set_button(0, BTN_ID[name], down);
-          if (down) appliedButtons.add(name);
-          else appliedButtons.delete(name);
+      for (const [player, { pressedSources, tapFrames, appliedButtons }] of controllerPorts.entries()) {
+        for (const [name, sources] of pressedSources) {
+          const remaining = tapFrames.get(name) || 0;
+          const down = sources.size > 0 || remaining > 0;
+          if (down !== appliedButtons.has(name)) {
+            emu.set_button(player, BTN_ID[name], down);
+            if (down) appliedButtons.add(name);
+            else appliedButtons.delete(name);
+          }
+          if (remaining > 1) tapFrames.set(name, remaining - 1);
+          else if (remaining === 1) tapFrames.delete(name);
         }
-        if (remaining > 1) tapFrames.set(name, remaining - 1);
-        else if (remaining === 1) tapFrames.delete(name);
       }
     }
 
@@ -526,26 +538,43 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
     function pollGamepad() {
       let pads;
       try { pads = navigator.getGamepads?.(); } catch { /* blocked by browser policy */ }
-      const gp = Array.from(pads || []).find(pad => pad?.connected);
-      if (!gp) {
-        for (const name of Object.keys(BTN_ID)) setButtonState(name, 'gp:0', false);
-        return;
+      const connected = Array.from(pads || []).filter(pad => pad?.connected);
+      // Do not move player 2 into port 1 merely because player 1 disconnected.
+      for (const [player, index] of gamepadSlots.entries()) {
+        if (index !== null && !connected.some(pad => pad.index === index)) {
+          gamepadSlots[player] = null;
+          for (const name of Object.keys(BTN_ID)) {
+            setButtonState(name, 'gamepad', false, player);
+          }
+        }
       }
-      const map = [
-        ['b', gp.buttons[0]?.pressed],
-        ['a', gp.buttons[1]?.pressed],
-        ['y', gp.buttons[2]?.pressed],
-        ['x', gp.buttons[3]?.pressed],
-        ['l', gp.buttons[4]?.pressed],
-        ['r', gp.buttons[5]?.pressed],
-        ['select', gp.buttons[8]?.pressed],
-        ['start', gp.buttons[9]?.pressed],
-        ['up', gp.buttons[12]?.pressed || gp.axes[1] < -0.5],
-        ['down', gp.buttons[13]?.pressed || gp.axes[1] > 0.5],
-        ['left', gp.buttons[14]?.pressed || gp.axes[0] < -0.5],
-        ['right', gp.buttons[15]?.pressed || gp.axes[0] > 0.5],
-      ];
-      for (const [name, down] of map) setButtonState(name, 'gp:0', Boolean(down));
+      for (const pad of connected) {
+        if (gamepadSlots.includes(pad.index)) continue;
+        const free = gamepadSlots.indexOf(null);
+        if (free >= 0) gamepadSlots[free] = pad.index;
+      }
+      for (const [player, index] of gamepadSlots.entries()) {
+        const gp = connected.find(pad => pad.index === index);
+        if (!gp) continue;
+        const map = [
+          ['b', gp.buttons[0]?.pressed],
+          ['a', gp.buttons[1]?.pressed],
+          ['y', gp.buttons[2]?.pressed],
+          ['x', gp.buttons[3]?.pressed],
+          ['l', gp.buttons[4]?.pressed],
+          ['r', gp.buttons[5]?.pressed],
+          ['select', gp.buttons[8]?.pressed],
+          ['start', gp.buttons[9]?.pressed],
+          ['up', gp.buttons[12]?.pressed || gp.axes[1] < -0.5],
+          ['down', gp.buttons[13]?.pressed || gp.axes[1] > 0.5],
+          ['left', gp.buttons[14]?.pressed || gp.axes[0] < -0.5],
+          ['right', gp.buttons[15]?.pressed || gp.axes[0] > 0.5],
+        ];
+        for (const [name, down] of map) setButtonState(name, 'gamepad', Boolean(down), player);
+      }
+      const label = gamepadSlots.map((index, player) => index === null ? null : `P${player + 1} connected`).filter(Boolean);
+      const status = label.length ? `Gamepads: ${label.join(' · ')}` : 'Gamepads: none connected';
+      if (gamepadStatus.textContent !== status) gamepadStatus.textContent = status;
     }
 
     function renderFrame() {
@@ -566,7 +595,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
 
     function tick(ts) {
       requestAnimationFrame(tick);
-      if (!romLoaded || paused || !emu) { lastTs = ts; return; }
+      if (!romLoaded || paused || document.hidden || !emu) { lastTs = ts; return; }
       if (!lastTs) lastTs = ts;
       const dt = Math.min(100, ts - lastTs);
       lastTs = ts;
@@ -666,6 +695,7 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
         pauseBtn.textContent = 'Pause';
         resetBtn.disabled = false;
         downloadRomBtn.disabled = false;
+        captureFrameBtn.disabled = false;
         updateInsertedCart();
         setStatus(`Booting ${activeLabel}…`, 'warn');
         canvas.focus();
@@ -777,13 +807,24 @@ registerProcessor('snes-stereo-processor', SnesStereoProcessor);
       fileInput.value = '';
       void openLocalFile(file);
     });
-    downloadRomBtn.addEventListener('click', () => {
-      if (!activeRomBytes) return;
+    function downloadBlob(blob, filename) {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([activeRomBytes], { type: 'application/octet-stream' }));
-      a.download = activeRomFile || 'game.sfc';
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    downloadRomBtn.addEventListener('click', () => {
+      if (!activeRomBytes) return;
+      downloadBlob(new Blob([activeRomBytes], { type: 'application/octet-stream' }), activeRomFile || 'game.sfc');
+    });
+    captureFrameBtn.addEventListener('click', () => {
+      if (!romLoaded) return;
+      const name = (activeRomFile || 'game').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_');
+      canvas.toBlob(blob => {
+        if (blob) downloadBlob(blob, `${name}-frame.png`);
+        else setStatus('Could not capture this frame.', 'warn');
+      }, 'image/png');
     });
     pauseBtn.addEventListener('click', () => {
       if (!romLoaded) return;

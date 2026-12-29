@@ -184,93 +184,46 @@ draw_dialog_box:
     stz dlg_timer
     lda #1
     sta dialog_open
-    ; Fill panel rows 21..26, cols 1..30 with box border tiles 101..109 and solid fill tile 109.
-    lda #21
-    sta tmp1
-@row:
-    lda #1
-    sta tmp0
-@col:
-    lda tmp1
-    cmp #21
-    bne @not_top
-    lda tmp0
-    cmp #1
-    bne @nt_l
-    lda #101            ; TL
-    bra @put
-@nt_l:
-    cmp #30
-    bne @nt_r
-    lda #102            ; TR
-    bra @put
-@nt_r:
-    lda #105            ; H top
-    bra @put
-@not_top:
-    cmp #26
-    bne @mid
-    lda tmp0
-    cmp #1
-    bne @nb_l
-    lda #103            ; BL
-    bra @put
-@nb_l:
-    cmp #30
-    bne @nb_r
-    lda #104            ; BR
-    bra @put
-@nb_r:
-    lda #106            ; H bot
-    bra @put
-@mid:
-    lda tmp0
-    cmp #1
-    bne @nm_l
-    lda #107            ; V left
-    bra @put
-@nm_l:
-    cmp #30
-    bne @nm_r
-    lda #108            ; V right
-    bra @put
-@nm_r:
-    lda #0              ; blank inner text area
-@put:
-    sta tmp3
-    ; Compute index directly using tile ID (101..108 or 0).
-    lda tmp1
+    ; Fixed 30x6 panel: write the tile and palette as a 16-bit word.
+    ; Fill all six rows per column, avoiding 180 coordinate multiplies and
+    ; branches on the rendered frame that opens a dialog.
     rep #$20
     .a16
-    and #$00FF
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a
-    sta tmp_w0
-    lda tmp0
-    and #$00FF
-    clc
-    adc tmp_w0
-    asl a
-    tax
+    ldx #0
+@fill:
+    lda #$2869          ; horizontal top tile 105
+    sta BG3_MAP_BUF+(21*64+4), x
+    lda #$286A          ; horizontal bottom tile 106
+    sta BG3_MAP_BUF+(26*64+4), x
+    lda #$2800          ; blank interior, BG3 palette 2 + priority
+    sta BG3_MAP_BUF+(22*64+4), x
+    sta BG3_MAP_BUF+(23*64+4), x
+    sta BG3_MAP_BUF+(24*64+4), x
+    sta BG3_MAP_BUF+(25*64+4), x
+    inx
+    inx
+    cpx #56             ; interior columns 2..29
+    bne @fill
+    lda #$2865          ; top left
+    sta BG3_MAP_BUF+(21*64+2)
+    lda #$2866          ; top right
+    sta BG3_MAP_BUF+(21*64+60)
+    lda #$2867          ; bottom left
+    sta BG3_MAP_BUF+(26*64+2)
+    lda #$2868          ; bottom right
+    sta BG3_MAP_BUF+(26*64+60)
+    lda #$286B          ; left border
+    sta BG3_MAP_BUF+(22*64+2)
+    sta BG3_MAP_BUF+(23*64+2)
+    sta BG3_MAP_BUF+(24*64+2)
+    sta BG3_MAP_BUF+(25*64+2)
+    lda #$286C          ; right border
+    sta BG3_MAP_BUF+(22*64+60)
+    sta BG3_MAP_BUF+(23*64+60)
+    sta BG3_MAP_BUF+(24*64+60)
+    sta BG3_MAP_BUF+(25*64+60)
     sep #$20
     .a8
-    lda tmp3
-    sta BG3_MAP_BUF, x
-    lda #$28            ; BG3 Pal 2 (cyan border) + priority bit 13
-    sta BG3_MAP_BUF+1, x
-    inc tmp0
-    lda tmp0
-    cmp #31
-    bne @col
-    inc tmp1
-    lda tmp1
-    cmp #27
-    beq :+
-    jmp @row
-:
 
     ; Render text starting at (2, 22), handling $FE=newline, $FD=page break stop, $00=end.
     lda #2

@@ -105,7 +105,12 @@ def main():
                 report_path = output / "reports" / f"{name}.md"
                 validation = ["--strict", "--replay", str(directory / "campaign.json"), "--commit", commit, "--report", str(report_path)]
             print(f"Building {name} ({mapper or spec['mapper']})", flush=True)
-            subprocess.run(cmd + validation + ["-o", str(rom)], cwd=ROOT, check=True)
+            try:
+                subprocess.run(cmd + validation + ["-o", str(rom)], cwd=ROOT, check=True)
+            except subprocess.CalledProcessError:
+                if args.verify and report_path.is_file():
+                    print(report_path.read_text(encoding="utf-8"), flush=True)
+                raise
             if args.verify:
                 repeated = Path(scratch) / rom.name
                 subprocess.run(cmd + ["-o", str(repeated)], cwd=ROOT, check=True)

@@ -6,8 +6,8 @@ Static WebAssembly SNES player deployed to GitHub Pages via [`.github/workflows/
 
 - Direct ROM launching via `?rom=<url>`, file picker, drag-and-drop (`.sfc` / `.smc`), or one-click Cartridge Shelf (`roms/manifest.json`).
 - Native `256×224` pixel-art rendering (`image-rendering: pixelated`), fixed-timestep 60.0988 Hz pacing, and stereo WebAudio `AudioWorklet` playback (32 kHz SPC700 resampled to host rate).
-- Full 12-button SNES controls: keyboard (`Arrows`/`WASD`, `Z`/`J`=B, `X`/`K`=A, `A`/`U`=Y, `S`/`I`=X, `Q`=L, `E`=R, `Shift`/`Space`=Select, `Enter`=Start, `P`=Pause), Gamepad API, and multi-touch on-screen SNES controller.
-- SHA-256 verification for hosted cartridges in secure contexts (`https:` or `localhost`), Download ROM, Pause, Mute, Reset, Scanlines toggle, and Fullscreen.
+- Full 12-button SNES controls: keyboard (`Arrows`/`WASD`, `Z`/`J`=B, `X`/`K`=A, `U`=Y, `I`=X, `Q`=L, `E`=R, `Shift`/`Space`=Select, `Enter`=Start, `P`=Pause), two independent Gamepad API ports (keyboard/touch remain on port 1), and multi-touch on-screen SNES controller.
+- SHA-256 verification for hosted cartridges in secure contexts (`https:` or `localhost`), Download ROM, native-resolution PNG screenshot, Pause, Mute, Reset, Scanlines toggle, and Fullscreen. The emulation loop does not advance while the page is hidden.
 
 ## Showcase Gallery & Gemini Launcher
 
@@ -28,7 +28,7 @@ python3 -m http.server 8000 --directory _site
 
 ## Regression tests
 
-After building the local site, run `node scripts/test_browser_core.mjs _site` to check each packaged ROM's manifest hash, video and audio using the exact production JavaScript/WASM pair. CI also runs `scripts/test_browser_ui.mjs` in Chromium (mobile viewport, keyboard/touch gameplay input, direct links, pause/reset, invalid URLs/files and hash mismatch). Pages cartridge URLs are content-addressed by SHA-256 so a cached old ROM cannot conflict with a newly deployed manifest.
+After building the local site, run `node scripts/test_browser_core.mjs _site` to check each packaged ROM's manifest hash, video and audio using the exact production JavaScript/WASM pair. CI also runs `scripts/test_browser_ui.mjs` in Chromium (mobile viewport, keyboard/touch gameplay input, independent gamepad ports, downloaded PNG capture, direct links, pause/reset, invalid URLs/files and hash mismatch). Pages cartridge URLs are content-addressed by SHA-256 so a cached old ROM cannot conflict with a newly deployed manifest.
 
 A black screen during initial SPC700/VRAM setup may be normal for a short time. The player shows a booting status until non-black video arrives. Reset restarts the cartridge; browser RAM is not a substitute for a physical battery-backed SRAM checkpoint.
 

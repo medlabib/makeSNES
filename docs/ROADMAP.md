@@ -1,4 +1,4 @@
-# makeSNES Roadmap (P0–P7)
+# makeSNES Roadmap
 
 - **P0 — Foundation & Toolchain** *(Done)*: `cc65` (`ca65 --cpu 65816`), Mesen 2.1.1 SHA-256 pinned setup, live SNES Lua API verification.
 - **P1 — Core Pipeline & SPC700 Audio** *(Done)*: 15-bit BGR555 + OKLab quantizer, HDMA Ch 7 sky gradients, 4bpp/2bpp planar H/V-flip tile encoder, 95-glyph shaded 2bpp font, 8 themes, pure-Rust SPC700 assembler, BRR encoder, 8-voice S-DSP driver with stereo echo.
@@ -19,8 +19,7 @@
   and reject unknown/unavailable metric assertions. Both original showcase
   campaigns use stage-specific objectives and conditional intermissions.
 
-Further native genre expansion, enemy AI, generated level variety, detailed
-PPU timing deadlines, and physical-hardware verification remain separate work.
+Further native genre expansion and physical-hardware verification remain separate work.
 
 
 ### P9 — Native enemies and deterministic level diversity
@@ -37,3 +36,10 @@ PPU timing deadlines, and physical-hardware verification remain separate work.
 - Rendered-loop cycle deadlines and NMI budget are checked for the entire strict campaign, including non-gameplay rendering. Intentional forced-blank uploads are explicitly measured separately.
 - Both showcases use native stage enemy progression; regression windows are based on measured stage completion updates instead of boot-only checks.
 - Detailed timing and assertion evidence is printed in release logs and preserved in per-cartridge verification reports.
+
+
+### P11 — Browser playability and capture
+
+- Independent controller ports for two gamepads with stable assignment and disconnect release; keyboard/touch remain on port 1.
+- Native framebuffer PNG capture, and suspend emulation while the page is hidden.
+- Chromium regression checks the real production WASM wrapper receives both controller ports, release events, and a valid downloaded PNG.

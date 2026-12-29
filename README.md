@@ -118,15 +118,15 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
 
 | Campaign replay | What it checks |
 | --- | --- |
-| [Chrono Blade](games/chrono_blade/campaign.json) | 3 parallax stages, movement/jumping/air-dash, Sentinel boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
-| [Aether Crown](games/aether_crown/campaign.json) | 3 multi-room realms, NPC dialog & story flags, keys/doors/chests, Sovereign boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
+| [Chrono Blade](games/chrono_blade/campaign.json) | 3 parallax stages, collection gates, stage-specific enemies/health/themes, Sentinel boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
+| [Aether Crown](games/aether_crown/campaign.json) | 3 multi-room realms, shard gates, wall-aware guards, conditional NPC/story flags, Sovereign boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
 
 ## What Validation Means
 
 - **Zero Clippy warnings**: `cargo clippy --locked --all-targets -- -D warnings`.
 - **100.00% Rust coverage**: line & function coverage across `src/` gated by `llvm-cov` in [CI](.github/workflows/ci.yml).
 - **Deterministic SHA-256**: identical inputs produce byte-identical headerless `.sfc` ROMs with valid internal checksum + complement (`checksum ^ comp == $FFFF`).
-- **Live Mesen 2.1.1 `--strict` checks**: proves boot (`main_loop`), Mode 1 (`bgMode=1`), HDMA Ch 7 active, **SPC700 audio** (`spc_heartbeat > 0` and `spc_kon_count > 0` in `spcRam`), 12-button controls (Port 1 + Port 2), `lag_total == 0`, `<= 32` sprites / `<= 34` tiles per scanline, NTSC logic/NMI master-cycle budgets, and full campaign replays reaching `ST_WIN`.
+- **Live Mesen 2.1.1 `--strict` checks**: proves boot (`main_loop`), Mode 1 (`bgMode=1`), HDMA Ch 7 active, **SPC700 audio** (`spc_heartbeat > 0` and `spc_kon_count > 0` in `spcRam`), 12-button controls (Port 1 + Port 2), `lag_total == 0`, `<= 32` sprites / `<= 34` tiles per scanline, NTSC logic/NMI master-cycle budgets across rendered campaign updates (intentional forced-blank uploads reported separately), stage pacing bounds, and full campaign replays reaching `ST_WIN`.
 - **Hardware distinction**: emulator validation does not prove real SNES/Super Famicom console or flash-cart compatibility; record physical console tests using [`docs/hardware-run-template.json`](docs/hardware-run-template.json) and see [`docs/HARDWARE.md`](docs/HARDWARE.md).
 
 ## Roadmap

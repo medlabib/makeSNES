@@ -73,6 +73,8 @@ pub struct ReplayMetrics {
     /// Main-loop work on frames without an intentional forced-blank upload.
     pub max_rendered_logic_cycles: u32,
     pub rendered_updates: u32,
+    pub rendered_peak_state: u8,
+    pub rendered_peak_level: u8,
     pub forced_blank_updates: u32,
     pub timing_instrumented: bool,
 }
@@ -516,14 +518,14 @@ pub fn run_replay(
     let _ = writeln!(lua, "local f, max_spr, max_tiles, lag_total, prev_lag, bg_mode, hdma_seen = 0, 0, 0, 0, 0, 0, false");
     let _ = writeln!(lua, "local logic_peak, nmi_peak, logic_s, nmi_s = 0, 0, nil, nil");
     let _ = writeln!(lua, "local samples, stage_updates, logic_stage = {{}}, {{}}, nil");
-    let _ = writeln!(lua, "local rendered_peak, rendered_updates, blank_updates, blanked, was_play = 0, 0, 0, false, false");
+    let _ = writeln!(lua, "local rendered_peak, rendered_updates, blank_updates, blanked, was_play = 0, 0, 0, false, false; local start_state,start_level,peak_state,peak_level=0,0,0,0");
     if blank_a > 0 {
         let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then blanked = true end end, emu.callbackType.exec, 0x{blank_a:06X})");
     }
     let _ = writeln!(lua, "for i=1,32 do stage_updates[i]=0 end");
     if logic_a > 0 && wait_a > 0 {
-        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = emu.getState().masterClock; blanked=false; was_play=emu.read({st_a}, emu.memType.snesWorkRam) == 1; logic_stage = was_play and emu.read({lv_a}, emu.memType.snesWorkRam)+1 or nil; if emu.read(0x33, emu.memType.snesWorkRam) ~= 0 then logic_stage=nil end end, emu.callbackType.exec, 0x{logic_a:06X})");
-        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if was_play and d > logic_peak then logic_peak = d end; if blanked then blank_updates=blank_updates+1 else rendered_updates=rendered_updates+1; if d > rendered_peak then rendered_peak=d end end; logic_s = nil; if logic_stage and logic_stage <= 32 and emu.read({lv_a}, emu.memType.snesWorkRam)+1 == logic_stage and emu.read({st_a}, emu.memType.snesWorkRam) == 1 and emu.read(0x33, emu.memType.snesWorkRam) == 0 then stage_updates[logic_stage] = stage_updates[logic_stage]+1 end; logic_stage=nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() logic_s = emu.getState().masterClock; blanked=false; start_state=emu.read({st_a}, emu.memType.snesWorkRam); start_level=emu.read({lv_a}, emu.memType.snesWorkRam); was_play=start_state == 1; logic_stage = was_play and start_level+1 or nil; if emu.read(0x33, emu.memType.snesWorkRam) ~= 0 then logic_stage=nil end end, emu.callbackType.exec, 0x{logic_a:06X})");
+        let _ = writeln!(lua, "emu.addMemoryCallback(function() if logic_s then local d = emu.getState().masterClock - logic_s; if was_play and d > logic_peak then logic_peak = d end; if blanked then blank_updates=blank_updates+1 else rendered_updates=rendered_updates+1; if d > rendered_peak then rendered_peak=d; peak_state=start_state; peak_level=start_level end end; logic_s = nil; if logic_stage and logic_stage <= 32 and emu.read({lv_a}, emu.memType.snesWorkRam)+1 == logic_stage and emu.read({st_a}, emu.memType.snesWorkRam) == 1 and emu.read(0x33, emu.memType.snesWorkRam) == 0 then stage_updates[logic_stage] = stage_updates[logic_stage]+1 end; logic_stage=nil end end, emu.callbackType.exec, 0x{wait_a:06X})");
     }
     if nmi_a > 0 && nret_a > 0 {
         let nmi_vec = nmi_a & 0xFFFF;
@@ -592,13 +594,13 @@ emu.addEventCallback(function()
   if f >= {target_f} then
     local fh = io.open(out_file, "w")
     fh:write(string.format(
-      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s]}}\n',
+      '{{"metrics":{{"frames_run":%d,"lag_total":%d,"max_scanline_sprites":%d,"max_scanline_tiles":%d,"max_logic_cycles":%d,"max_nmi_cycles":%d,"spc_heartbeat":%d,"spc_kon_count":%d,"bg_mode":%d,"hdma_seen":%s,"reached_state":%d,"final_level":%d,"final_score":%d,"stage_updates":[%s],"max_rendered_logic_cycles":%d,"rendered_updates":%d,"rendered_peak_state":%d,"rendered_peak_level":%d,"forced_blank_updates":%d,"timing_instrumented":%s}},"samples":[%s]}}\n',
       f, lag_total, max_spr, max_tiles, logic_peak, nmi_peak,
       emu.read(0x0010, emu.memType.spcRam), emu.read(0x0013, emu.memType.spcRam),
       bg_mode, tostring(hdma_seen),
       emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({sc_a}, emu.memType.snesWorkRam) + emu.read({sc_a}+1, emu.memType.snesWorkRam)*256,
-      table.concat(stage_updates, ","), rendered_peak, rendered_updates, blank_updates, "{timing_instrumented}", table.concat(samples, ",")
+      table.concat(stage_updates, ","), rendered_peak, rendered_updates, peak_state, peak_level, blank_updates, "{timing_instrumented}", table.concat(samples, ",")
     ))
     fh:close()
     emu.stop(0)
@@ -753,9 +755,9 @@ pub fn validate_rom(
                 && rm.max_nmi_cycles > 0
                 && rm.max_nmi_cycles.saturating_add(NMI_EDGE_ALLOWANCE) <= MAX_NTSC_NMI_CYCLES;
             checks.push(check("emu_replay_timing", if timing_ok { "pass" } else if strict { "fail" } else { "warn" },
-                format!("rendered logic={}/{} master; NMI incl. allowance={}/{} master; {} rendered and {} forced-blank updates; instrumented={}",
+                format!("rendered logic={}/{} master; NMI incl. allowance={}/{} master; {} rendered and {} forced-blank updates; peak state={}, level={}; instrumented={}",
                     rm.max_rendered_logic_cycles, MAX_NTSC_LOGIC_CYCLES, rm.max_nmi_cycles.saturating_add(NMI_EDGE_ALLOWANCE),
-                    MAX_NTSC_NMI_CYCLES, rm.rendered_updates, rm.forced_blank_updates, rm.timing_instrumented)));
+                    MAX_NTSC_NMI_CYCLES, rm.rendered_updates, rm.forced_blank_updates, rm.rendered_peak_state, rm.rendered_peak_level, rm.timing_instrumented)));
             let mut cr = check("emu_replay", if all_ok { "pass" } else { "fail" }, format!("frames={}, state={}, level={}, score={}, lag={}", rm.frames_run, rm.reached_state, rm.final_level, rm.final_score, rm.lag_total));
             cr.samples = samples;
             cr.replay_metrics = Some(rm);
