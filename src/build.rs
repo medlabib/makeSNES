@@ -253,7 +253,7 @@ pub fn build_rom(
     } else { None };
     let rg_maps = if spec.genre == "run-and-gun" {
         if levels.len() > 8 { return Err("run-and-gun supports at most eight stages".into()); }
-        Some(levels.iter().map(crate::run_gun::compile_map).collect::<Result<Vec<_>, _>>()?)
+        Some(levels.iter().enumerate().map(|(i,lvl)| crate::run_gun::compile_map_with_goal(lvl, stage::resolve_stage_goal(spec,i)).map_err(|e| format!("stage {}: {e}",i+1))).collect::<Result<Vec<_>, _>>()?)
     } else { None };
     let goals: Vec<_> = (0..levels.len()).map(|i| stage::resolve_stage_goal(spec, i)).collect();
     let level_issues = level::lint_levels_with_goals(&levels, &spec.genre, &goals);

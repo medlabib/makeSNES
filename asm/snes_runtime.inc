@@ -328,6 +328,7 @@ nmi_fast:
     lda #$80
     sta VMAIN
 @no_col:
+    .endif
 
     ; Apply bounded BG1 mutations after column DMA. Only VBlank writes VRAM.
     lda patch_count
@@ -372,7 +373,6 @@ nmi_fast:
     bcc @tile_patch
     stz patch_count
 @no_patch:
-    .endif
 
     ; Optional BG3 HUD / dialog tilemap upload (32x28 = 1792 bytes).
     lda bg3_dirty

@@ -1,0 +1,103 @@
+{
+  "title": "IRON MERIDIAN",
+  "genre": "run-and-gun",
+  "theme": "emerald",
+  "player": {
+    "sprite": "ranger",
+    "abilities": [
+      "move_8way",
+      "shoot",
+      "weapon_cycle",
+      "coop"
+    ]
+  },
+  "enemies": [
+    "guard",
+    "drone"
+  ],
+  "collectibles": [
+    "crystal"
+  ],
+  "levels": 8,
+  "screens": 8,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 7,
+  "level_themes": [],
+  "story_line": "Reconnect the eight fractured relay zones.",
+  "rules": {
+    "lives": 3,
+    "player_hp": 5,
+    "speed_preset": "normal",
+    "difficulty": "normal"
+  },
+  "stage_overrides": [
+    {
+      "stage": 1,
+      "theme": "emerald",
+      "song": 0,
+      "enemy_hp": 1,
+      "pickup_goal": 2
+    },
+    {
+      "stage": 2,
+      "theme": "glacier",
+      "song": 1,
+      "enemy_hp": 1,
+      "pickup_goal": 3
+    },
+    {
+      "stage": 3,
+      "theme": "cavern",
+      "song": 0,
+      "enemy_hp": 2,
+      "pickup_goal": 3
+    },
+    {
+      "stage": 4,
+      "theme": "citadel",
+      "song": 2,
+      "enemy_hp": 2,
+      "pickup_goal": 3
+    },
+    {
+      "stage": 5,
+      "theme": "volcano",
+      "song": 1,
+      "enemy_hp": 2,
+      "pickup_goal": 4
+    },
+    {
+      "stage": 6,
+      "theme": "glacier",
+      "song": 0,
+      "enemy_hp": 3,
+      "pickup_goal": 4
+    },
+    {
+      "stage": 7,
+      "theme": "twilight",
+      "song": 1,
+      "enemy_hp": 3,
+      "pickup_goal": 4
+    },
+    {
+      "stage": 8,
+      "theme": "sanctuary",
+      "song": 2,
+      "enemy_hp": 4,
+      "pickup_goal": 5
+    }
+  ],
+  "notes": [
+    "1: Relaywood; 2 relay cores; extraction",
+    "2: Tidal Conduit; 3 relay cores; extraction",
+    "3: Basalt Array; 3 relay cores; extraction",
+    "4: Garnet Bastion; 3 relay cores; guardian encounter",
+    "5: Ash Switchyard; 4 relay cores; extraction",
+    "6: Frost Meridian; 4 relay cores; extraction",
+    "7: Nightglass Bridge; 4 relay cores; guardian encounter",
+    "8: The High Relay; 5 relay cores; guardian encounter"
+  ],
+  "ending_text": "Meridian restored. The signal belongs to everyone."
+}

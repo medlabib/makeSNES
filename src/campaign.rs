@@ -14,6 +14,12 @@ pub fn generate(spec: &GameSpec) -> Result<(GameSpec, Vec<Level>), String> {
         level::generate_campaign_level(&spec.genre, i, spec.levels as usize,
             spec.screens, spec.seed, spec.room_cols.unwrap_or(2))
     }).collect::<Vec<_>>();
+    if spec.genre == "run-and-gun" {
+        for (i,lvl) in levels.iter_mut().enumerate() {
+            let goal = stage::resolve_stage_goal(spec,i);
+            crate::run_gun::add_generated_cores(lvl,goal)?;
+        }
+    }
     if !spec.mechanics.as_ref().is_some_and(|m| m.progression == Some(true)) {
         return Ok((resolved, levels));
     }

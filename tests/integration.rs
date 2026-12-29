@@ -1521,7 +1521,7 @@ fn native_run_gun_vertical_campaign() {
         assert_eq!(m.final_level, 1);
         assert!(m.stage_updates[..2].iter().all(|&n| n > 200));
         assert!(replay.samples.iter().any(|s| s.vertical_row_uploads > 32 && s.cam_x > 512));
-        assert!(replay.samples.iter().any(|s| s.stage_items > 0 && s.score >= 25 && s.shots_fired > 0));
+        assert!(replay.samples.iter().any(|s| s.run_gun_kills > 0 && s.score >= 25 && s.shots_fired > 0));
         assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1));
         // A two-frame sample advances four pixels: compare the whole exit row
         // against the actual ROM metatile, not one arbitrarily aligned pixel.
@@ -1558,7 +1558,7 @@ fn run_gun_authoring_rejects_unplayable_maps() {
     sp.levels = 2;
     sp.stage_overrides.push(makesnes::stage::StageOverride { stage: 1, enemy_hp: Some(2), ..Default::default() });
     assert!(sp.validate().is_ok());
-    sp.stage_overrides[0].pickup_goal = Some(1);
+    sp.stage_overrides[0].pickup_goal = Some(9);
     assert!(sp.validate().is_err());
     sp.stage_overrides.clear();
     for screens in [2,4,8] {
@@ -1578,7 +1578,7 @@ fn run_gun_authoring_rejects_unplayable_maps() {
     bad.start.0 = 20;
     assert!(run_gun::compile_map(&bad).is_err());
     bad = original.clone();
-    bad.set(4, 4, art::MT_ITEM);
+    bad.set(4, 4, art::MT_SPIKE);
     assert!(run_gun::compile_map(&bad).is_err());
     bad = original.clone();
     for y in 0..14 { bad.set(15,y,art::MT_BRICK); }
@@ -1625,4 +1625,69 @@ fn native_run_gun_coop_weapons() {
         assert!(samples.iter().any(|s| s.p2_hp > 0 && s.p2_lives > 0));
     }
     fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
+fn run_gun_authored_campaign_and_native_core_guardian_gate() {
+    use makesnes::{art, run_gun, validate::{ReplayInput, ReplaySpec, run_replay, run_run_gun_autoplay}};
+    let campaign: spec::GameSpec = serde_json::from_str(include_str!("../examples/iron-meridian/campaign-spec.json")).unwrap();
+    let maps = level::parse_ascii_levels(include_str!("../examples/iron-meridian/campaign-levels.txt"), &campaign.genre).unwrap();
+    assert_eq!(maps.len(),8);
+    for (i,m) in maps.iter().enumerate() {
+        let goal = makesnes::stage::resolve_stage_goal(&campaign,i);
+        assert!(goal >= 2);
+        run_gun::compile_map_with_goal(m,goal).unwrap();
+    }
+    assert_eq!(maps.iter().filter(|m| m.has_boss).count(),3);
+    let built = build::build_rom(&campaign, Some(&maps), None,None,None).unwrap();
+    assert_eq!(built.rom.len(),262144);
+
+    // A deliberately small real cartridge proves the gate and guardian:
+    // trying to rush past a side core cannot scroll it entirely offscreen.
+    let mut sp = spec::plan_from_idea("Iron Meridian run-and-gun", Some(5));
+    sp.levels=1;
+    sp.screens=2;
+    sp.rules.as_mut().unwrap().player_hp=Some(8);
+    sp.stage_overrides=vec![makesnes::stage::StageOverride {stage:1,pickup_goal:Some(2), ..Default::default()}];
+    let (_,generated)=makesnes::campaign::generate(&sp).unwrap();
+    assert_eq!(generated[0].grid.iter().filter(|&&t| t==art::MT_ITEM).count(),2);
+    let mut m=run_gun::generate(0,2,5);
+    m.grid.fill(art::MT_EMPTY);
+    m.set(30,7,art::MT_EXIT);
+    m.set(8,10,art::MT_ITEM);
+    m.set(20,7,art::MT_ITEM);
+    m.entities=vec![level::EntitySpawn{kind:level::ENT_BOSS,x:26,y:7}];
+    m.has_boss=true;
+    assert!(run_gun::compile_map_with_goal(&m,1).is_err());
+    let mut blocked=m.clone();
+    for x in 0..32 {blocked.set(x,9,art::MT_BRICK);}
+    assert!(run_gun::compile_map_with_goal(&blocked,2).is_err());
+    assert!(run_gun::add_generated_cores(&mut blocked,9).is_err());
+    let mut crowded=m.clone();
+    for x in 3..30 {crowded.set(x,7,art::MT_BRICK);}
+    assert!(run_gun::add_generated_cores(&mut crowded,8).is_err());
+    let b=build::build_rom(&sp,Some(&[m]),None,None,None).unwrap();
+    let dir=makesnes::make_private_temp_dir("ms_iron_objective").unwrap();
+    let rom=dir.join("gate.sfc");
+    fs::write(&rom,&b.rom).unwrap();
+    let rush=ReplaySpec {frames:260, sample_every:2, assertions:vec![], inputs_p2:vec![],inputs:vec![
+        ReplayInput{start:22,end:26,buttons:vec!["start".into()]},
+        ReplayInput{start:35,end:250,buttons:vec!["up".into(),"a".into()]},
+    ]};
+    let (mr,sr,_)=run_replay(&rom,Some(&b.dbg),&rush,None).unwrap();
+    assert_eq!(mr.reached_state,1);
+    assert!(sr.iter().any(|s| s.run_gun_gate_wait==1 && s.stage_items<2));
+    let pilot=run_run_gun_autoplay(&rom,&b.dbg,1200).unwrap();
+    assert_eq!(pilot.metrics.reached_state,3,"{:?}",pilot.metrics);
+    assert!(pilot.samples.iter().any(|s| s.stage_items==2 && s.tile_patches_applied==2 && s.patch_vram_tile==0));
+    assert!(pilot.samples.iter().any(|s| s.boss_phase_mask==3 && s.boss_hp>0));
+    assert_eq!(pilot.metrics.boss_phase_mask,3);
+    assert!(pilot.metrics.boss_shots>0);
+    assert_eq!(pilot.metrics.lag_total,0);
+    assert!(pilot.metrics.max_scanline_tiles<=34);
+    assert!(pilot.metrics.max_rendered_logic_cycles<=makesnes::validate::MAX_NTSC_LOGIC_CYCLES);
+    let (repeated,samples,_)=run_replay(&rom,Some(&b.dbg),&pilot.replay,None).unwrap();
+    assert_eq!(repeated,pilot.metrics);
+    assert_eq!(samples,pilot.samples);
+    fs::remove_dir_all(dir).unwrap();
 }

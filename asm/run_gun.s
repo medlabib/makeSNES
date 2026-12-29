@@ -45,6 +45,9 @@ rg_probe_y   = $D9
 rg_weapon_mask1 = $DA
 rg_weapon_mask2 = $DB
 rg_p1_shots  = $DC
+rg_kills     = $DD
+rg_gate_wait = $DE
+rg_guard_view = $E1
 ; Dedicated six-slot projectile pool (4 friendly, 2 hostile); each is 8x8.
 RG_PROJS     = 6
 rg_proj_act  = $0F00
@@ -142,6 +145,7 @@ frame_logic_start:
     jmp main_loop
 @play:
     jsr rg_players
+    jsr rg_collect
     jsr rg_scroll
     jsr rg_enemies
     jsr rg_projectiles
@@ -257,6 +261,15 @@ level_force_blank:
     lda #$80
     sta INIDISP
     jsr load_stage_rules
+    stz rg_kills
+    stz rg_gate_wait
+    stz patch_count
+    stz patch_applied
+    stz boss_hp
+    stz boss_phase
+    stz boss_phase_mask
+    stz boss_shots
+    stz boss_atk_events
     jsr apply_stage_visuals
     stz col_q_dirty
     stz cam_x_lo
@@ -423,8 +436,23 @@ level_force_blank:
     asl a
     sta ent_x_lo,x
     iny
+    lda ent_kind,x
+    cmp #ENT_BOSS
+    beq :+
+    jmp @ordinary
+:
+    lda cur_level
+    clc
+    adc #10
+    sta boss_hp
+    sta ent_hp,x
+    lda #1
+    sta boss_phase_mask
+    jmp @spawn_done
+@ordinary:
     lda stage_enemy_hp
     sta ent_hp,x
+@spawn_done:
     inx
     dec tmp3
     beq :+
@@ -572,6 +600,7 @@ rg_tile:
     .a16
     and #$000F
     ora rg_grid_idx
+    sta rg_grid_idx
     tax
     sep #$20
     .a8
@@ -717,6 +746,128 @@ rg_players:
 @done:
     rts
 
+ ; Core collection mutates the authoritative WRAM map and queues at most
+; two BG1 metatile patches. A pickup restores one HP to its collector.
+rg_collect:
+    lda lives
+    bne :+
+    jmp @p2
+:
+    jsr rg_collect_one
+@p2:
+    lda rg_p2_lives
+    bne :+
+    jmp @done
+:
+    jsr rg_swap
+    jsr rg_collect_one
+    jsr rg_swap
+@done:
+    rts
+
+rg_collect_one:
+    lda px_lo
+    sta tmp0
+    lda py_lo
+    sta tmp1
+    jsr rg_tile
+    cmp #MT_ITEM
+    beq :+
+    jmp @done
+:
+    lda patch_count
+    cmp #2
+    bcc :+
+    jmp @done
+:
+    ldx rg_grid_idx
+    lda #MT_EMPTY
+    sta f:LEVEL_GRID,x
+    ; row*16 in WRAM -> row&31 *64 words + lane*2.
+    rep #$20
+    .a16
+    lda rg_grid_idx
+    and #$01F0
+    asl a
+    asl a
+    sta tmp_w0
+    lda rg_grid_idx
+    and #$000F
+    asl a
+    ora tmp_w0
+    ora #VRAM_BG1_MAP
+    sta tmp_w0
+    sep #$20
+    .a8
+    lda patch_count
+    tax8
+    lda tmp_w0
+    sta patch_addr_lo,x
+    lda tmp_w0+1
+    sta patch_addr_hi,x
+    stz patch_tile,x
+    inc patch_count
+    inc stage_items
+    lda hp
+    cmp #RULE_PLAYER_HP
+    bcs :+
+    inc hp
+:
+    rep #$20
+    .a16
+    lda score_lo
+    clc
+    adc #100
+    sta score_lo
+    sep #$20
+    .a8
+    lda #1
+    jsr spc_play_sfx
+@done:
+    rts
+
+; Do not pan a required core behind the team. At a metatile boundary,
+; inspect the row about to pass below the safe pickup region (screen y192).
+rg_core_gate:
+    stz rg_gate_wait
+    lda stage_items
+    cmp stage_goal
+    bcc :+
+    jmp @clear
+:
+    lda cam_y_lo
+    and #$0F
+    beq :+
+    jmp @clear
+:
+    rep #$20
+    .a16
+    lda cam_y_lo
+    clc
+    adc #192
+    tax
+    sep #$20
+    .a8
+    ldy #16
+@cell:
+    lda f:LEVEL_GRID,x
+    cmp #MT_ITEM
+    bne :+
+    jmp @blocked
+:
+    inx
+    dey
+    beq :+
+    jmp @cell
+:
+@clear:
+    clc
+    rts
+@blocked:
+    inc rg_gate_wait
+    sec
+    rts
+
 rg_select_weapon:
     lda rg_new+1
     and #$40
@@ -811,6 +962,7 @@ rg_move:
 ; player. Apply the same coordinate change to both players and all shots.
 rg_scroll:
     stz rg_scroll_delta
+    stz rg_gate_wait
     lda #RULE_MOVE_SPEED
     sta rg_steps
 @step:
@@ -862,6 +1014,10 @@ rg_scroll:
     jmp @row
 :
 @advance:
+    jsr rg_core_gate
+    bcc :+
+    jmp @row
+:
     rep #$20
     .a16
     dec cam_y_lo
@@ -926,6 +1082,15 @@ rg_scroll:
 ; Stage advances when a living player touches extraction and a living
 ; teammate is nearby. A fallen teammate does not softlock the survivor.
 rg_extraction:
+    lda stage_items
+    cmp stage_goal
+    bcs :+
+    jmp @no
+:
+    lda boss_hp
+    beq :+
+    jmp @no
+:
     lda lives
     bne :+
     jmp @check2
@@ -1252,12 +1417,27 @@ rg_enemies:
     jmp @next
 :
     lda ent_kind,x
+    cmp #ENT_BOSS
+    bne :+
+    jmp @guard_move
+:
     cmp #ENT_WALKER
     beq :+
     jmp @contact
 :
+    jmp @common_move
+@guard_move:
+    lda boss_phase
+    bne :+
+    jmp @common_move
+:
+    lda frame
+    and #1
+    jmp @move_test
+@common_move:
     lda frame
     and #3
+@move_test:
     beq :+
     jmp @contact
 :
@@ -1275,6 +1455,15 @@ rg_enemies:
     inc a
 @candidate:
     sta tmp0
+    lda ent_kind,x
+    cmp #ENT_BOSS
+    bne :+
+    lda tmp0
+    cmp #209
+    bcc :+
+    jmp @contact
+:
+:
     lda rg_ey
     sta tmp1
     jsr rg_solid
@@ -1290,12 +1479,46 @@ rg_enemies:
     sta rg_probe_y
     jsr rg_probe_players
     lda ent_kind,x
+    cmp #ENT_BOSS
+    beq :+
+    jmp @sentry
+:
+    ; Guardian occupies two by two 16x16 sprite cells.
+    lda rg_probe_x
+    clc
+    adc #16
+    sta rg_probe_x
+    jsr rg_probe_players
+    lda rg_probe_y
+    clc
+    adc #16
+    sta rg_probe_y
+    jsr rg_probe_players
+    lda rg_probe_x
+    sec
+    sbc #16
+    sta rg_probe_x
+    jsr rg_probe_players
+    lda boss_phase
+    bne :+
+    jmp @slow_boss
+:
+    lda frame
+    and #$0F
+    jmp @shoot_test
+@slow_boss:
+    lda frame
+    and #$1F
+    jmp @shoot_test
+@sentry:
+    lda ent_kind,x
     cmp #ENT_TURRET
     beq :+
     jmp @next
 :
     lda frame
     and #$3F
+@shoot_test:
     beq :+
     jmp @next
 :
@@ -1310,6 +1533,15 @@ rg_enemies:
     jmp @next
 :
 @shoot:
+    lda ent_kind,x
+    cmp #ENT_BOSS
+    bne :+
+    lda boss_shots
+    cmp #$FF
+    beq :+
+    inc boss_shots
+    inc boss_atk_events
+:
     lda #1
     sta rg_proj_act,y
     lda #3
@@ -1399,21 +1631,32 @@ rg_projectiles:
     jmp @other
 :
     ldy rg_shot_slot
-    lda ent_x_lo,x
+    lda ent_kind,x
+    cmp #ENT_BOSS
+    beq :+
+    jmp @ordinary_hitbox
+:
+    lda #40
+    jmp @hitbox
+@ordinary_hitbox:
+    lda #24
+@hitbox:
+    sta rg_guard_view
+    lda rg_proj_x,y
     sec
-    sbc rg_proj_x,y
+    sbc ent_x_lo,x
     clc
     adc #12
-    cmp #24
+    cmp rg_guard_view
     bcc :+
     jmp @other
 :
-    lda rg_ey
+    lda rg_proj_y,y
     sec
-    sbc rg_proj_y,y
+    sbc rg_ey
     clc
     adc #12
-    cmp #24
+    cmp rg_guard_view
     bcc :+
     jmp @other
 :
@@ -1427,11 +1670,31 @@ rg_projectiles:
     jmp @killed
 :
     sta ent_hp,x
+    lda ent_kind,x
+    cmp #ENT_BOSS
+    beq :+
+    jmp @hit
+:
+    lda ent_hp,x
+    sta boss_hp
+    cmp #6
+    bcc :+
+    jmp @hit
+:
+    lda #1
+    sta boss_phase
+    lda #3
+    sta boss_phase_mask
     jmp @hit
 @killed:
+    lda ent_kind,x
+    cmp #ENT_BOSS
+    bne :+
+    stz boss_hp
+:
     stz ent_hp,x
     stz ent_kind,x
-    inc stage_items
+    inc rg_kills
     rep #$20
     .a16
     lda score_lo
@@ -1573,6 +1836,10 @@ rg_render:
     lda rg_ey
     sta tmp1
     lda ent_kind,x
+    cmp #ENT_BOSS
+    bne :+
+    jmp @guardian
+:
     cmp #ENT_TURRET
     beq :+
     jmp @walker
@@ -1588,6 +1855,56 @@ rg_render:
 @enemy_draw:
     sta tmp3
     phx
+    lda #0
+    jsr oam_push_16
+    plx
+    jmp @enext
+@guardian:
+    ; Only fully visible 32x32 guardians occupy four large OBJ slots.
+    ; They enter at the top and remain north of extraction.
+    lda rg_ey
+    cmp #192
+    bcc :+
+    jmp @enext
+:
+    phx
+    lda #$28
+    sta tmp2
+    lda #$26
+    sta tmp3
+    lda boss_phase
+    beq :+
+    lda #$2E
+    sta tmp3
+:
+    lda #0
+    jsr oam_push_16
+    lda tmp0
+    clc
+    adc #16
+    sta tmp0
+    lda #$2A
+    sta tmp2
+    lda #0
+    jsr oam_push_16
+    lda tmp0
+    sec
+    sbc #16
+    sta tmp0
+    lda tmp1
+    clc
+    adc #16
+    sta tmp1
+    lda #$48
+    sta tmp2
+    lda #0
+    jsr oam_push_16
+    lda tmp0
+    clc
+    adc #16
+    sta tmp0
+    lda #$4A
+    sta tmp2
     lda #0
     jsr oam_push_16
     plx
@@ -1690,6 +2007,39 @@ rg_hud:
     sta tmp0
     lda stage_items
     jsr bg3_put_u8_2d
+    lda #24
+    sta tmp0
+    lda stage_goal
+    jsr bg3_put_u8_2d
+    lda #28
+    sta tmp0
+    lda rg_kills
+    jsr bg3_put_u8_2d
+    lda boss_phase_mask
+    beq @team_hud
+    lda #28
+    sta tmp0
+    lda #3
+    sta tmp1
+    lda boss_hp
+    jsr bg3_put_u8_2d
+    lda #23
+    sta tmp0
+    lda #'B'
+    jsr bg3_putc
+    lda #24
+    sta tmp0
+    lda #'O'
+    jsr bg3_putc
+    lda #25
+    sta tmp0
+    lda #'S'
+    jsr bg3_putc
+    lda #26
+    sta tmp0
+    lda #'S'
+    jsr bg3_putc
+@team_hud:
     lda rg_coop
     bne :+
     jmp @done
@@ -1721,7 +2071,7 @@ rg_hud_weapon:
     jmp bg3_putc
 
 RG_WEAPON_GLYPH: .byte "PTL"
-RG_HUD: .byte "P1 H00 L00 W0 S00 KO00",0
+RG_HUD: .byte "P1 H00 L00 W0 S00  C00/00 K00",0
 RG_HUD2: .byte "P2 H00 L00 W0",0
 RG_START: .byte "P1 START: SOLO",0
 RG_COOP: .byte "P2 START: CO-OP",0

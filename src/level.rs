@@ -602,7 +602,7 @@ pub fn lint_levels_with_goals(levels: &[Level], genre: &str, goals: &[u8]) -> Ve
     for (i, lvl) in levels.iter().enumerate() {
         let num = i + 1;
         if genre == "run-and-gun" {
-            if let Err(message) = crate::run_gun::compile_map(lvl) {
+            if let Err(message) = crate::run_gun::compile_map_with_goal(lvl, goals.get(i).copied().unwrap_or(0)) {
                 issues.push(LevelIssue { level: num, severity: "error".into(), message });
             }
             continue;
