@@ -903,6 +903,9 @@ pub fn format_report_md(report: &ValidationReport) -> String {
             out.push_str("\n## Campaign evidence\n\n");
             let _ = writeln!(out, "- Replay timing: rendered logic peak {} master clocks, all gameplay logic peak {}, NMI peak {} (+{} edge allowance); {} rendered updates and {} intentional forced-blank updates.", m.max_rendered_logic_cycles, m.max_logic_cycles, m.max_nmi_cycles, NMI_EDGE_ALLOWANCE, m.rendered_updates, m.forced_blank_updates);
             let _ = writeln!(out, "- Completed stage gameplay updates: {:?}", m.stage_updates.iter().enumerate().filter(|(_, n)| **n > 0).map(|(i, n)| (i + 1, *n)).collect::<Vec<_>>());
+            if m.boss_phase_mask != 0 {
+                let _ = writeln!(out, "- Boss encounter: phase mask {:#05b}; {} successfully spawned boss projectiles in {} attacks.", m.boss_phase_mask, m.boss_shots, m.boss_attack_events);
+            }
             out.push_str("\n| Assertion | Passed | Evidence |\n| --- | --- | --- |\n");
             for a in &c.assertion_results {
                 let _ = writeln!(out, "| `{}` | `{}` | {} |", a.metric, a.passed, a.detail);

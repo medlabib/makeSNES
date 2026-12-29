@@ -198,9 +198,11 @@ fn showcase_games_build_and_campaign_regression() {
         let replay = rep.checks.iter().find(|c| c.name == "emu_replay").unwrap();
         assert!(replay.samples.iter().any(|s| s.stage_goal == 1 && s.stage_items >= 1), "{dir}: no collected goal observed");
         assert!(replay.samples.iter().any(|s| s.level == 1 && s.stage_visual == 1), "{dir}: second-stage theme never loaded");
-        assert!(replay.replay_metrics.as_ref().unwrap().stage_updates[..3].iter().all(|&n| n > 0));
+        let metrics = replay.replay_metrics.as_ref().unwrap();
+        assert_eq!(metrics.boss_phase_mask, 3, "{dir}: boss phase gate was bypassed");
+        assert!(metrics.stage_updates[..3].iter().all(|&n| n > 0));
         let md = makesnes::validate::format_report_md(&rep);
-        assert!(md.contains("Completed stage gameplay updates:") && md.contains("stage_1_updates"));
+        assert!(md.contains("Completed stage gameplay updates:") && md.contains("stage_1_updates") && md.contains("Boss encounter:"));
         println!("{dir} pacing: {:?}", &replay.replay_metrics.as_ref().unwrap().stage_updates[..3]);
     }
     let _ = fs::remove_dir_all(&tmp);

@@ -101,8 +101,12 @@
     "ability": "magic_bolt",
     "boss_phases": [
       {
-        "hp": 2,
+        "hp": 1,
         "attack_ticks": 60
+      },
+      {
+        "hp": 1,
+        "attack_ticks": 40
       }
     ]
   },

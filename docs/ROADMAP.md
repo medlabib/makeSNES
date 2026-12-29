@@ -54,7 +54,6 @@ Further native genre expansion and physical-hardware verification remain separat
 
 - Auto-scrolling Mode 1 flight, bounded viewport control, held fire, active enemy waves and final-screen boss/collection gates.
 - Original Orbit Lantern campaign, ship/skimmer/drone art and a parallax starfield, deterministic planner, schema and CLI/MCP compatibility.
-- Next: native Mode 7 racer and multi-phase boss attack patterns.
 
 ### P14 — Native Mode 7 time attack
 
@@ -62,7 +61,7 @@ Further native genre expansion and physical-hardware verification remain separat
 - Original Dawn Relay, compact validated authored tracks, two stages with stage-specific timers, and both mappers.
 - The measured replay completes 124 and 160 gameplay updates; pacing gates are 110–145 and 145–185.
 - Strict replay samples verify the Mode 7 map tile under the vehicle and actual road/shoulder contact.
-- Next: multi-phase bosses and advanced combat.
+
 
 
 ### P15 — Native multi-phase bosses
@@ -72,4 +71,5 @@ Further native genre expansion and physical-hardware verification remain separat
   patterns. One guardian per stage; bounded enemy projectile slots.
 - RPG enemy bolts have room ownership and cannot damage their own side; player
   magic bolts stop at the first target.
-- Orbit Lantern demonstrates three native phases with strict replay evidence.
+- Orbit Lantern demonstrates three native phases; Chrono Blade and Aether Crown each demonstrate two. Strict campaign replays assert that every phase was entered.
+- Next: deeper combat (enemy windups, hit reactions and arena design), then native JRPG/tactics.

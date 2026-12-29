@@ -100,7 +100,7 @@ Place one `G` boss in a combat stage. An authored `mechanics.boss_phases`
 array gives each successive phase its own HP (1–32) and attack interval
 (16–180 active gameplay updates). A three-phase fight can have up to 96 HP:
 the exit stays locked until every phase is defeated. Phase one fires a
-straight bolt, phase two aims a diagonal bolt, and phase three fires a
+straight bolt, phase two aims a bolt (diagonal when off-axis), and phase three fires a
 three-way spread when projectile slots permit. The final 12 updates of an
 attack clock change the boss palette and add an exclamation mark to the HUD.
 The clock advances only while the boss is visible in the arena or in the

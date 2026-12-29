@@ -122,7 +122,7 @@ def main():
                 if "- **Passed**: `true`" not in md or "| `emu_replay` | `pass` |" not in md:
                     raise RuntimeError(f"{name}: verification report did not pass emu_replay")
                 for line in md.splitlines():
-                    if line.startswith(("- Replay timing:", "- Completed stage gameplay updates:")):
+                    if line.startswith(("- Replay timing:", "- Completed stage gameplay updates:", "- Boss encounter:")):
                         print(f"{name}: {line}", flush=True)
                 evidence = {
                     "verification_report": report_path.relative_to(output).as_posix(),

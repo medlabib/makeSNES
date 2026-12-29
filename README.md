@@ -114,7 +114,7 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
   </tr>
 </table>
 
-**Orbit Lantern** ([play](https://medlabib.github.io/makeSNES/?rom=roms/orbit_lantern.sfc) · [source](games/orbit_lantern/)): a native horizontal scrolling shooter with two original flight lanes, continuous fire, skimmers, gun turrets, crystal rescue and a boss duel.
+**Orbit Lantern** ([play](https://medlabib.github.io/makeSNES/?rom=roms/orbit_lantern.sfc) · [source](games/orbit_lantern/)): a native horizontal scrolling shooter with two original flight lanes, continuous fire, skimmers, gun turrets, crystal rescue and a three-phase guardian duel.
 
 **Dawn Relay** ([play](https://medlabib.github.io/makeSNES/?rom=roms/dawn_relay.sfc) · [source](games/dawn_relay/)): a native Mode 7 time-attack courier with two curved courses, real HDMA road perspective, braking, steering, boost strips and off-road penalties.
 
@@ -123,9 +123,9 @@ Play the current cartridges (including HiROM variants) in the [browser WASM play
 | Campaign replay | What it checks |
 | --- | --- |
 | [Dawn Relay](games/dawn_relay/campaign.json) | Mode 7 PPU, real steering/throttle, boost, timer, two themed legs and final victory |
-| [Chrono Blade](games/chrono_blade/campaign.json) | 3 parallax stages, collection gates, stage-specific enemies/health/themes, Sentinel boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
-| [Orbit Lantern](games/orbit_lantern/campaign.json) | Automatic scrolling, four-direction flight, crystal quota, enemy shots, final-arena boss and victory |
-| [Aether Crown](games/aether_crown/campaign.json) | 3 multi-room realms, shard gates, wall-aware guards, conditional NPC/story flags, Sovereign boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
+| [Chrono Blade](games/chrono_blade/campaign.json) | 3 parallax stages, collection gates, stage-specific enemies/health/themes, two-phase Sentinel boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
+| [Orbit Lantern](games/orbit_lantern/campaign.json) | Automatic scrolling, four-direction flight, crystal quota, enemy shots, three-phase final-arena boss and victory |
+| [Aether Crown](games/aether_crown/campaign.json) | 3 multi-room realms, shard gates, wall-aware guards, conditional NPC/story flags, two-phase Sovereign boss defeat, victory ending (`ST_WIN`), 0 lag, SPC700 audio proof |
 
 ## What Validation Means
 

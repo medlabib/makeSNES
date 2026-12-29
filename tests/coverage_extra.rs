@@ -548,6 +548,7 @@ fn remaining_branch_coverage() {
     // build.rs: custom level with empty entities covers eb.push(0).
     let mut empty_ent_lv = level::generate_campaign_level("platformer", 0, 1, 2, 1, 2);
     empty_ent_lv.entities.clear();
+    empty_ent_lv.has_boss = false;
     let built_empty = build::build_rom(&cit, Some(&[empty_ent_lv]), None, None, None).unwrap();
     assert_eq!(built_empty.rom.len(), 262_144);
 
@@ -790,6 +791,9 @@ fn boss_authoring_rejects_ambiguous_gate() {
     sp.levels = 1;
     let mut lv = level::generate_campaign_level("platformer", 0, 1, 2, 7, 2);
     let boss = lv.entities.iter().find(|e| e.kind == level::ENT_BOSS).unwrap().clone();
+    lv.entities.push(boss.clone());
+    assert!(matches!(build::build_rom(&sp, Some(&[lv.clone()]), None, None, None), Err(e) if e.contains("exactly one in-pool boss")));
+    lv.entities = vec![level::EntitySpawn { kind: level::ENT_WALKER, x: 4, y: 8 }; 16];
     lv.entities.push(boss);
     assert!(matches!(build::build_rom(&sp, Some(&[lv]), None, None, None), Err(e) if e.contains("exactly one in-pool boss")));
 }
