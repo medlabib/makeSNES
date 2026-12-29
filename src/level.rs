@@ -2,7 +2,7 @@
 //! ASCII/JSON parsers, deterministic campaign generator, and static reachability linter.
 use crate::art;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 pub const LEVEL_HEIGHT: usize = 14;
 pub const MAX_LEVEL_WIDTH: usize = 128;
@@ -150,8 +150,8 @@ pub fn parse_ascii_levels(text: &str, genre: &str) -> Result<Vec<Level>, String>
             return Err(format!("level {} width {width} must be 16..={MAX_LEVEL_WIDTH}", idx + 1));
         }
         let mut grid = vec![art::MT_EMPTY; width * LEVEL_HEIGHT];
-        let mut start = (2u8, 10u8);
-        let mut exit = ((width - 3) as u8, 10u8);
+        let mut start = None;
+        let mut exit = None;
         let mut entities = Vec::new();
         let mut has_boss = false;
         let rpg = genre == "action-rpg";
@@ -191,11 +191,15 @@ pub fn parse_ascii_levels(text: &str, genre: &str) -> Result<Vec<Level>, String>
                     'b' => art::MT_DECOR_BUSH,
                     'o' => art::MT_ITEM,
                     'P' => {
-                        start = (x as u8, y as u8);
+                        if start.replace((x as u8, y as u8)).is_some() {
+                            return Err(format!("level {} has multiple P start markers", idx + 1));
+                        }
                         art::MT_EMPTY
                     }
                     'X' => {
-                        exit = (x as u8, y as u8);
+                        if exit.replace((x as u8, y as u8)).is_some() {
+                            return Err(format!("level {} has multiple X exit markers", idx + 1));
+                        }
                         art::MT_EXIT
                     }
                     'E' => {
@@ -232,6 +236,8 @@ pub fn parse_ascii_levels(text: &str, genre: &str) -> Result<Vec<Level>, String>
                 grid[y * width + x] = mt;
             }
         }
+        let start = start.ok_or_else(|| format!("level {} missing P start marker", idx + 1))?;
+        let exit = exit.ok_or_else(|| format!("level {} missing X exit marker", idx + 1))?;
         levels.push(Level { width, height: LEVEL_HEIGHT, grid, start, exit, entities, has_boss });
     }
     if levels.is_empty() {
@@ -306,9 +312,13 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
                 lvl.set(x0, 8, art::MT_EMPTY);
             }
             if r + 1 < rcols {
-                lvl.set(x0 + 15, 6, if r == 0 { art::MT_EMPTY } else { art::MT_DOOR });
-                lvl.set(x0 + 15, 7, if r == 0 { art::MT_EMPTY } else { art::MT_DOOR });
-                lvl.set(x0 + 15, 8, art::MT_EMPTY);
+                // Stage one teaches free crossings. Later stages block every
+                // east passage with exactly one door and an earlier key.
+                if stage_idx == 0 {
+                    for y in 6..=8 { lvl.set(x0 + 15, y, art::MT_EMPTY); }
+                } else {
+                    lvl.set(x0 + 15, 7, art::MT_DOOR);
+                }
             }
             // Decor, trees, chests, water pond.
             lvl.set(x0 + 3, 3, art::MT_TREE);
@@ -329,9 +339,14 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
                     for y in 2..5 { lvl.set(x0 + 13, y, art::MT_GROUND_TOP); }
                 }
             }
+            if r + 1 < rcols && stage_idx > 0 {
+                // The key is in a visible detour on the near side of its gate.
+                // Vary upper/lower approach while keeping the middle clear.
+                let key_y = if (rng.wrapping_add(r as u64) & 1) == 0 { 4 } else { 10 };
+                lvl.entities.push(EntitySpawn { kind: ENT_KEY, x: (x0 + 11) as u8, y: key_y });
+            }
             if r == 0 {
                 lvl.entities.push(EntitySpawn { kind: ENT_NPC, x: (x0 + 6) as u8, y: 4 });
-                lvl.entities.push(EntitySpawn { kind: ENT_KEY, x: (x0 + 11) as u8, y: 5 });
                 lvl.set(x0 + 9, 9, art::MT_ITEM);
                 lvl.set(x0 + 5, 10, art::MT_CHEST);
                 lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x0 + 10) as u8, y: 7 });
@@ -341,6 +356,10 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
             } else {
                 lvl.set(x0 + 8, 5, art::MT_ITEM);
                 lvl.set(x0 + 7, 10, art::MT_ITEM);
+                if stage_idx > 0 {
+                    // Chest is a usable extra key and collectible, off the main route.
+                    lvl.set(x0 + 4, 5, art::MT_CHEST);
+                }
                 lvl.entities.push(EntitySpawn { kind: ENT_FLYER, x: (x0 + 6) as u8, y: 6 });
                 if is_final && r + 1 == rcols {
                     lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (x0 + 9) as u8, y: 6 });
@@ -387,44 +406,59 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
             entities: Vec::new(),
             has_boss: is_final,
         };
-        // Two-tile pits, progressively closer together; starts and exits stay solid.
-        let spacing = 23 - stage_idx.min(3) * 2;
-        let offset = (rng % 7) as usize;
+        // Ground route plus optional airborne rewards. Each encounter cell
+        // reserves a clear entry and landing; the final arena never has pits.
         for x in 0..width {
-            let pit = x > 14 && x < width - 14 && (x + offset) % spacing < 2;
-            if !pit {
-                lvl.set(x, 11, art::MT_GROUND_TOP);
-                lvl.set(x, 12, art::MT_GROUND_FILL);
-                lvl.set(x, 13, art::MT_GROUND_FILL);
+            lvl.set(x, 11, art::MT_GROUND_TOP);
+            lvl.set(x, 12, art::MT_GROUND_FILL);
+            lvl.set(x, 13, art::MT_GROUND_FILL);
+        }
+        for (cell, x) in (8..width - 12).step_by(12).enumerate() {
+            let motif = (rng.wrapping_add(cell as u64 * 5) % 3 + stage_idx as u64) % 3;
+            // An easy ground-level reward makes collection objectives readable.
+            lvl.set(x, 10, art::MT_ITEM);
+            match motif {
+                0 => {
+                    // Low ledge: an optional elevated route with two pickups.
+                    for dx in 1..=3 { lvl.set(x + dx, 9, art::MT_ONEWAY); }
+                    lvl.set(x + 2, 8, art::MT_ITEM);
+                }
+                1 => {
+                    // Bump a question block or take the simple route below.
+                    lvl.set(x + 2, 8, art::MT_QBLOCK);
+                    lvl.set(x + 3, 9, art::MT_ONEWAY);
+                    lvl.set(x + 3, 8, art::MT_ITEM);
+                }
+                _ => {
+                    // Spring replaces the ground surface; an optional high reward.
+                    lvl.set(x + 2, 11, art::MT_SPRING);
+                    lvl.set(x + 2, 12, art::MT_GROUND_TOP);
+                    lvl.set(x + 2, 7, art::MT_ITEM);
+                    lvl.set(x + 4, 9, art::MT_ONEWAY);
+                }
+            }
+            // Spawn only on supported, unobstructed ground or in open air.
+            if stage_idx == 0 {
+                lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x + 5) as u8, y: 10 });
+            } else {
+                let (kind, y) = match (cell + stage_idx) % 3 {
+                    0 => (ENT_JUMPER, 10),
+                    1 => (ENT_TURRET, 10),
+                    _ => (ENT_FLYER, 6),
+                };
+                lvl.entities.push(EntitySpawn { kind, x: (x + 5) as u8, y });
+            }
+            // A checkpoint precedes the challenge; no spawns on the pit lip.
+            if cell.is_multiple_of(2) { lvl.set(x + 7, 10, art::MT_CHECKPOINT); }
+            if x + 10 < width - 12 && (stage_idx > 0 || cell.is_multiple_of(2)) {
+                let gap = if stage_idx == 0 { 1 } else { 2 };
+                for dx in 0..gap {
+                    for y in 11..14 { lvl.set(x + 9 + dx, y, art::MT_EMPTY); }
+                }
             }
         }
-        // Rich platforming structures: one-way ledges, ? blocks, bricks, springs, arches, checkpoints, gems.
-        for x in (8..width - 10).step_by(12) {
-            lvl.set(x, 8, art::MT_ONEWAY);
-            lvl.set(x + 1, 8, art::MT_QBLOCK);
-            lvl.set(x + 2, 8, art::MT_BRICK);
-            lvl.set(x + 3, 8, art::MT_ONEWAY);
-            lvl.set(x + 1, 6, art::MT_ITEM);
-            lvl.set(x + 2, 6, art::MT_ITEM);
-            if x % 24 == 8 {
-                lvl.set(x + 5, 10, art::MT_DECOR_ARCH);
-            } else {
-                lvl.set(x + 5, 10, art::MT_DECOR_BUSH);
-            }
-            if x == width / 2 || (x + 12 >= width / 2 && x < width / 2) {
-                lvl.set(x + 4, 10, art::MT_CHECKPOINT);
-            }
-            if (x / 12) % 3 == 1 && x + 6 < width - 12 {
-                lvl.set(x + 6, 10, art::MT_SPRING);
-                lvl.set(x + 8, 5, art::MT_ONEWAY);
-                lvl.set(x + 9, 5, art::MT_ITEM);
-            }
-            if (x / 12) % 2 == 0 {
-                lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x + 2) as u8, y: 10 });
-            } else {
-                lvl.entities.push(EntitySpawn { kind: ENT_FLYER, x: (x + 3) as u8, y: 6 });
-            }
-        }
+        // A reward on the safe final approach, reachable without an air jump.
+        lvl.set(width - 6, 10, art::MT_ITEM);
         if is_final {
             lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (width - 10) as u8, y: 9 });
         }
@@ -457,48 +491,141 @@ pub fn validate_shmup_level(lvl: &Level, goal: u8) -> Result<(), String> {
     Ok(())
 }
 
-/// Lint levels for required markers, bounds, entity counts, and action-rpg key/door reachability.
+// Resource-aware tile topology (not a pixel-perfect emulator simulation).
+// The budget limits adversarial maps with combinatorial optional doors.
+const RPG_SEARCH_STATES: usize = 512;
+
+struct RpgReachability {
+    any_reachable: Vec<bool>,
+    exit_pickups: Option<usize>,
+    truncated: bool,
+}
+
+fn rpg_solid(tile: u8) -> bool {
+    matches!(tile, art::MT_GROUND_TOP | art::MT_GROUND_FILL | art::MT_TREE | art::MT_WATER)
+}
+
+fn rpg_reachability(lvl: &Level) -> RpgReachability {
+    let start = lvl.start.1 as usize * lvl.width + lvl.start.0 as usize;
+    let exit = lvl.exit.1 as usize * lvl.width + lvl.exit.0 as usize;
+    let mut result = RpgReachability { any_reachable: vec![false; lvl.grid.len()], exit_pickups: None, truncated: false };
+    // A state is the sorted set of doors opened from this stage's start.
+    // Keys and chests in the connected area can be gathered once each.
+    let mut pending = VecDeque::from([Vec::<usize>::new()]);
+    let mut seen = BTreeSet::from([Vec::<usize>::new()]);
+    while let Some(opened) = pending.pop_front() {
+        let mut visited = vec![false; lvl.grid.len()];
+        let mut frontier = BTreeSet::new();
+        let mut stack = vec![start];
+        while let Some(pos) = stack.pop() {
+            if visited[pos] || rpg_solid(lvl.grid[pos]) { continue; }
+            if lvl.grid[pos] == art::MT_DOOR && opened.binary_search(&pos).is_err() {
+                frontier.insert(pos);
+                continue;
+            }
+            visited[pos] = true;
+            result.any_reachable[pos] = true;
+            let x = pos % lvl.width;
+            let y = pos / lvl.width;
+            if x > 0 { stack.push(pos - 1); }
+            if x + 1 < lvl.width { stack.push(pos + 1); }
+            if y > 0 { stack.push(pos - lvl.width); }
+            if y + 1 < lvl.height { stack.push(pos + lvl.width); }
+        }
+        let chests = lvl.grid.iter().zip(&visited).filter(|(t, v)| **v && **t == art::MT_CHEST).count();
+        let keys = lvl.entities.iter().filter(|e| e.kind == ENT_KEY && visited[e.y as usize * lvl.width + e.x as usize]).count() + chests;
+        let pickups = lvl.grid.iter().zip(&visited).filter(|(t, v)| **v && **t == art::MT_ITEM).count() + chests;
+        if visited[exit] {
+            result.exit_pickups = Some(result.exit_pickups.unwrap_or(0).max(pickups));
+        }
+        if keys <= opened.len() { continue; }
+        for door in frontier {
+            let mut next = opened.clone();
+            let pos = next.partition_point(|&d| d < door);
+            next.insert(pos, door);
+            if seen.contains(&next) { continue; }
+            if seen.len() >= RPG_SEARCH_STATES {
+                result.truncated = true;
+                continue;
+            }
+            seen.insert(next.clone());
+            pending.push_back(next);
+        }
+    }
+    result
+}
+
+/// Lint stages without a specified collection quota.
 pub fn lint_levels(levels: &[Level], genre: &str) -> Vec<LevelIssue> {
+    lint_levels_with_goals(levels, genre, &[])
+}
+
+/// Include the stage-local pickup quota in topology diagnostics. Warnings are
+/// intentionally advisory: pixel collision, combat, and carried keys require replay.
+pub fn lint_levels_with_goals(levels: &[Level], genre: &str, goals: &[u8]) -> Vec<LevelIssue> {
     let mut issues = Vec::new();
     for (i, lvl) in levels.iter().enumerate() {
         let num = i + 1;
-        if (lvl.start.0 as usize) >= lvl.width || (lvl.start.1 as usize) >= lvl.height {
+        let start_ok = (lvl.start.0 as usize) < lvl.width && (lvl.start.1 as usize) < lvl.height;
+        let exit_ok = (lvl.exit.0 as usize) < lvl.width && (lvl.exit.1 as usize) < lvl.height;
+        if !start_ok {
             issues.push(LevelIssue { level: num, severity: "error".into(), message: "start marker out of bounds".into() });
         }
-        if (lvl.exit.0 as usize) >= lvl.width || (lvl.exit.1 as usize) >= lvl.height {
+        if !exit_ok {
             issues.push(LevelIssue { level: num, severity: "error".into(), message: "exit marker out of bounds".into() });
         }
         if lvl.entities.len() > 16 {
             issues.push(LevelIssue { level: num, severity: "error".into(), message: format!("{} entities exceeds active slot limit 16", lvl.entities.len()) });
         }
+        if !(16..=MAX_LEVEL_WIDTH).contains(&lvl.width) || lvl.height != LEVEL_HEIGHT
+            || lvl.grid.len() != lvl.width * lvl.height
+            || lvl.entities.iter().any(|e| e.x as usize >= lvl.width || e.y as usize >= lvl.height)
+        {
+            issues.push(LevelIssue { level: num, severity: "error".into(), message: "invalid grid dimensions or entity coordinates".into() });
+            continue;
+        }
+        if !start_ok || !exit_ok { continue; }
+        let mut warn = |message: String| issues.push(LevelIssue { level: num, severity: "warn".into(), message });
+        if lvl.get(lvl.exit.0 as usize, lvl.exit.1 as usize) != art::MT_EXIT {
+            warn("exit coordinate has no exit metatile".into());
+        }
         if genre == "action-rpg" {
-            let doors = lvl.grid.iter().filter(|&&t| t == art::MT_DOOR).count();
-            let keys = lvl.entities.iter().filter(|e| e.kind == ENT_KEY).count();
-            if doors > 0 && keys == 0 {
-                issues.push(LevelIssue { level: num, severity: "warn".into(), message: "locked doors present without any key spawn".into() });
+            let has_doors = lvl.grid.contains(&art::MT_DOOR);
+            let has_keys = lvl.entities.iter().any(|e| e.kind == ENT_KEY) || lvl.grid.contains(&art::MT_CHEST);
+            if has_doors && !has_keys {
+                warn("locked doors present without a local key or chest".into());
             }
-            // Simple room-connectivity flood fill ignoring doors when keys exist.
-            let mut visited = BTreeSet::new();
-            let mut stack = vec![(lvl.start.0 as usize, lvl.start.1 as usize)];
-            while let Some((x, y)) = stack.pop() {
-                if !visited.insert((x, y)) {
-                    continue;
-                }
-                for (dx, dy) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
-                    let nx = x as isize + dx;
-                    let ny = y as isize + dy;
-                    if nx >= 0 && ny >= 0 && (nx as usize) < lvl.width && (ny as usize) < lvl.height {
-                        let t = lvl.get(nx as usize, ny as usize);
-                        let solid = matches!(t, art::MT_GROUND_TOP | art::MT_GROUND_FILL | art::MT_TREE | art::MT_WATER);
-                        if !solid {
-                            stack.push((nx as usize, ny as usize));
-                        }
-                    }
-                }
+            let route = rpg_reachability(lvl);
+            if route.truncated {
+                warn(format!("key/door topology search reached {RPG_SEARCH_STATES} states; reachability inconclusive"));
+                continue;
             }
-            if !visited.contains(&(lvl.exit.0 as usize, lvl.exit.1 as usize)) {
-                issues.push(LevelIssue { level: num, severity: "warn".into(), message: "exit portal may be unreachable from start".into() });
+            let goal = goals.get(i).copied().unwrap_or(0) as usize;
+            match route.exit_pickups {
+                None => warn("exit portal may be unreachable with available local keys".into()),
+                Some(n) if n < goal => warn(format!("pickup_goal {goal} may be unreachable: at most {n} pickups reachable on a route to the exit")),
+                _ => {}
             }
+            let unreachable = lvl.grid.iter().zip(&route.any_reachable)
+                .filter(|(tile, seen)| !**seen && matches!(**tile, art::MT_ITEM | art::MT_CHEST)).count();
+            if unreachable > 0 {
+                warn(format!("{unreachable} pickups/chests may be unreachable from start"));
+            }
+            if lvl.entities.iter().any(|e| matches!(e.kind, ENT_BOSS | ENT_KEY) && !route.any_reachable[e.y as usize * lvl.width + e.x as usize]) {
+                warn("a key or boss spawn may be unreachable from start".into());
+            }
+        } else if genre == "platformer" {
+            // Flag unusually wide bottomless gaps without assuming a specific
+            // jump ability or custom gravity. This is not a physics solver.
+            let mut gap = 0;
+            let mut longest = 0;
+            for x in lvl.start.0.min(lvl.exit.0) as usize..=lvl.start.0.max(lvl.exit.0) as usize {
+                let has_floor = (0..lvl.height).any(|y| matches!(lvl.get(x, y),
+                    art::MT_GROUND_TOP | art::MT_GROUND_FILL | art::MT_BRICK | art::MT_ONEWAY | art::MT_SPRING | art::MT_QBLOCK | art::MT_USED));
+                gap = if has_floor { 0 } else { gap + 1 };
+                longest = longest.max(gap);
+            }
+            if longest > 2 { warn(format!("bottomless gap spans {longest} columns; verify jump/dash reach with a controller replay")); }
         }
     }
     issues

@@ -405,6 +405,7 @@ fn spec_rules_mechanics_stage_story_level_coverage() {
     assert!(level::lint_levels(&[bad_l], "action-rpg").len() >= 3);
     let mut door_l = level::generate_campaign_level("action-rpg", 0, 1, 2, 1, 2);
     door_l.entities.retain(|e| e.kind != level::ENT_KEY);
+    for t in &mut door_l.grid { if *t == art::MT_CHEST { *t = art::MT_EMPTY; } }
     door_l.set(1, 5, art::MT_DOOR);
     assert!(!level::lint_levels(&[door_l], "action-rpg").is_empty());
     let _ = level::parse_ascii_levels(&level::generate_campaign_level("action-rpg", 0, 2, 2, 1, 2).to_ascii("action-rpg"), "action-rpg").unwrap();
@@ -876,4 +877,93 @@ fn mode7_track_authoring_contract() {
     sp.rules = Some(rules::GameRules { player_hp: Some(3), ..Default::default() });
     assert!(sp.validate().is_err());
     assert_ne!(art::builtin_sprite_16("car", 0), art::builtin_sprite_16("car", 2));
+}
+
+#[test]
+fn key_budget_and_level_topology_diagnostics() {
+    let mut lv = level::Level {
+        width: 16, height: 14, grid: vec![art::MT_GROUND_TOP; 16 * 14],
+        start: (2, 7), exit: (13, 7), has_boss: false,
+        entities: vec![level::EntitySpawn { kind: level::ENT_KEY, x: 3, y: 7 }],
+    };
+    for x in 1..15 { lv.set(x, 7, art::MT_EMPTY); }
+    lv.set(13, 7, art::MT_EXIT);
+    lv.set(5, 7, art::MT_DOOR);
+    lv.set(10, 7, art::MT_DOOR);
+    lv.set(12, 7, art::MT_ITEM);
+    let issues = level::lint_levels(std::slice::from_ref(&lv), "action-rpg");
+    assert!(issues.iter().any(|i| i.message.contains("exit portal may be unreachable")));
+    // A chest is a genuine native key source, not just a pickup.
+    lv.set(8, 7, art::MT_CHEST);
+    assert!(level::lint_levels_with_goals(std::slice::from_ref(&lv), "action-rpg", &[2]).is_empty());
+    // Key behind its own lock: simply counting all keys is insufficient.
+    let mut trapped = lv.clone();
+    trapped.entities[0].x = 7;
+    let issues = level::lint_levels(&[trapped], "action-rpg");
+    assert!(issues.iter().any(|i| i.message.contains("key or boss spawn")));
+    assert!(issues.iter().any(|i| i.message.contains("unreachable from start")));
+    // One key can open either an optional treasure gate or the exit gate,
+    // but cannot satisfy the quota AND reach the exit in a single route.
+    lv.set(5, 7, art::MT_EMPTY);
+    lv.set(8, 7, art::MT_EMPTY);
+    lv.set(12, 7, art::MT_EMPTY);
+    lv.set(4, 6, art::MT_DOOR);
+    lv.set(4, 5, art::MT_ITEM);
+    assert!(level::lint_levels(std::slice::from_ref(&lv), "action-rpg").is_empty());
+    let issues = level::lint_levels_with_goals(&[lv.clone()], "action-rpg", &[1]);
+    assert!(issues.iter().any(|i| i.message.contains("at most 0 pickups")));
+    lv.set(3, 6, art::MT_CHEST);
+    assert!(level::lint_levels_with_goals(&[lv.clone()], "action-rpg", &[2]).is_empty());
+
+    // A pathological optional-door map must terminate with an honest warning.
+    lv.grid.fill(art::MT_EMPTY);
+    lv.set(13, 7, art::MT_EXIT);
+    for x in 1..=11 {
+        lv.set(x, 3, art::MT_DOOR);
+        lv.set(x, 5, art::MT_CHEST);
+    }
+    assert!(level::lint_levels(&[lv.clone()], "action-rpg").iter().any(|i| i.message.contains("inconclusive")));
+    lv.grid.pop();
+    assert!(level::lint_levels(&[lv], "action-rpg").iter().any(|i| i.severity == "error"));
+
+    let mut plat = level::generate_campaign_level("platformer", 0, 2, 2, 8, 2);
+    for x in 4..8 { for y in 0..14 { plat.set(x, y, art::MT_EMPTY); } }
+    plat.set(plat.exit.0 as usize, plat.exit.1 as usize, art::MT_EMPTY);
+    let issues = level::lint_levels(&[plat], "platformer");
+    assert!(issues.iter().any(|i| i.message.contains("bottomless gap")));
+    assert!(issues.iter().any(|i| i.message.contains("no exit metatile")));
+}
+
+#[test]
+fn generated_levels_have_teaching_routes_and_valid_markers() {
+    for stage in 0..4 {
+        for seed in 0..16 {
+            for rooms in 1..=4 {
+                let lv = level::generate_campaign_level("action-rpg", stage, 4, 2, seed, rooms);
+                let doors = lv.grid.iter().filter(|&&t| t == art::MT_DOOR).count();
+                assert_eq!(doors, if stage == 0 { 0 } else { rooms as usize - 1 });
+                assert_eq!(lv.entities.iter().filter(|e| e.kind == level::ENT_KEY).count(), doors);
+                assert!(level::lint_levels_with_goals(std::slice::from_ref(&lv), "action-rpg", &[1]).is_empty());
+            }
+            for screens in 2..=8 {
+                let lv = level::generate_campaign_level("platformer", stage, 4, screens, seed, 2);
+                assert!(lv.entities.len() <= 16);
+                assert!(lv.grid.chunks_exact(lv.width).nth(10).unwrap().contains(&art::MT_ITEM));
+                assert!(level::lint_levels(std::slice::from_ref(&lv), "platformer").is_empty());
+                assert!(lv.entities.iter().all(|e| lv.get(e.x as usize, e.y as usize) == art::MT_EMPTY));
+                let parsed = level::parse_ascii_levels(&lv.to_ascii("platformer"), "platformer").unwrap();
+                assert_eq!(parsed[0].grid, lv.grid);
+            }
+        }
+    }
+    let lv = level::generate_campaign_level("platformer", 0, 2, 2, 1, 2);
+    let text = lv.to_ascii("platformer");
+    for (bad, msg) in [
+        (text.replace('P', "."), "missing P"),
+        (text.replace('X', "."), "missing X"),
+        (text.replacen('.', "P", 1), "multiple P"),
+        (text.replacen('.', "X", 1), "multiple X"),
+    ] {
+        assert!(matches!(level::parse_ascii_levels(&bad, "platformer"), Err(e) if e.contains(msg)));
+    }
 }

@@ -260,7 +260,8 @@ pub fn build_rom(
         Some(levels.iter().enumerate().map(|(i, lvl)| crate::race::compile_track(lvl)
             .map_err(|e| format!("stage {}: {e}", i + 1))).collect::<Result<Vec<_>, _>>()?)
     } else { None };
-    let level_issues = level::lint_levels(&levels, &spec.genre);
+    let goals: Vec<_> = (0..levels.len()).map(|i| stage::resolve_stage_goal(spec, i)).collect();
+    let level_issues = level::lint_levels_with_goals(&levels, &spec.genre, &goals);
     let story_issues = story::analyze_story_graph(spec);
     let level_widths: Vec<usize> = levels.iter().map(|l| l.width).collect();
 

@@ -17,3 +17,7 @@ description: Author 14-row SNES 16x16 metatile campaigns in ASCII or JSON for pl
 - **Shmup**: 32–128 columns; D-pad flight, automatic horizontal camera. Use open space, `E/F/J/T/G`, crystals `o`, hazards `^`, and `P/X`. Boss and quota pickups must be reachable in the final screen. See Orbit Lantern.
 
 - **Mode 7 racer:** 14 rows × 32–128 columns. Each column is one course slice: one `c` centre or `o` boost. `P` first, `X` last, rows 2–11, at most one row centreline change per column. See Dawn Relay.
+
+
+- **P17 generation:** teach with ground rewards and one-tile gaps, then combine optional ledges/springs, two-tile gaps and distinct enemy types. For RPGs, seal a passage with a single door and place its key or chest on the near side; do not leave an adjacent bypass. Use `--room-cols 1..4` or MCP `room_cols`.
+- **Topology QA:** exactly one P/X per ASCII stage; bounded key/door search considers spent keys, chests and reachable quota on the same exit route. Warnings are not pixel-level proofs. Replays should establish the locked route fails without a key and succeeds after collecting it.

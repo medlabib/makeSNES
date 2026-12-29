@@ -133,6 +133,8 @@ enum Commands {
         screens: u8,
         #[arg(long, default_value_t = 1)]
         seed: u64,
+        #[arg(long, default_value_t = 2)]
+        room_cols: u8,
         #[arg(long, short)]
         output: Option<PathBuf>,
     },
@@ -193,6 +195,9 @@ fn execute(cli: Cli) -> Result<i32, String> {
                 None => None,
             };
             let built = build::build_rom(&sp, levels_ov.as_deref(), music_ov.as_ref(), assets_ov.as_ref(), source.as_deref())?;
+            for issue in &built.level_issues {
+                eprintln!("level {} [{}]: {}", issue.level, issue.severity, issue.message);
+            }
             crate::ensure_parent(&output)?;
             fs::write(&output, &built.rom).map_err(crate::io_err)?;
             let dp = dbg.or_else(|| crate::dbg_path_for(&output)).ok_or("invalid output path")?;
@@ -282,10 +287,13 @@ fn execute(cli: Cli) -> Result<i32, String> {
             println!("{}", serde_json::to_string_pretty(&issues).unwrap());
             Ok(0)
         }
-        Commands::Level { genre, levels: n, screens, seed, output } => {
+        Commands::Level { genre, levels: n, screens, seed, room_cols, output } => {
+            if !["platformer", "action-rpg", "shmup", "mode7-racer"].contains(&genre.as_str()) {
+                return Err(format!("unknown level genre '{genre}'"));
+            }
             let mut chunks = Vec::new();
             for i in 0..n.clamp(1, 16) {
-                chunks.push(level::generate_campaign_level(&genre, i, n.clamp(1, 16), screens, seed, 2).to_ascii(&genre));
+                chunks.push(level::generate_campaign_level(&genre, i, n.clamp(1, 16), screens, seed, room_cols).to_ascii(&genre));
             }
             let txt = chunks.join("---\n");
             if let Some(p) = output {

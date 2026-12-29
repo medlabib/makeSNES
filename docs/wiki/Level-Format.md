@@ -1,6 +1,6 @@
 # Level Format
 
-Levels are 14-row tile grids (`LEVEL_HEIGHT = 14`, width `16..=MAX_LEVEL_WIDTH`) stored as ASCII `.txt` (multiple stages separated by `---`) or `.json` (single object or array). See [`docs/level.schema.json`](../level.schema.json).
+Levels are 14-row tile grids (`LEVEL_HEIGHT = 14`, width `16..=MAX_LEVEL_WIDTH`) stored as ASCII `.txt` (multiple stages separated by `---`) or `.json` (single object or array). ASCII stages require exactly one `P` and one `X`; missing or duplicate markers are errors. See [`docs/level.schema.json`](../level.schema.json).
 
 ## ASCII Tile Legend
 
@@ -52,8 +52,39 @@ See [`examples/level1.json`](../../examples/level1.json), [`examples/platformer_
 `level::lint_levels` flags:
 - Out-of-bounds `start` or `exit` coordinates.
 - More than 16 entity spawns per stage (runtime entity table limit).
-- `action-rpg` doors with no key spawn.
-- `action-rpg` exit portals unreachable from `start` via bounded flood fill.
+- Missing exit metatile at the JSON exit coordinate, malformed grid and out-of-bounds entities.
+- Unusually wide bottomless gaps on platformer routes: verify them with the selected jump and dash rules.
+- RPG doors with no local key or chest, inaccessible keys/bosses and unreachable treasure.
+- RPG exit reachability and attainable pickup quotas on a single route, using a bounded search over opened door sets. Each door tile consumes one key; each reachable key entity or unopened chest supplies one. Chest pickups count toward the quota.
+
+RPG topology checks assume zero keys at stage entry, approximate movement on the
+metatile grid (not pixel-level movement or combat), and explore up to 512
+distinct door states per stage. If that bound is reached the tool reports an
+inconclusive search, not a pass or an unreachable verdict. These are advisory
+warnings; confirm custom layouts with actual controller replays. Builds return
+issues through MCP and print them to CLI stderr.
+
+## Generated campaigns
+
+The platformer generator creates deterministic teaching routes with ground-level
+collectibles, optional ledges, spring rewards and question blocks. Early stages
+use single-tile pits and walkers; later stages combine two-tile pits with jumpers,
+turrets and flyers. Checkpoints precede hazards, and the final arena has solid
+ground. A checkpoint records the full world position, including beyond the first
+256 pixels; large camera rewinds rebuild the BG1 ring from the mutated level grid.
+
+RPG stages introduce open room crossings, then require one key per sealed east
+passage. Keys are placed in near-side upper/lower detours, while optional chests
+supply additional keys and collection rewards. The final room retains its boss
+arena. Generated rooms are one to four 16-column chambers:
+
+```sh
+cargo run -q -- level --genre action-rpg --levels 4 --room-cols 4 --seed 17 -o dungeon.txt
+```
+
+The MCP `makesnes_level` tool also accepts `room_cols` (1–4) and returns
+`level_issues` with the generated ASCII. Identical inputs remain deterministic;
+the new generator deliberately produces different layouts than older versions.
 
 
 ## Horizontal scrolling shooter (`shmup`)

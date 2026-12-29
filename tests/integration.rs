@@ -38,7 +38,8 @@ fn cli_end_to_end_subcommands() {
     assert!(bin().args(["plan", "--idea", "emerald knight platformer", "--seed", "7", "-o"]).arg(&spec_p).status().unwrap().success());
     assert!(bin().args(["plan", "--idea", "cat quest"]).status().unwrap().success());
     assert!(bin().args(["level", "--genre", "platformer", "--levels", "2", "--screens", "2", "-o"]).arg(&lvl_p).status().unwrap().success());
-    assert!(bin().args(["level", "--genre", "action-rpg", "--levels", "1"]).status().unwrap().success());
+    assert!(bin().args(["level", "--genre", "action-rpg", "--levels", "1", "--room-cols", "4"]).status().unwrap().success());
+    assert!(!bin().args(["level", "--genre", "invalid"]).status().unwrap().success());
     assert!(bin().args(["story", "--wrap", "Hello brave hero of the sky"]).status().unwrap().success());
     assert!(bin().args(["story", "--spec"]).arg(&spec_p).status().unwrap().success());
 
@@ -61,6 +62,13 @@ fn cli_end_to_end_subcommands() {
     assert!(status.success(), "strict build+validate failed");
     assert!(shot_p.is_file());
     assert!(src_d.join("game.s").is_file());
+    let mut missing_exit = level::generate_campaign_level("platformer", 0, 2, 2, 7, 2);
+    missing_exit.set(missing_exit.exit.0 as usize, missing_exit.exit.1 as usize, makesnes::art::MT_EMPTY);
+    let lint_path = dir.join("lint.json");
+    fs::write(&lint_path, missing_exit.to_json_value().to_string()).unwrap();
+    let lint = bin().args(["build", "--idea", "platformer", "--levels"]).arg(&lint_path).arg("-o").arg(dir.join("lint.sfc")).output().unwrap();
+    assert!(lint.status.success());
+    assert!(String::from_utf8_lossy(&lint.stderr).contains("exit coordinate has no exit metatile"));
 
     let rep_md = fs::read_to_string(&rep_p).unwrap();
     assert!(rep_md.contains("- **Passed**: `true`"));
@@ -153,7 +161,9 @@ fn mcp_jsonrpc_and_sandbox() {
         r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"makesnes_level","arguments":{"genre":"platformer","levels":2,"screens":2,"seed":3}}}"#,
     )
     .unwrap();
-    assert!(lvl_r.contains("ascii"));
+    assert!(lvl_r.contains("ascii") && lvl_r.contains("level_issues"));
+    let bad_genre = mcp::handle_message(&root, r#"{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"makesnes_level","arguments":{"genre":"invalid"}}}"#).unwrap();
+    assert!(bad_genre.contains("isError"));
 
     let val_r = mcp::handle_message(
         &root,
@@ -862,5 +872,99 @@ fn platformer_walkers_cross_world_pages_without_wrapping() {
     assert!(xs.contains(&255) && xs.contains(&256) && xs.contains(&272), "walker never crossed page: {xs:?}");
     assert!(xs.windows(2).all(|w| w[0].abs_diff(w[1]) <= 1), "walker teleported at page boundary: {xs:?}");
     assert!(xs.iter().all(|&x| (240..=272).contains(&x)));
+    fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
+fn generated_rpg_gate_requires_and_consumes_key() {
+    use makesnes::{rules, validate};
+    let tmp = makesnes::make_private_temp_dir("ms_rpg_generated_gate").unwrap();
+    let lv = level::generate_campaign_level("action-rpg", 1, 3, 2, 17, 2);
+    let key = lv.entities.iter().find(|e| e.kind == level::ENT_KEY).unwrap();
+    let key_y = key.y;
+    assert_eq!(key.x, 11);
+    for mapper in ["lorom", "hirom"] {
+        let mut sp = spec::plan_from_idea("action-rpg", Some(17));
+        sp.mapper = mapper.into();
+        sp.levels = 1;
+        sp.cutscenes.clear();
+        sp.dialogues.clear();
+        sp.endings.clear();
+        sp.rules = Some(rules::GameRules { player_hp: Some(8), lives: Some(8), speed_preset: Some("normal".into()), ..Default::default() });
+        let built = build::build_rom(&sp, Some(std::slice::from_ref(&lv)), None, None, None).unwrap();
+        assert!(built.level_issues.is_empty());
+        let rom = tmp.join(format!("gate-{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        let blocked: validate::ReplaySpec = serde_json::from_value(serde_json::json!({
+            "frames":220,"sample_every":1,
+            "inputs":[{"start":22,"end":26,"buttons":["start"]},{"start":30,"end":205,"buttons":["right"]}]
+        })).unwrap();
+        let (m, trace, _) = validate::run_replay(&rom, Some(&built.dbg), &blocked, None).unwrap();
+        assert_eq!(m.lag_total, 0);
+        assert_eq!(m.reached_state, 1);
+        assert!(trace.iter().any(|s| s.state == 1 && s.room == 0 && s.px >= 225));
+        assert!(trace.iter().filter(|s| s.state == 1).all(|s| s.room == 0 && s.keys == 0 && s.px <= 231));
+        let detour = if key_y < 7 { "up" } else { "down" };
+        let back = if key_y < 7 { "down" } else { "up" };
+        let unlocked = serde_json::from_value(serde_json::json!({
+            "frames":360,"sample_every":1,
+            "inputs":[{"start":22,"end":26,"buttons":["start"]},
+                {"start":30,"end":92,"buttons":["right"]},
+                {"start":93,"end":116,"buttons":[detour]},
+                {"start":117,"end":140,"buttons":[back]},
+                {"start":141,"end":345,"buttons":["right"]}]
+        })).unwrap();
+        let (m, trace, _) = validate::run_replay(&rom, Some(&built.dbg), &unlocked, None).unwrap();
+        assert_eq!(m.lag_total, 0);
+        assert!(trace.iter().any(|s| s.state == 1 && s.keys == 1), "key not collected");
+        assert!(trace.iter().any(|s| s.state == 1 && s.room == 1 && s.keys == 0), "door not unlocked/consumed");
+        assert_eq!(m.reached_state, 3, "{mapper}: generated gate route did not finish");
+        assert!(m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+    }
+    fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
+fn platformer_late_checkpoint_restores_world_and_vram() {
+    use makesnes::{art, rules, validate};
+    let tmp = makesnes::make_private_temp_dir("ms_late_checkpoint").unwrap();
+    let mut sp = spec::plan_from_idea("platformer", Some(7));
+    sp.levels = 1;
+    sp.cutscenes.clear();
+    sp.rules = Some(rules::GameRules { player_hp: Some(8), lives: Some(8), ..Default::default() });
+    let mut lv = level::Level {
+        width: 96, height: 14, grid: vec![art::MT_EMPTY; 96*14],
+        start: (17, 10), exit: (91, 10), entities: vec![], has_boss: false,
+    };
+    for x in 0..96 {
+        if !(54..61).contains(&x) {
+            lv.set(x, 11, art::MT_GROUND_TOP);
+            lv.set(x, 12, art::MT_GROUND_FILL);
+            lv.set(x, 13, art::MT_GROUND_FILL);
+        }
+    }
+    lv.set(20, 10, art::MT_CHECKPOINT);
+    lv.set(45, 11, art::MT_BRICK); // same ring slot as col 13, distinct VRAM word
+    lv.set(91, 10, art::MT_EXIT);
+    let built = build::build_rom(&sp, Some(&[lv]), None, None, None).unwrap();
+    let rom = tmp.join("checkpoint.sfc");
+    fs::write(&rom, &built.rom).unwrap();
+    let replay = serde_json::from_value(serde_json::json!({
+        "frames":430,"sample_every":1,
+        "inputs":[{"start":22,"end":26,"buttons":["start"]},{"start":35,"end":400,"buttons":["right"]}]
+    })).unwrap();
+    let (m, trace, _) = validate::run_replay(&rom, Some(&built.dbg), &replay, None).unwrap();
+    assert_eq!(m.lag_total, 0);
+    assert!(trace.iter().any(|s| s.state == 1 && s.px == 272 && s.checkpoint_x == 272 && s.cam_x == 160));
+    assert!(trace.iter().any(|s| s.state == 1 && s.checkpoint_x == 320));
+    let sym = validate::parse_dbg_symbols(&built.dbg);
+    let off = validate::cpu_to_file_offset(sym["MT_TILES"], "lorom");
+    let tile = |id: u8| u16::from_le_bytes([built.rom[off+id as usize*8], built.rom[off+id as usize*8+1]]);
+    assert_ne!(tile(art::MT_GROUND_TOP), tile(art::MT_BRICK));
+    assert!(trace.iter().any(|s| s.cam_x / 16 == 45 && s.camera_floor_tile == tile(art::MT_BRICK)));
+    assert!(trace.iter().any(|s| s.state == 1 && s.hp < 8 && s.px == 320 && s.cam_x == 208 && s.camera_floor_tile == tile(art::MT_GROUND_TOP)),
+        "late checkpoint or actual BG1 VRAM ring was not restored");
+    assert!(m.forced_blank_updates >= 2 && m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
     fs::remove_dir_all(tmp).unwrap();
 }

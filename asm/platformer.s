@@ -579,7 +579,8 @@ update_player:
     jsr hurt_player
     lda check_x
     sta px_lo
-    stz px_hi
+    lda check_x_hi
+    sta px_hi
     lda check_y
     sta py_lo
     stz vy_lo
@@ -900,6 +901,10 @@ bump_qblock:
 
 ; --- Camera & seamless horizontal BG1 column streaming ---
 update_camera:
+    jsr position_camera
+    jmp stream_camera
+
+position_camera:
     rep #$20
     .a16
     lda px_lo
@@ -934,6 +939,8 @@ update_camera:
     sta cam_x_lo
     sep #$20
     .a8
+    rts
+
 stream_camera:
     rep #$20
     .a16
@@ -946,15 +953,39 @@ stream_camera:
     .a8
     cmp cam_col_prev
     beq @done
+    sta tmp0
+    bcc @back
+    sec
+    sbc cam_col_prev
+    cmp #2
+    bcs @redraw
+    lda tmp0
     sta cam_col_prev
-    ; Queue column (cam_col + 16) into BG1 tilemap.
+    ; Queue the incoming right-edge column.
     clc
     adc #16
     cmp lvl_width
     bcs @done
     jsr queue_bg1_col
+    rts
+@back:
+    lda cam_col_prev
+    sec
+    sbc tmp0
+    cmp #2
+    bcs @redraw
+    ; Backtracking must refresh the left edge, not the right edge.
+    lda tmp0
+    sta cam_col_prev
+    jsr queue_bg1_col
 @done:
     rts
+@redraw:
+    ; A checkpoint teleport may move more than one metatile. Rebuild the
+    ; entire visible ring during a measured forced-blank upload.
+    lda tmp0
+    sta cam_col_prev
+    jmp level_force_blank
 
 ; --- Pickups, Checkpoints, Spikes, and Exit Portal ---
 check_pickups_and_exit:
@@ -990,9 +1021,39 @@ check_pickups_and_exit:
 @chk_cp:
     cmp #MT_CHECKPOINT
     bne @chk_sp
-    lda px_lo
+    ; sample_mt left the metatile col/row in tmp_w1/tmp2. Anchor at its
+    ; top-left world pixel so repeated overlaps do not retrigger the SFX.
+    rep #$20
+    .a16
+    lda tmp_w1
+    asl a
+    asl a
+    asl a
+    asl a
+    sta tmp_w0
+    sep #$20
+    .a8
+    lda tmp2
+    asl a
+    asl a
+    asl a
+    asl a
+    sta tmp1
+    lda tmp_w0
+    cmp check_x
+    bne @save_cp
+    lda tmp_w0+1
+    cmp check_x_hi
+    bne @save_cp
+    lda tmp1
+    cmp check_y
+    beq @done
+@save_cp:
+    lda tmp_w0
     sta check_x
-    lda py_lo
+    lda tmp_w0+1
+    sta check_x_hi
+    lda tmp1
     sta check_y
     lda #5
     jsr spc_play_sfx
@@ -1612,13 +1673,20 @@ load_level:
     lda f:STAGE_WIDTH, x
     sta lvl_width
     lda f:STAGE_START_X, x
+    sta tmp0
     asl a
     asl a
     asl a
     asl a
     sta px_lo
     sta check_x
-    stz px_hi
+    lda tmp0
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta px_hi
+    sta check_x_hi
     lda f:STAGE_START_Y, x
     asl a
     asl a
@@ -1725,7 +1793,23 @@ load_level:
     dec tmp0
     bne @le
 @no_ents:
-
+.if !CFG_SHMUP
+    lda state
+    cmp #ST_PLAY
+    bne :+
+    jsr position_camera
+    rep #$20
+    .a16
+    lda cam_x_lo
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sep #$20
+    .a8
+    sta cam_col_prev
+:
+.endif
     ; Disable NMI/HDMA during forced-blank VRAM upload so lag_count stays 0.
 level_force_blank:
     stz NMITIMEN
@@ -1733,7 +1817,10 @@ level_force_blank:
     lda #$80
     sta INIDISP
     jsr apply_stage_visuals
-    stz tmp3
+    stz col_q_dirty
+    stz patch_count
+    lda cam_col_prev
+    sta tmp3
 @init_col:
     lda tmp3
     cmp lvl_width

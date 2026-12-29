@@ -262,6 +262,7 @@ boss_vx = $95
 boss_vy = $96
 boss_shots_before = $97
 boss_phase_mask = $98 ; bit per entered phase
+check_x_hi = $99 ; platformer checkpoint world X high byte
 
 
 ; Low WRAM buffers ($0200..$1EFF)

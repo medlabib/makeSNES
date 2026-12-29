@@ -634,7 +634,17 @@ check_solid_rpg:
     dec keys
     lda #MT_EMPTY
     sta f:LEVEL_GRID, x
+    ; The forced-blank room upload uses every scratch byte. Preserve the
+    ; movement speed and pixel-step counter so opening a door cannot lurch.
+    lda tmp0
+    pha
+    lda tmp1
+    pha
     jsr upload_active_room
+    pla
+    sta tmp1
+    pla
+    sta tmp0
     lda #5
     jsr spc_play_sfx
     lda #0
@@ -1377,12 +1387,19 @@ load_stage:
     lsr a
     sta room_cols
     lda f:STAGE_START_X, x
+    sta tmp0
     asl a
     asl a
     asl a
     asl a
     sta px_lo
     stz px_hi
+    lda tmp0
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta cur_room
     lda f:STAGE_START_Y, x
     asl a
     asl a
