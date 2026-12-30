@@ -2,7 +2,7 @@
 use crate::{art::*, level::{EntitySpawn, Level, ENT_BOSS, ENT_FLYER, ENT_TURRET, ENT_WALKER, MAX_RUN_GUN_WIDTH}, spec::GameSpec};
 
 pub fn validate_spec(spec: &GameSpec) -> Result<(), String> {
-    if spec.levels > 8 || spec.sprite_budget < 20 || spec.enemies.len() != 2
+    if spec.levels > crate::engine::RUN_GUN_STAGE_LIMIT || spec.sprite_budget < 20 || spec.enemies.len() != 2
         || spec.collectibles.len() > 1 || spec.mechanics.is_some()
         || !spec.dialogues.is_empty() || !spec.cutscenes.is_empty() || !spec.endings.is_empty()
         || spec.rules.as_ref().is_some_and(|r| r.win_score_thousands.is_some())

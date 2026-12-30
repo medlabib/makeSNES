@@ -1,5 +1,6 @@
 //! GameSpec (planner output) and deterministic FNV-1a keyword/rule planner for SNES games.
 use crate::art;
+use crate::engine::{MapLayout, NativeEngine};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -140,20 +141,15 @@ pub fn validate_ascii_text(text: &str, field: &str, max_len: usize) -> Result<()
 impl GameSpec {
     pub fn validate(&self) -> Result<(), String> {
         validate_ascii_text(&self.title, "title", 28)?;
-        if !["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"].contains(&self.genre.as_str()) {
-            return Err(format!(
-                "unknown genre '{}' (supported: platformer, action-rpg, shmup, mode7-racer, run-and-gun)",
-                self.genre
-            ));
-        }
+        let engine = crate::engine::require(&self.genre)?;
         if !["lorom", "hirom"].contains(&self.mapper.as_str()) {
             return Err(format!("unknown mapper '{}' (supported: lorom, hirom)", self.mapper));
         }
-        let max_levels = if self.mapper == "hirom" { 32 } else { 16 };
+        let max_levels = crate::engine::mapper_stage_limit(&self.mapper);
         if !(1..=max_levels).contains(&self.levels) {
             return Err(format!("levels must be 1..={max_levels} for mapper '{}'", self.mapper));
         }
-        let max_screens = (crate::level::max_width_for_genre(&self.genre) / 16) as u8;
+        let max_screens = engine.max_screens;
         if !(2..=max_screens).contains(&self.screens) {
             return Err(format!("screens must be 2..={max_screens}"));
         }
@@ -214,8 +210,7 @@ impl GameSpec {
             crate::music::compile_music(m, Some(self.audio.echo_reverb))?;
         }
         crate::rules::validate_rules(self)?;
-        if self.genre == "mode7-racer" { crate::race::validate_spec(self)?; }
-        if self.genre == "run-and-gun" { crate::run_gun::validate_spec(self)?; }
+        engine.validate_specific(self)?;
         if let Some(ref mech) = self.mechanics {
             let early_win = self.rules.as_ref().and_then(|r| r.win_score_thousands).is_some();
             mech.validate(&self.genre, early_win)?;
@@ -239,8 +234,6 @@ pub fn fnv1a_64(text: &str) -> u64 {
 /// Draft a deterministic `GameSpec` from a short natural-language idea using keyword rules.
 pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
     let lower = idea.to_ascii_lowercase();
-    let seed = seed_opt.unwrap_or_else(|| fnv1a_64(&lower));
-
     let genre = if ["mode7", "mode 7", "racer", "racing", "time trial", "time attack"].iter().any(|k| lower.contains(k)) {
         "mode7-racer"
     } else if ["run-and-gun", "run and gun", "top-down shooter", "top down shooter"].iter().any(|k| lower.contains(k)) {
@@ -258,6 +251,18 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         "platformer"
     };
 
+    plan_native(idea, &lower, seed_opt, crate::engine::require(genre).expect("registered keyword engine"))
+}
+
+/// Draft a starter for an explicitly selected native engine, overriding keywords.
+pub fn plan_for_genre(idea: &str, seed_opt: Option<u64>, genre: &str) -> Result<GameSpec, String> {
+    let engine = crate::engine::require(genre)?;
+    Ok(plan_native(idea, &idea.to_ascii_lowercase(), seed_opt, engine))
+}
+
+fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEngine) -> GameSpec {
+    let genre = engine.genre;
+    let seed = seed_opt.unwrap_or_else(|| fnv1a_64(lower));
     let theme = if lower.contains("ice") || lower.contains("snow") || lower.contains("frost") || lower.contains("glacier") {
         "glacier"
     } else if lower.contains("cave") || lower.contains("crypt") || lower.contains("cavern") || lower.contains("mine") {
@@ -308,16 +313,12 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         title.truncate(28);
     }
 
-    let (enemies, collectible, room_cols) = if genre == "mode7-racer" {
-        (vec![], "crystal", None)
-    } else if genre == "run-and-gun" {
-        (vec!["relay_pursuer".into(), "relay_sentry".into()], "crystal", None)
-    } else if genre == "action-rpg" {
-        (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2))
-    } else if genre == "shmup" {
-        (vec!["drone".into(), "skimmer".into()], "crystal", None)
-    } else {
-        (vec!["slime".into(), "drake".into()], "coin", None)
+    let (enemies, collectible, room_cols) = match engine.map_layout {
+        MapLayout::Mode7Track => (vec![], "crystal", None),
+        MapLayout::VerticalRunGun => (vec!["relay_pursuer".into(), "relay_sentry".into()], "crystal", None),
+        MapLayout::RoomGrid => (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2)),
+        MapLayout::ShmupGrid => (vec!["drone".into(), "skimmer".into()], "crystal", None),
+        MapLayout::PlatformerGrid => (vec!["slime".into(), "drake".into()], "coin", None),
     };
 
     let procedural = genre == "action-rpg" && ["dungeon", "relic", "puzzle", "progression"].iter().any(|k| lower.contains(k));
@@ -344,16 +345,12 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         theme: theme.into(),
         player: Player {
             sprite: player_sprite.into(),
-            abilities: if genre == "mode7-racer" {
-                vec!["accelerate".into(), "brake".into(), "steer".into()]
-            } else if genre == "run-and-gun" {
-                vec!["move_8way".into(), "shoot".into(), "weapon_cycle".into(), "coop".into()]
-            } else if genre == "action-rpg" {
-                vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()]
-            } else if genre == "shmup" {
-                vec!["flight".into(), "shoot".into()]
-            } else {
-                vec!["run".into(), "jump".into(), "air_jump".into(), "air_dash".into(), "shoot".into()]
+            abilities: match engine.map_layout {
+                MapLayout::Mode7Track => vec!["accelerate".into(), "brake".into(), "steer".into()],
+                MapLayout::VerticalRunGun => vec!["move_8way".into(), "shoot".into(), "weapon_cycle".into(), "coop".into()],
+                MapLayout::RoomGrid => vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()],
+                MapLayout::ShmupGrid => vec!["flight".into(), "shoot".into()],
+                MapLayout::PlatformerGrid => vec!["run".into(), "jump".into(), "air_jump".into(), "air_dash".into(), "shoot".into()],
             },
         },
         enemies,

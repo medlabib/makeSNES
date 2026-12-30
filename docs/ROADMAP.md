@@ -161,11 +161,20 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
 - Existing sandboxed path-based builds and deterministic cartridges remain
   compatible. Native replay remains the proof of actual gameplay.
 
-### Next: native gameplay expansion (planned)
+### P32 — Native extension contract
 
-- **P32 — Native extension contract:** document runtime entry points, typed
-  mechanics, memory/VRAM allocation, input controls and replay instrumentation;
-  make extension acceptance tests reusable across engines.
+- Single compile-time native engine catalog advertises runtime entry, map
+  format, PPU mode, limits and native capabilities. Compiler, generator,
+  GameSpec validation, CLI/MCP and smoke/preview dispatch use the catalog.
+- Explicit `plan --genre` / MCP `makesnes_plan.genre` overrides keyword
+  inference. CLI idea builds select compatible starter art and rules.
+- Typed mutually exclusive prepared map encodings eliminate accidental
+  generic-grid fallback. Both-mapper tests check the actual assembler entry,
+  engine flags and byte-identical repeated builds.
+- See [native engine extension contract](NATIVE-ENGINE-CONTRACT.md) for
+  the reusable acceptance checklist; no new genre is claimed in P32.
+
+### Next: native gameplay expansion (planned)
 - **P33 — Turn-based JRPG vertical slice:** native menu-driven turns, party
   state, enemy turns, victory/failure and SRAM, with an original small quest.
 - **P34 — Grid tactics vertical slice:** tile movement, turn order, bounded

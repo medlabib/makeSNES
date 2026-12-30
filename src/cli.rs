@@ -18,6 +18,9 @@ enum Commands {
     Plan {
         #[arg(long)]
         idea: String,
+        /// Explicit native engine (overrides keyword selection)
+        #[arg(long)]
+        genre: Option<String>,
         #[arg(long)]
         seed: Option<u64>,
         #[arg(long, short)]
@@ -178,8 +181,12 @@ fn load_replay(path: &std::path::Path) -> Result<validate::ReplaySpec, String> {
 
 fn execute(cli: Cli) -> Result<i32, String> {
     match cli.command {
-        Commands::Plan { idea, seed, output } => {
-            let sp = spec::plan_from_idea(&idea, seed);
+        Commands::Plan { idea, genre, seed, output } => {
+            let sp = if let Some(g) = genre {
+                spec::plan_for_genre(&idea, seed, &g)?
+            } else {
+                spec::plan_from_idea(&idea, seed)
+            };
             let txt = serde_json::to_string_pretty(&sp).unwrap() + "\n";
             if let Some(p) = output {
                 crate::ensure_parent(&p)?;
@@ -194,7 +201,11 @@ fn execute(cli: Cli) -> Result<i32, String> {
                 let txt = crate::read_text_bounded(&p, crate::MAX_TEXT_FILE_BYTES)?;
                 serde_json::from_str(&txt).map_err(crate::err_str)?
             } else if let Some(i) = idea {
-                spec::plan_from_idea(&i, seed)
+                if let Some(g) = genre.as_deref() {
+                    spec::plan_for_genre(&i, seed, g)?
+                } else {
+                    spec::plan_from_idea(&i, seed)
+                }
             } else {
                 return Err("pass either --idea or --spec".into());
             };
@@ -314,12 +325,10 @@ fn execute(cli: Cli) -> Result<i32, String> {
             Ok(0)
         }
         Commands::Level { genre, levels: n, screens, seed, room_cols, output } => {
-            if !["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"].contains(&genre.as_str()) {
-                return Err(format!("unknown level genre '{genre}'"));
-            }
-            let max_stages = if genre == "run-and-gun" { 8 } else { 16 };
+            let engine = crate::engine::require(&genre).map_err(|_| format!("unknown level genre '{genre}'"))?;
+            let max_stages = usize::from(engine.stage_limit("lorom"));
             let n = n.clamp(1, max_stages);
-            let screens = screens.clamp(2, (level::max_width_for_genre(&genre) / 16) as u8);
+            let screens = screens.clamp(2, engine.max_screens);
             let mut chunks = Vec::new();
             for i in 0..n {
                 chunks.push(level::generate_campaign_level(&genre, i, n, screens, seed, room_cols).to_ascii(&genre));

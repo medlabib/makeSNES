@@ -44,3 +44,10 @@ cargo test -q --locked
 - Discover native support with `makesnes_capabilities`; do not treat the keyword planner as a game design limit.
 - Write explicit GameSpecs and bespoke maps; preflight using `makesnes_check`, then build its resolved spec and exact JSON maps using inline `level_data` (or existing sandboxed paths).
 - Do not claim unsupported modes via descriptive metadata. New mechanics require a native runtime, schema/compiler integration and real controller regression evidence.
+
+## Native engine extensions (P32)
+
+- Use the compile-time catalog in `src/engine.rs`; no arbitrary runtime code loading through MCP.
+- Implement exhaustive typed map/compiler/preview/smoke dispatch for new formats. Update schema and native feature descriptions only after real gameplay verification.
+- Use explicit `plan --genre <genre>` or `makesnes_plan.genre` to avoid ambiguous idea keywords.
+- Follow [the native engine extension contract](docs/NATIVE-ENGINE-CONTRACT.md) for WRAM/VRAM ownership, controller input, timing, mapper and replay acceptance.

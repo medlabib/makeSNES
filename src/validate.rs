@@ -1,6 +1,7 @@
 //! Static SNES ROM validator (LoROM/HiROM headers, checksum, vectors, CGRAM) and
 //! live headless Mesen 2.1.1 SNES `--testrunner` Lua verifier (Mode 1, HDMA, SPC700 audio,
 //! 12-button controls, 0 lag, <=32 sprites/scanline, <=34 sprite tiles/scanline, cycle budgets).
+use crate::engine::MapLayout;
 use crate::hardware::check_crt_safety;
 use crate::spec::GameSpec;
 use serde::{Deserialize, Serialize};
@@ -453,7 +454,7 @@ pub fn mesen_command(mesen: &Path, rom: &Path, lua: &Path, xdg: &Path, timeout_s
 }
 
 /// Generate the SNES Mesen 2.1.1 smoke-validation Lua script using empirically verified APIs.
-fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path, shot: Option<&Path>) -> String {
+fn generate_smoke_lua(syms: &BTreeMap<String, u32>, layout: MapLayout, out_file: &Path, shot: Option<&Path>) -> String {
     let st_a = syms.get("state").copied().unwrap_or(0x00);
     let px_a = syms.get("px_lo").copied().unwrap_or(0x10);
     let py_a = syms.get("py_lo").copied().unwrap_or(0x12);
@@ -498,19 +499,17 @@ fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path
         let _ = writeln!(lua, "emu.addMemoryCallback(function() if nmi_s then local d = emu.getState().masterClock - nmi_s; if d > nmi_peak then nmi_peak = d end; nmi_s = nil end end, emu.callbackType.exec, 0x{nret_a:06X})");
     }
 
-    let genre_inputs = if genre == "mode7-racer" {
-        r#"  if f >= 22 and f <= 50 then inp.start = true end
+    let genre_inputs = match layout {
+        MapLayout::Mode7Track => r#"  if f >= 22 and f <= 50 then inp.start = true end
   if f >= 54 and f <= 185 then inp.a = true end
   if f >= 65 and f <= 78 then inp.right = true end
   if f >= 85 and f <= 96 then inp.left = true end
-  if f >= 100 and f <= 107 then inp.y = true end"#
-    } else if genre == "run-and-gun" {
-        r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 100 and f <= 107 then inp.y = true end"#,
+        MapLayout::VerticalRunGun => r#"  if f >= 22 and f <= 26 then inp.start = true end
   if f >= 45 and f <= 55 then inp.right = true end
   if f >= 60 and f <= 70 then inp.left = true end
-  if f >= 80 and f <= 185 then inp.up = true; inp.a = true end"#
-    } else if genre == "action-rpg" {
-        r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 80 and f <= 185 then inp.up = true; inp.a = true end"#,
+        MapLayout::RoomGrid => r#"  if f >= 22 and f <= 26 then inp.start = true end
   if f >= 42 and f <= 46 then inp.a = true end
   if f >= 58 and f <= 80 then inp.right = true end
   if f >= 84 and f <= 105 then inp.down = true end
@@ -519,22 +518,20 @@ fn generate_smoke_lua(syms: &BTreeMap<String, u32>, genre: &str, out_file: &Path
   if f >= 142 and f <= 148 then inp.x = true end
   if f >= 152 and f <= 158 then inp.l = true end
   if f >= 162 and f <= 172 then inp.up = true end
-  if f >= 176 and f <= 180 then inp.y = true end"#
-    } else if genre == "shmup" {
-        r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 176 and f <= 180 then inp.y = true end"#,
+        MapLayout::ShmupGrid => r#"  if f >= 22 and f <= 26 then inp.start = true end
   if f >= 42 and f <= 46 then inp.a = true end
   if f >= 58 and f <= 80 then inp.right = true; inp.a = true end
   if f >= 84 and f <= 105 then inp.up = true; inp.a = true end
   if f >= 110 and f <= 125 then inp.down = true; inp.a = true end
-  if f >= 130 and f <= 182 then inp.left = true; inp.x = true end"#
-    } else {
-        r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 130 and f <= 182 then inp.left = true; inp.x = true end"#,
+        MapLayout::PlatformerGrid => r#"  if f >= 22 and f <= 26 then inp.start = true end
   if f >= 42 and f <= 46 then inp.a = true end
   if f >= 58 and f <= 105 then inp.right = true; inp.y = true end
   if f >= 110 and f <= 122 then inp.b = true; inp.right = true end
   if f >= 126 and f <= 132 then inp.a = true end
   if f >= 138 and f <= 144 then inp.l = true; inp.right = true end
-  if f >= 158 and f <= 182 then inp.left = true end"#
+  if f >= 158 and f <= 182 then inp.left = true end"#,
     };
 
     let _ = write!(lua, r#"
@@ -993,6 +990,7 @@ pub fn validate_rom(
     replay: Option<&ReplaySpec>,
     commit: Option<String>,
 ) -> Result<ValidationReport, String> {
+    let engine = crate::engine::require(genre)?;
     let rom = crate::read_bytes_bounded(rom_path, crate::MAX_ROM_FILE_BYTES)?;
     let mut checks = validate_static(&rom, dbg_text, spec);
     let mut metrics = None;
@@ -1003,7 +1001,7 @@ pub fn validate_rom(
         let metrics_path = tmp.join("metrics.json");
         let tmp_shot = screenshot.map(|_| tmp.join("shot.png"));
         let lua_path = tmp.join("smoke.lua");
-        let lua = generate_smoke_lua(&syms, genre, &metrics_path, tmp_shot.as_deref());
+        let lua = generate_smoke_lua(&syms, engine.map_layout, &metrics_path, tmp_shot.as_deref());
         fs::write(&lua_path, lua).map_err(crate::io_err)?;
         let out = mesen_command(&mesen, rom_path, &lua_path, &tmp.join("xdg"), 45).output().map_err(crate::io_err)?;
         if let (Some(src), Some(dst)) = (tmp_shot.as_deref(), screenshot) {
@@ -1042,7 +1040,7 @@ pub fn validate_rom(
                 title_colors: v["title_colors"].as_u64().unwrap_or(0) as u32,
             };
             checks.push(check("emu_boot", if em.hit_main_loop { "pass" } else { "fail" }, format!("frames={}, main_loop={}", em.frames, em.hit_main_loop)));
-            let expected_mode = if genre == "mode7-racer" { 7 } else { 1 };
+            let expected_mode = engine.ppu_mode;
             let mode_check = if expected_mode == 7 { "emu_mode7" } else { "emu_mode1" };
             checks.push(check(mode_check, if em.bg_mode == Some(expected_mode) { "pass" } else { "fail" }, format!("bgMode={:?}", em.bg_mode)));
             checks.push(check("emu_hdma", if em.hdma_seen { "pass" } else { "fail" }, format!("hdma_seen={}", em.hdma_seen)));

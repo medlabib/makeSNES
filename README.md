@@ -112,7 +112,8 @@ measure of fun. See [Gameplay QA](docs/wiki/GameSpec-Reference.md#gameplay-qa-an
 
 The keyword planner is a starting point, not a genre restriction or a game
 design model. Agents can call `makesnes_capabilities` to discover the five
-native engines and six schemas; write their own GameSpec, objectives, stage
+native engines and six schemas, including their runtime entry, map format,
+PPU mode and limits; write their own GameSpec, objectives, stage
 rules and maps; then use `makesnes_check` for compiler-aligned static
 preflight. `makesnes_build` accepts those maps directly as inline ASCII or
 JSON (`level_data`), as well as existing sandboxed file paths.
@@ -120,7 +121,9 @@ JSON (`level_data`), as well as existing sandboxed file paths.
 A preflight pass does not establish playability: build the cartridge, validate
 it strictly, and record native controller replays. Completely new mechanics
 still require native engine development, not invented metadata or browser-only
-simulation. See the [agent authoring workflow](docs/wiki/AI-Agents.md) and
+simulation. Select a native engine explicitly using `plan --genre` or
+`makesnes_plan.genre`, and follow the [native extension contract](docs/NATIVE-ENGINE-CONTRACT.md)
+when adding actual 65C816 gameplay. See the [agent authoring workflow](docs/wiki/AI-Agents.md) and
 [MCP tool reference](docs/wiki/MCP-Server.md).
 
 ## Showcase Games

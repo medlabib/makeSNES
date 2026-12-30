@@ -1,5 +1,6 @@
 //! Deterministic SNES LoROM/HiROM builder invoking ca65 --cpu 65816 + ld65 and patching header checksums.
 use crate::art;
+use crate::engine::{MapLayout, NativeEngine};
 use crate::level::{self, Level};
 use crate::mechanics::Mechanics;
 use crate::music;
@@ -14,10 +15,6 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-const PLATFORMER_ASM: &str = include_str!("../asm/platformer.s");
-const RUN_GUN_ASM: &str = include_str!("../asm/run_gun.s");
-const RACER_ASM: &str = include_str!("../asm/mode7_racer.s");
-const ACTION_RPG_ASM: &str = include_str!("../asm/action_rpg.s");
 const SNES_REGS_INC: &str = include_str!("../asm/snes_registers.inc");
 const SNES_RUNTIME_INC: &str = include_str!("../asm/snes_runtime.inc");
 const SPC_BOOT_INC: &str = include_str!("../asm/spc_boot.inc");
@@ -190,12 +187,30 @@ pub fn sha256_hex(data: &[u8]) -> String {
     s
 }
 
+/// Native stage encodings are mutually exclusive. No missing/foreign map
+/// representation can fall through to a generic grid when a format is added.
+enum PreparedMaps {
+    RowMajor,
+    Mode7(Vec<crate::race::Track>),
+    Vertical(Vec<Vec<u8>>),
+}
+
+impl PreparedMaps {
+    fn stage_grid<'a>(&'a self, level: &'a Level, index: usize) -> &'a [u8] {
+        match self {
+            Self::RowMajor => &level.grid,
+            Self::Mode7(_) => &[0],
+            Self::Vertical(maps) => &maps[index],
+        }
+    }
+}
+
 /// Compiler-validated campaign data, shared with the MCP static preflight.
 pub(crate) struct PreparedCampaign {
     pub spec: GameSpec,
     pub levels: Vec<Level>,
-    race_tracks: Option<Vec<crate::race::Track>>,
-    rg_maps: Option<Vec<Vec<u8>>>,
+    engine: &'static NativeEngine,
+    maps: PreparedMaps,
     pub level_issues: Vec<level::LevelIssue>,
     pub story_issues: Vec<story::StoryIssue>,
 }
@@ -212,13 +227,14 @@ pub(crate) fn prepare_campaign(
         crate::campaign::generate(spec)?
     };
     let spec = &effective;
+    let engine = crate::engine::require(&spec.genre)?;
     // Overrides determine the campaign length, but must still fit the mapper and WRAM layout.
-    let max_levels = if spec.mapper == "hirom" { 32 } else { 16 };
+    let max_levels = usize::from(crate::engine::mapper_stage_limit(&spec.mapper));
     if levels.is_empty() || levels.len() > max_levels {
         return Err(format!("level count must be 1..={max_levels} for mapper '{}'", spec.mapper));
     }
     for (i, lvl) in levels.iter().enumerate() {
-        if !(16..=level::max_width_for_genre(&spec.genre)).contains(&lvl.width)
+        if !(16..=engine.max_width()).contains(&lvl.width)
             || lvl.height != level::LEVEL_HEIGHT
             || lvl.grid.len() != lvl.width * lvl.height
             || lvl.grid.iter().any(|&tile| tile as usize >= art::MT_COUNT)
@@ -226,7 +242,7 @@ pub(crate) fn prepare_campaign(
             || lvl.exit.0 as usize >= lvl.width || lvl.exit.1 as usize >= lvl.height
             || lvl.entities.iter().any(|e| e.x as usize >= lvl.width || e.y as usize >= lvl.height
                 || !(level::ENT_WALKER..=level::ENT_MOVING).contains(&e.kind))
-            || (spec.genre == "action-rpg" && !lvl.width.is_multiple_of(16))
+            || (engine.map_layout == MapLayout::RoomGrid && !lvl.width.is_multiple_of(16))
         {
             return Err(format!("level {} has invalid dimensions, tile IDs, or spawn coordinates", i + 1));
         }
@@ -238,7 +254,7 @@ pub(crate) fn prepare_campaign(
             return Err(format!("level {} has {} entities; the native active slot limit is 16", i + 1, lvl.entities.len()));
         }
     }
-    for (i, lvl) in levels.iter().enumerate().filter(|_| spec.genre == "shmup") {
+    for (i, lvl) in levels.iter().enumerate().filter(|_| engine.map_layout == MapLayout::ShmupGrid) {
         level::validate_shmup_level(lvl, stage::resolve_stage_goal(spec, i)).map_err(|e| format!("stage {}: {e}", i + 1))?;
     }
     for ov in &spec.stage_overrides {
@@ -248,24 +264,28 @@ pub(crate) fn prepare_campaign(
     }
     for (i, lvl) in levels.iter().enumerate() {
         let goal = stage::resolve_stage_goal(spec, i);
-        let available = lvl.grid.iter().filter(|&&t| t == art::MT_ITEM || (spec.genre == "action-rpg" && t == art::MT_CHEST)).count();
+        let available = lvl.grid.iter().filter(|&&t| t == art::MT_ITEM || (engine.map_layout == MapLayout::RoomGrid && t == art::MT_CHEST)).count();
         if goal as usize > available {
             return Err(format!("stage {} pickup_goal {goal} exceeds {available} authored pickups", i + 1));
         }
     }
     stage::validate_progression_levels(spec, &levels)?;
-    let race_tracks = if spec.genre == "mode7-racer" {
-        Some(levels.iter().enumerate().map(|(i, lvl)| crate::race::compile_track(lvl)
-            .map_err(|e| format!("stage {}: {e}", i + 1))).collect::<Result<Vec<_>, _>>()?)
-    } else { None };
-    let rg_maps = if spec.genre == "run-and-gun" {
-        if levels.len() > 8 { return Err("run-and-gun supports at most eight stages".into()); }
-        Some(levels.iter().enumerate().map(|(i,lvl)| crate::run_gun::compile_map_with_goal(lvl, stage::resolve_stage_goal(spec,i)).map_err(|e| format!("stage {}: {e}",i+1))).collect::<Result<Vec<_>, _>>()?)
-    } else { None };
+    let maps = match engine.map_layout {
+        MapLayout::Mode7Track => PreparedMaps::Mode7(
+            levels.iter().enumerate().map(|(i, lvl)| crate::race::compile_track(lvl)
+                .map_err(|e| format!("stage {}: {e}", i + 1))).collect::<Result<Vec<_>, _>>()?
+        ),
+        MapLayout::VerticalRunGun => {
+            if levels.len() > usize::from(engine.stage_limit(&spec.mapper)) { return Err("run-and-gun supports at most eight stages".into()); }
+            PreparedMaps::Vertical(levels.iter().enumerate().map(|(i,lvl)| crate::run_gun::compile_map_with_goal(lvl, stage::resolve_stage_goal(spec,i))
+                .map_err(|e| format!("stage {}: {e}",i+1))).collect::<Result<Vec<_>, _>>()?)
+        }
+        MapLayout::PlatformerGrid | MapLayout::RoomGrid | MapLayout::ShmupGrid => PreparedMaps::RowMajor,
+    };
     let goals: Vec<_> = (0..levels.len()).map(|i| stage::resolve_stage_goal(spec, i)).collect();
     let level_issues = level::lint_levels_with_goals(&levels, &spec.genre, &goals);
     let story_issues = story::analyze_story_graph(spec);
-    Ok(PreparedCampaign { spec: effective, levels, race_tracks, rg_maps, level_issues, story_issues })
+    Ok(PreparedCampaign { spec: effective, levels, engine, maps, level_issues, story_issues })
 }
 
 /// Build a complete deterministic SNES `.sfc` ROM + `.dbg` symbol map from a validated `GameSpec`.
@@ -276,7 +296,7 @@ pub fn build_rom(
     assets_override: Option<&AssetOverrides>,
     keep_source: Option<&Path>,
 ) -> Result<BuildOutput, String> {
-    let PreparedCampaign { spec: effective, levels, race_tracks, rg_maps, level_issues, story_issues } =
+    let PreparedCampaign { spec: effective, levels, engine, maps, level_issues, story_issues } =
         prepare_campaign(spec, levels_override)?;
     let spec = &effective;
     let level_widths: Vec<usize> = levels.iter().map(|l| l.width).collect();
@@ -303,9 +323,9 @@ pub fn build_rom(
     let _ = writeln!(cfg_inc, "CFG_COLOR_MATH = {}", spec.video.color_math as u8);
     let _ = writeln!(cfg_inc, "CFG_MOSAIC = {}", spec.video.mosaic_transitions as u8);
     let _ = writeln!(cfg_inc, "CFG_SPRITE_BUDGET = {}", spec.sprite_budget);
-    let _ = writeln!(cfg_inc, "CFG_RUN_GUN = {}", (spec.genre == "run-and-gun") as u8);
-    let _ = writeln!(cfg_inc, "CFG_RACER = {}", (spec.genre == "mode7-racer") as u8);
-    let _ = writeln!(cfg_inc, "CFG_SHMUP = {}", (spec.genre == "shmup") as u8);
+    let _ = writeln!(cfg_inc, "CFG_RUN_GUN = {}", (engine.map_layout == MapLayout::VerticalRunGun) as u8);
+    let _ = writeln!(cfg_inc, "CFG_RACER = {}", (engine.map_layout == MapLayout::Mode7Track) as u8);
+    let _ = writeln!(cfg_inc, "CFG_SHMUP = {}", (engine.map_layout == MapLayout::ShmupGrid) as u8);
     let _ = writeln!(cfg_inc, "CFG_SRAM = {}", spec.sram as u8);
     let _ = writeln!(cfg_inc, "SPC_CHUNK_COUNT = {}", compiled_spc.chunks.len());
     let _ = writeln!(cfg_inc, "SPC_ENTRY_LO = ${:02X}", compiled_spc.entry_pc & 0xFF);
@@ -355,7 +375,7 @@ pub fn build_rom(
     for (i, name) in themes.iter().enumerate().skip(1) {
         let theme = art::find_theme(name);
         let mut colors = art::build_cgram_palette(theme);
-        if spec.genre == "mode7-racer" { crate::race::apply_palette(theme, &mut colors); }
+        if engine.map_layout == MapLayout::Mode7Track { crate::race::apply_palette(theme, &mut colors); }
         if let Some(player_palette) = assets_override.and_then(|ov| ov.player_palette) {
             colors[128..144].copy_from_slice(&player_palette);
         }
@@ -405,7 +425,7 @@ pub fn build_rom(
     format_bytes(&mut data_inc, "STAGE_DROP", &drop_through);
     let relic_goals: Vec<u8> = (0..levels.len()).map(|i| stage::resolve_relic_goal(spec, i)).collect();
     format_bytes(&mut data_inc, "STAGE_RELIC_GOAL", &relic_goals);
-    if spec.genre == "run-and-gun" {
+    if engine.map_layout == MapLayout::VerticalRunGun {
         for i in 0..levels.len() {
             let default = format!("ZONE {}", i+1);
             let name = spec.stage_overrides.iter().find(|ov| ov.stage as usize == i+1)
@@ -418,7 +438,7 @@ pub fn build_rom(
         let _ = writeln!(data_inc, "RG_STAGE_NAME_PTR: .addr {names}");
     }
     for (i, lvl) in levels.iter().enumerate() {
-        format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), if race_tracks.is_some() { &[0] } else if let Some(ref maps) = rg_maps { &maps[i] } else { &lvl.grid });
+        format_bytes(&mut data_inc, &format!("STAGE_GRID_{i}"), maps.stage_grid(lvl, i));
         let mut eb = Vec::new();
         for e in lvl.entities.iter().take(16) {
             eb.push(if e.kind == level::ENT_WALKER { stage::resolve_enemy_kind(spec, i) } else { e.kind });
@@ -443,7 +463,7 @@ pub fn build_rom(
     }
     data_inc.push('\n');
 
-    if let Some(tracks) = &race_tracks {
+    if let PreparedMaps::Mode7(tracks) = &maps {
         let limits: Vec<u8> = levels.iter().enumerate().flat_map(|(i, l)| crate::race::time_limit(spec, i, l.width).to_le_bytes()).collect();
         format_bytes(&mut data_inc, "RACE_LIMIT", &limits);
         format_bytes(&mut data_inc, "RACE_TILE_PIXELS", &crate::race::road_tiles());
@@ -490,7 +510,7 @@ pub fn build_rom(
     data_inc.push_str("    .word .loword(irq_handler)\n");
 
     let dir = crate::make_private_temp_dir("makesnes")?;
-    let engine_src = if spec.genre == "action-rpg" { ACTION_RPG_ASM } else if spec.genre == "mode7-racer" { RACER_ASM } else if spec.genre == "run-and-gun" { RUN_GUN_ASM } else { PLATFORMER_ASM };
+    let engine_src = engine.runtime_source;
     let cfg_txt = make_linker_cfg(&spec.mapper);
 
     fs::write(dir.join("game.s"), engine_src).map_err(crate::io_err)?;

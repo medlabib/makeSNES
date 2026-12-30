@@ -1,6 +1,7 @@
 //! SNES 16x16 metatile level representation (14 visible rows x up to 128 columns (192 for run-and-gun)),
 //! ASCII/JSON parsers, deterministic campaign generator, and static reachability linter.
 use crate::art;
+use crate::engine::MapLayout;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
 
@@ -10,7 +11,7 @@ pub const MAX_LEVEL_WIDTH: usize = 128;
 pub const MAX_RUN_GUN_WIDTH: usize = 192;
 
 pub fn max_width_for_genre(genre: &str) -> usize {
-    if genre == "run-and-gun" { MAX_RUN_GUN_WIDTH } else { MAX_LEVEL_WIDTH }
+    crate::engine::find(genre).map_or(MAX_LEVEL_WIDTH, crate::engine::NativeEngine::max_width)
 }
 
 // Entity spawn types shared with 65C816 engines.
@@ -299,193 +300,198 @@ pub fn parse_json_levels(text: &str) -> Result<Vec<Level>, String> {
 pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usize, screens: u8, seed: u64, room_cols: u8) -> Level {
     let is_final = stage_idx + 1 == total_stages;
     let rng = seed.wrapping_add((stage_idx as u64 + 1).wrapping_mul(0x9E3779B97F4A7C15));
-    if genre == "mode7-racer" {
-        crate::race::generate(stage_idx, screens, seed)
-    } else if genre == "run-and-gun" {
-        crate::run_gun::generate(stage_idx, screens, seed)
-    } else if genre == "action-rpg" {
-        // One to four horizontally connected 16x14 rooms.
-        let rcols = room_cols.clamp(1, 4) as usize;
-        let width = rcols * 16;
-        let mut lvl = Level {
-            width,
-            height: LEVEL_HEIGHT,
-            grid: vec![art::MT_EMPTY; width * LEVEL_HEIGHT],
-            start: (3, 7),
-            exit: ((width - 4) as u8, 7),
-            entities: Vec::new(),
-            has_boss: is_final,
-        };
-        for r in 0..rcols {
-            let x0 = r * 16;
-            for x in x0..x0 + 16 {
-                lvl.set(x, 0, art::MT_GROUND_FILL);
-                lvl.set(x, 1, art::MT_GROUND_TOP);
-                lvl.set(x, LEVEL_HEIGHT - 1, art::MT_GROUND_TOP);
+    // Low-level legacy callers without a validated GameSpec retain the old
+    // default; CLI/MCP and the compiler reject unsupported genres before here.
+    let layout = crate::engine::find(genre).map_or(MapLayout::PlatformerGrid, |engine| engine.map_layout);
+    match layout {
+        MapLayout::Mode7Track => crate::race::generate(stage_idx, screens, seed),
+        MapLayout::VerticalRunGun => crate::run_gun::generate(stage_idx, screens, seed),
+        MapLayout::RoomGrid => {
+            // One to four horizontally connected 16x14 rooms.
+            let rcols = room_cols.clamp(1, 4) as usize;
+            let width = rcols * 16;
+            let mut lvl = Level {
+                width,
+                height: LEVEL_HEIGHT,
+                grid: vec![art::MT_EMPTY; width * LEVEL_HEIGHT],
+                start: (3, 7),
+                exit: ((width - 4) as u8, 7),
+                entities: Vec::new(),
+                has_boss: is_final,
+            };
+            for r in 0..rcols {
+                let x0 = r * 16;
+                for x in x0..x0 + 16 {
+                    lvl.set(x, 0, art::MT_GROUND_FILL);
+                    lvl.set(x, 1, art::MT_GROUND_TOP);
+                    lvl.set(x, LEVEL_HEIGHT - 1, art::MT_GROUND_TOP);
+                }
+                for y in 0..LEVEL_HEIGHT {
+                    lvl.set(x0, y, art::MT_GROUND_TOP);
+                    lvl.set(x0 + 15, y, art::MT_GROUND_TOP);
+                }
+                // Open horizontal passageways between adjacent rooms.
+                if r > 0 {
+                    lvl.set(x0, 6, art::MT_EMPTY);
+                    lvl.set(x0, 7, art::MT_EMPTY);
+                    lvl.set(x0, 8, art::MT_EMPTY);
+                }
+                if r + 1 < rcols {
+                    // Stage one teaches free crossings. Later stages block every
+                    // east passage with exactly one door and an earlier key.
+                    if stage_idx == 0 {
+                        for y in 6..=8 { lvl.set(x0 + 15, y, art::MT_EMPTY); }
+                    } else {
+                        lvl.set(x0 + 15, 7, art::MT_DOOR);
+                    }
+                }
+                // Decor, trees, chests, water pond.
+                lvl.set(x0 + 3, 3, art::MT_TREE);
+                lvl.set(x0 + 12, 3, art::MT_TREE);
+                lvl.set(x0 + 4, 11, art::MT_DECOR_BUSH);
+                lvl.set(x0 + 11, 11, art::MT_WATER);
+                lvl.set(x0 + 12, 11, art::MT_WATER);
+                // Bounded seeded layouts leave the central three-row corridor, spawns,
+                // and all pickups clear; variety is meaningful without random softlocks.
+                match rng.wrapping_add(r as u64) % 3 {
+                    0 => {
+                        for x in 5..9 { lvl.set(x0 + x, 3, art::MT_TREE); }
+                    }
+                    1 => {
+                        for x in 7..10 { lvl.set(x0 + x, 12, art::MT_WATER); }
+                    }
+                    _ => {
+                        for y in 2..5 { lvl.set(x0 + 13, y, art::MT_GROUND_TOP); }
+                    }
+                }
+                if r + 1 < rcols && stage_idx > 0 {
+                    // The key is in a visible detour on the near side of its gate.
+                    // Vary upper/lower approach while keeping the middle clear.
+                    let key_y = if (rng.wrapping_add(r as u64) & 1) == 0 { 4 } else { 10 };
+                    lvl.entities.push(EntitySpawn { kind: ENT_KEY, x: (x0 + 11) as u8, y: key_y });
+                }
+                if r == 0 {
+                    lvl.entities.push(EntitySpawn { kind: ENT_NPC, x: (x0 + 6) as u8, y: 4 });
+                    lvl.set(x0 + 9, 9, art::MT_ITEM);
+                    lvl.set(x0 + 5, 10, art::MT_CHEST);
+                    lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x0 + 10) as u8, y: 7 });
+                    if is_final && rcols == 1 {
+                        lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: 11, y: 8 });
+                    }
+                } else {
+                    lvl.set(x0 + 8, 5, art::MT_ITEM);
+                    lvl.set(x0 + 7, 10, art::MT_ITEM);
+                    if stage_idx > 0 {
+                        // Chest is a usable extra key and collectible, off the main route.
+                        lvl.set(x0 + 4, 5, art::MT_CHEST);
+                    }
+                    lvl.entities.push(EntitySpawn { kind: ENT_FLYER, x: (x0 + 6) as u8, y: 6 });
+                    if is_final && r + 1 == rcols {
+                        lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (x0 + 9) as u8, y: 6 });
+                    } else {
+                        lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x0 + 9) as u8, y: 8 });
+                    }
+                }
             }
-            for y in 0..LEVEL_HEIGHT {
-                lvl.set(x0, y, art::MT_GROUND_TOP);
-                lvl.set(x0 + 15, y, art::MT_GROUND_TOP);
+            lvl.set(lvl.exit.0 as usize, lvl.exit.1 as usize, art::MT_EXIT);
+            lvl
+        }
+        MapLayout::ShmupGrid => {
+            let width = (screens as usize * 16).clamp(32, MAX_LEVEL_WIDTH);
+            let mut lvl = Level {
+                width, height: LEVEL_HEIGHT,
+                grid: vec![art::MT_EMPTY; width * LEVEL_HEIGHT],
+                start: (2, 7), exit: ((width - 4) as u8, 7),
+                entities: Vec::new(), has_boss: is_final,
+            };
+            for (wave, x) in (10..width - 12).step_by(8).enumerate() {
+                let lane = 3 + ((rng.wrapping_add(wave as u64 * 7) % 8) as u8);
+                let kind = if (wave + stage_idx).is_multiple_of(3) { ENT_TURRET }
+                    else if (wave + stage_idx).is_multiple_of(2) { ENT_FLYER }
+                    else { ENT_WALKER };
+                lvl.entities.push(EntitySpawn { kind, x: x as u8, y: lane });
+                lvl.set(x + 1, 7, art::MT_ITEM);
             }
-            // Open horizontal passageways between adjacent rooms.
-            if r > 0 {
-                lvl.set(x0, 6, art::MT_EMPTY);
-                lvl.set(x0, 7, art::MT_EMPTY);
-                lvl.set(x0, 8, art::MT_EMPTY);
+            // The final screen is a safe collection/duel arena.
+            lvl.set(width - 10, 7, art::MT_ITEM);
+            lvl.set(width - 6, 5, art::MT_ITEM);
+            if is_final {
+                lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (width - 5) as u8, y: 7 });
             }
-            if r + 1 < rcols {
-                // Stage one teaches free crossings. Later stages block every
-                // east passage with exactly one door and an earlier key.
+            lvl.set(width - 4, 7, art::MT_EXIT);
+            lvl
+        }
+        MapLayout::PlatformerGrid => {
+            // Horizontal scrolling platformer (16 cols per screen, min 32, max 128).
+            let width = ((screens as usize) * 16).clamp(32, MAX_LEVEL_WIDTH);
+            let mut lvl = Level {
+                width,
+                height: LEVEL_HEIGHT,
+                grid: vec![art::MT_EMPTY; width * LEVEL_HEIGHT],
+                start: (2, 10),
+                exit: ((width - 4) as u8, 10),
+                entities: Vec::new(),
+                has_boss: is_final,
+            };
+            // Ground route plus optional airborne rewards. Each encounter cell
+            // reserves a clear entry and landing; the final arena never has pits.
+            for x in 0..width {
+                lvl.set(x, 11, art::MT_GROUND_TOP);
+                lvl.set(x, 12, art::MT_GROUND_FILL);
+                lvl.set(x, 13, art::MT_GROUND_FILL);
+            }
+            for (cell, x) in (8..width - 12).step_by(12).enumerate() {
+                let motif = (rng.wrapping_add(cell as u64 * 5) % 3 + stage_idx as u64) % 3;
+                // An easy ground-level reward makes collection objectives readable.
+                lvl.set(x, 10, art::MT_ITEM);
+                match motif {
+                    0 => {
+                        // Low ledge: an optional elevated route with two pickups.
+                        for dx in 1..=3 { lvl.set(x + dx, 9, art::MT_ONEWAY); }
+                        lvl.set(x + 2, 8, art::MT_ITEM);
+                    }
+                    1 => {
+                        // Bump a question block or take the simple route below.
+                        lvl.set(x + 2, 8, art::MT_QBLOCK);
+                        lvl.set(x + 3, 9, art::MT_ONEWAY);
+                        lvl.set(x + 3, 8, art::MT_ITEM);
+                    }
+                    _ => {
+                        // Spring replaces the ground surface; an optional high reward.
+                        lvl.set(x + 2, 11, art::MT_SPRING);
+                        lvl.set(x + 2, 12, art::MT_GROUND_TOP);
+                        lvl.set(x + 2, 7, art::MT_ITEM);
+                        lvl.set(x + 4, 9, art::MT_ONEWAY);
+                    }
+                }
+                // Spawn only on supported, unobstructed ground or in open air.
                 if stage_idx == 0 {
-                    for y in 6..=8 { lvl.set(x0 + 15, y, art::MT_EMPTY); }
+                    lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x + 5) as u8, y: 10 });
                 } else {
-                    lvl.set(x0 + 15, 7, art::MT_DOOR);
+                    let (kind, y) = match (cell + stage_idx) % 3 {
+                        0 => (ENT_JUMPER, 10),
+                        1 => (ENT_TURRET, 10),
+                        _ => (ENT_FLYER, 6),
+                    };
+                    lvl.entities.push(EntitySpawn { kind, x: (x + 5) as u8, y });
+                }
+                // A checkpoint precedes the challenge; no spawns on the pit lip.
+                if cell.is_multiple_of(2) { lvl.set(x + 7, 10, art::MT_CHECKPOINT); }
+                if x + 10 < width - 12 && (stage_idx > 0 || cell.is_multiple_of(2)) {
+                    let gap = if stage_idx == 0 { 1 } else { 2 };
+                    for dx in 0..gap {
+                        for y in 11..14 { lvl.set(x + 9 + dx, y, art::MT_EMPTY); }
+                    }
                 }
             }
-            // Decor, trees, chests, water pond.
-            lvl.set(x0 + 3, 3, art::MT_TREE);
-            lvl.set(x0 + 12, 3, art::MT_TREE);
-            lvl.set(x0 + 4, 11, art::MT_DECOR_BUSH);
-            lvl.set(x0 + 11, 11, art::MT_WATER);
-            lvl.set(x0 + 12, 11, art::MT_WATER);
-            // Bounded seeded layouts leave the central three-row corridor, spawns,
-            // and all pickups clear; variety is meaningful without random softlocks.
-            match rng.wrapping_add(r as u64) % 3 {
-                0 => {
-                    for x in 5..9 { lvl.set(x0 + x, 3, art::MT_TREE); }
-                }
-                1 => {
-                    for x in 7..10 { lvl.set(x0 + x, 12, art::MT_WATER); }
-                }
-                _ => {
-                    for y in 2..5 { lvl.set(x0 + 13, y, art::MT_GROUND_TOP); }
-                }
+            // A reward on the safe final approach, reachable without an air jump.
+            lvl.set(width - 6, 10, art::MT_ITEM);
+            if is_final {
+                lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (width - 10) as u8, y: 9 });
             }
-            if r + 1 < rcols && stage_idx > 0 {
-                // The key is in a visible detour on the near side of its gate.
-                // Vary upper/lower approach while keeping the middle clear.
-                let key_y = if (rng.wrapping_add(r as u64) & 1) == 0 { 4 } else { 10 };
-                lvl.entities.push(EntitySpawn { kind: ENT_KEY, x: (x0 + 11) as u8, y: key_y });
-            }
-            if r == 0 {
-                lvl.entities.push(EntitySpawn { kind: ENT_NPC, x: (x0 + 6) as u8, y: 4 });
-                lvl.set(x0 + 9, 9, art::MT_ITEM);
-                lvl.set(x0 + 5, 10, art::MT_CHEST);
-                lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x0 + 10) as u8, y: 7 });
-                if is_final && rcols == 1 {
-                    lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: 11, y: 8 });
-                }
-            } else {
-                lvl.set(x0 + 8, 5, art::MT_ITEM);
-                lvl.set(x0 + 7, 10, art::MT_ITEM);
-                if stage_idx > 0 {
-                    // Chest is a usable extra key and collectible, off the main route.
-                    lvl.set(x0 + 4, 5, art::MT_CHEST);
-                }
-                lvl.entities.push(EntitySpawn { kind: ENT_FLYER, x: (x0 + 6) as u8, y: 6 });
-                if is_final && r + 1 == rcols {
-                    lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (x0 + 9) as u8, y: 6 });
-                } else {
-                    lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x0 + 9) as u8, y: 8 });
-                }
-            }
+            lvl.set(lvl.exit.0 as usize, lvl.exit.1 as usize, art::MT_EXIT);
+            lvl
         }
-        lvl.set(lvl.exit.0 as usize, lvl.exit.1 as usize, art::MT_EXIT);
-        lvl
-    } else if genre == "shmup" {
-        let width = (screens as usize * 16).clamp(32, MAX_LEVEL_WIDTH);
-        let mut lvl = Level {
-            width, height: LEVEL_HEIGHT,
-            grid: vec![art::MT_EMPTY; width * LEVEL_HEIGHT],
-            start: (2, 7), exit: ((width - 4) as u8, 7),
-            entities: Vec::new(), has_boss: is_final,
-        };
-        for (wave, x) in (10..width - 12).step_by(8).enumerate() {
-            let lane = 3 + ((rng.wrapping_add(wave as u64 * 7) % 8) as u8);
-            let kind = if (wave + stage_idx).is_multiple_of(3) { ENT_TURRET }
-                else if (wave + stage_idx).is_multiple_of(2) { ENT_FLYER }
-                else { ENT_WALKER };
-            lvl.entities.push(EntitySpawn { kind, x: x as u8, y: lane });
-            lvl.set(x + 1, 7, art::MT_ITEM);
-        }
-        // The final screen is a safe collection/duel arena.
-        lvl.set(width - 10, 7, art::MT_ITEM);
-        lvl.set(width - 6, 5, art::MT_ITEM);
-        if is_final {
-            lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (width - 5) as u8, y: 7 });
-        }
-        lvl.set(width - 4, 7, art::MT_EXIT);
-        lvl
-    } else {
-        // Horizontal scrolling platformer (16 cols per screen, min 32, max 128).
-        let width = ((screens as usize) * 16).clamp(32, MAX_LEVEL_WIDTH);
-        let mut lvl = Level {
-            width,
-            height: LEVEL_HEIGHT,
-            grid: vec![art::MT_EMPTY; width * LEVEL_HEIGHT],
-            start: (2, 10),
-            exit: ((width - 4) as u8, 10),
-            entities: Vec::new(),
-            has_boss: is_final,
-        };
-        // Ground route plus optional airborne rewards. Each encounter cell
-        // reserves a clear entry and landing; the final arena never has pits.
-        for x in 0..width {
-            lvl.set(x, 11, art::MT_GROUND_TOP);
-            lvl.set(x, 12, art::MT_GROUND_FILL);
-            lvl.set(x, 13, art::MT_GROUND_FILL);
-        }
-        for (cell, x) in (8..width - 12).step_by(12).enumerate() {
-            let motif = (rng.wrapping_add(cell as u64 * 5) % 3 + stage_idx as u64) % 3;
-            // An easy ground-level reward makes collection objectives readable.
-            lvl.set(x, 10, art::MT_ITEM);
-            match motif {
-                0 => {
-                    // Low ledge: an optional elevated route with two pickups.
-                    for dx in 1..=3 { lvl.set(x + dx, 9, art::MT_ONEWAY); }
-                    lvl.set(x + 2, 8, art::MT_ITEM);
-                }
-                1 => {
-                    // Bump a question block or take the simple route below.
-                    lvl.set(x + 2, 8, art::MT_QBLOCK);
-                    lvl.set(x + 3, 9, art::MT_ONEWAY);
-                    lvl.set(x + 3, 8, art::MT_ITEM);
-                }
-                _ => {
-                    // Spring replaces the ground surface; an optional high reward.
-                    lvl.set(x + 2, 11, art::MT_SPRING);
-                    lvl.set(x + 2, 12, art::MT_GROUND_TOP);
-                    lvl.set(x + 2, 7, art::MT_ITEM);
-                    lvl.set(x + 4, 9, art::MT_ONEWAY);
-                }
-            }
-            // Spawn only on supported, unobstructed ground or in open air.
-            if stage_idx == 0 {
-                lvl.entities.push(EntitySpawn { kind: ENT_WALKER, x: (x + 5) as u8, y: 10 });
-            } else {
-                let (kind, y) = match (cell + stage_idx) % 3 {
-                    0 => (ENT_JUMPER, 10),
-                    1 => (ENT_TURRET, 10),
-                    _ => (ENT_FLYER, 6),
-                };
-                lvl.entities.push(EntitySpawn { kind, x: (x + 5) as u8, y });
-            }
-            // A checkpoint precedes the challenge; no spawns on the pit lip.
-            if cell.is_multiple_of(2) { lvl.set(x + 7, 10, art::MT_CHECKPOINT); }
-            if x + 10 < width - 12 && (stage_idx > 0 || cell.is_multiple_of(2)) {
-                let gap = if stage_idx == 0 { 1 } else { 2 };
-                for dx in 0..gap {
-                    for y in 11..14 { lvl.set(x + 9 + dx, y, art::MT_EMPTY); }
-                }
-            }
-        }
-        // A reward on the safe final approach, reachable without an air jump.
-        lvl.set(width - 6, 10, art::MT_ITEM);
-        if is_final {
-            lvl.entities.push(EntitySpawn { kind: ENT_BOSS, x: (width - 10) as u8, y: 9 });
-        }
-        lvl.set(lvl.exit.0 as usize, lvl.exit.1 as usize, art::MT_EXIT);
-        lvl
     }
 }
 

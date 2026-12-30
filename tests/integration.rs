@@ -11,10 +11,21 @@ fn bin() -> Command {
 fn deterministic_double_build_and_both_mappers() {
     for genre in ["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"] {
         for mapper in ["lorom", "hirom"] {
-            let mut sp = spec::plan_from_idea(&format!("test {genre}"), Some(99));
-            sp.genre = genre.into();
+            let idea = format!("test {genre}");
+            let mut sp = spec::plan_for_genre(&idea, Some(99), genre).unwrap();
+            assert_eq!(serde_json::to_value(&sp).unwrap(), serde_json::to_value(spec::plan_from_idea(&idea, Some(99))).unwrap());
             sp.mapper = mapper.into();
-            let b1 = build::build_rom(&sp, None, None, None, None).unwrap();
+            let engine = makesnes::engine::require(genre).unwrap();
+            let source = makesnes::make_private_temp_dir("ms_engine_source").unwrap();
+            let b1 = build::build_rom(&sp, None, None, None, Some(&source)).unwrap();
+            let expected_source = Path::new(env!("CARGO_MANIFEST_DIR")).join(engine.runtime_entry);
+            assert_eq!(fs::read(source.join("game.s")).unwrap(), fs::read(expected_source).unwrap());
+            let cfg = fs::read_to_string(source.join("config.inc")).unwrap();
+            for (flag, enabled) in [("CFG_RUN_GUN", genre == "run-and-gun"), ("CFG_RACER", genre == "mode7-racer"), ("CFG_SHMUP", genre == "shmup")] {
+                let expected = format!("{flag} = {}", u8::from(enabled));
+                assert!(cfg.lines().any(|line| line == expected));
+            }
+            fs::remove_dir_all(source).unwrap();
             let b2 = build::build_rom(&sp, None, None, None, None).unwrap();
             assert_eq!(b1.sha256, b2.sha256, "{genre}/{mapper} must be deterministic");
             assert_eq!(b1.rom, b2.rom);
@@ -2302,4 +2313,100 @@ fn mcp_original_inline_campaign_preflight_and_build() {
     }
     assert!(!root.join("bad.sfc").exists());
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn native_engine_catalog_and_explicit_planning_contract() {
+    use makesnes::engine::{self, MapLayout};
+    use serde_json::{json, Value};
+    let schema: Value = serde_json::from_str(include_str!("../docs/game-spec.schema.json")).unwrap();
+    let schema_genres = schema["properties"]["genre"]["enum"].as_array().unwrap();
+    let root = makesnes::make_private_temp_dir("ms_native_contract").unwrap();
+    let call = |name: &str, arguments: Value| -> Value {
+        let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
+        let text = mcp::handle_message(&root, &req.to_string()).unwrap();
+        serde_json::from_str::<Value>(&text).unwrap()["result"].clone()
+    };
+    let payload = |result: Value| -> Value {
+        assert_ne!(result["isError"], true, "{result}");
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let catalog = payload(call("makesnes_capabilities", json!({})));
+    assert_eq!(catalog["native_genres"], serde_json::to_value(&engine::NATIVE_ENGINES).unwrap());
+    assert_eq!(engine::NATIVE_ENGINES.len(), schema_genres.len());
+    assert!(catalog["native_genres"].as_array().unwrap().iter().all(|profile| profile.get("runtime_source").is_none()));
+    let mut layouts = Vec::new();
+    for native in &engine::NATIVE_ENGINES {
+        assert!(schema_genres.contains(&json!(native.genre)));
+        assert!(!layouts.contains(&native.map_layout));
+        layouts.push(native.map_layout);
+        assert_eq!(level::max_width_for_genre(native.genre), native.max_width());
+        assert_eq!(native.ppu_mode, if native.map_layout == MapLayout::Mode7Track { 7 } else { 1 });
+        assert_eq!(native.stage_limit("lorom"), if native.genre == "run-and-gun" { 8 } else { 16 });
+        assert_eq!(native.stage_limit("hirom"), if native.genre == "run-and-gun" { 8 } else { 32 });
+        assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join(native.runtime_entry).is_file());
+        // "racing" would select the racer in the legacy keyword planner.
+        let idea = "glacier racing courier";
+        let sp = spec::plan_for_genre(idea, Some(32), native.genre).unwrap();
+        assert_eq!(sp.genre, native.genre);
+        sp.validate().unwrap();
+        let planned = payload(call("makesnes_plan", json!({"idea":idea,"seed":32,"genre":native.genre})));
+        assert_eq!(planned, serde_json::to_value(&sp).unwrap());
+    }
+    assert_eq!(spec::plan_from_idea("glacier racing courier", Some(32)).genre, "mode7-racer");
+    assert!(engine::find("tactics").is_none());
+    assert_eq!(level::max_width_for_genre("tactics"), level::MAX_LEVEL_WIDTH);
+    let error = call("makesnes_plan", json!({"idea":"tactics","genre":"tactics"}));
+    assert_eq!(error["isError"], true);
+    assert!(error["content"][0]["text"].as_str().unwrap().contains("unknown genre"));
+    let error = call("makesnes_plan", json!({"idea":"tactics","genre":42}));
+    assert_eq!(error["isError"], true);
+    assert!(error["content"][0]["text"].as_str().unwrap().contains("genre must be a string"));
+
+    let cli = bin().args(["plan","--idea","glacier racing courier","--genre","action-rpg","--seed","32"]).output().unwrap();
+    assert!(cli.status.success());
+    let sp: spec::GameSpec = serde_json::from_slice(&cli.stdout).unwrap();
+    assert_eq!(sp.genre, "action-rpg");
+    sp.validate().unwrap();
+    assert!(!bin().args(["plan","--idea","test","--genre","tactics"]).status().unwrap().success());
+    // Explicit engine choice also supplies compatible assets and rules for CLI builds.
+    let rom = root.join("native.sfc");
+    let build = bin().args(["build","--idea","glacier racing courier","--genre","run-and-gun","-o"]).arg(&rom).output().unwrap();
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    assert!(rom.is_file());
+    // Reject unsupported names before any emulator or ROM inspection work.
+    let report = makesnes::validate::validate_rom(&rom, None, None, "tactics", true, None, None, None);
+    assert!(report.unwrap_err().contains("unknown genre"));
+    assert!(makesnes::preview::capture_preview(&rom, &root.join("bad.png"), "png", "tactics", None, 1).unwrap_err().contains("unknown genre"));
+    assert!(!root.join("bad.png").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn p32_registry_preserves_p31_showcase_cartridge_bytes() {
+    // P31 Release CI run 52783628560 assembled and strictly verified these ten
+    // cartridges. This gate makes a dispatch-only refactor prove byte identity.
+    let baseline = include_str!("../docs/p32-showcase-baseline.sha256");
+    let root = makesnes::make_private_temp_dir("ms_registry_hashes").unwrap();
+    for line in baseline.lines() {
+        let (expected, filename) = line.split_once("  ").unwrap();
+        let stem = filename.strip_suffix(".sfc").unwrap();
+        let (name, hirom) = if let Some(name) = stem.strip_suffix("_hirom") { (name, true) } else { (stem, false) };
+        let base = Path::new("games").join(name);
+        let rom = root.join(filename);
+        let mut command = bin();
+        command.arg("build").arg("--spec").arg(base.join("spec.json"));
+        for (name, option) in [("assets", "--assets"), ("levels.txt", "--levels"), ("music.json", "--music")] {
+            let path = base.join(name);
+            if path.exists() {
+                command.arg(option).arg(path);
+            }
+        }
+        if hirom { command.args(["--mapper", "hirom"]); }
+        let result = command.arg("-o").arg(&rom).output().unwrap();
+        assert!(result.status.success(), "{filename}: {}", String::from_utf8_lossy(&result.stderr));
+        let actual = build::sha256_hex(&fs::read(&rom).unwrap());
+        assert_eq!(actual, expected, "{filename}: P32 must preserve P31 cartridge bytes");
+    }
+    fs::remove_dir_all(root).unwrap();
 }

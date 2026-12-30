@@ -55,7 +55,7 @@ pub fn tool_definitions() -> Value {
         "tools": [
             { "name": "makesnes_capabilities", "description": "Discover native engines, supported authoring features, schema documents, and limits before designing a game. Unsupported mechanics need native engine development.", "inputSchema": { "type": "object", "properties": {} } },
             { "name": "makesnes_check", "description": "Preflight an authored GameSpec and optional inline level_data against the compiler's map rules and default-asset/music budgets; returns exact resolved maps and diagnostics, not a gameplay verification.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "level_data": { "description": "Inline ASCII campaign (14 rows per stage, separated by ---) or level JSON object/array (exactly spec.levels stages).", "type": ["string", "object", "array"] } }, "required": ["spec"] } },
-            { "name": "makesnes_plan", "description": "Draft a keyword-based starter GameSpec; use makesnes_capabilities and makesnes_check to author original gameplay within native engine limits.", "inputSchema": { "type": "object", "properties": { "idea": { "type": "string" }, "seed": { "type": "integer" } }, "required": ["idea"] } },
+            { "name": "makesnes_plan", "description": "Draft a starter GameSpec with explicit native genre or keyword selection; use makesnes_capabilities and makesnes_check to author original gameplay within native engine limits.", "inputSchema": { "type": "object", "properties": { "idea": { "type": "string" }, "seed": { "type": "integer" }, "genre": { "type": "string", "description": "Explicit native engine; overrides keyword selection." } }, "required": ["idea"] } },
             { "name": "makesnes_build", "description": "Compile an authored GameSpec or starter idea into a deterministic LoROM/HiROM .sfc ROM + .dbg map. Accepts inline level_data or a sandboxed levels path.", "inputSchema": { "type": "object", "properties": { "idea": { "type": "string" }, "spec": { "type": "object" }, "assets": { "type": "string" }, "levels": { "type": "string" }, "level_data": { "description": "Inline ASCII campaign or level JSON object/array; mutually exclusive with levels path.", "type": ["string", "object", "array"] }, "music": { "type": "string" }, "output": { "type": "string" } }, "required": ["output"] } },
             { "name": "makesnes_validate", "description": "Validate a .sfc ROM statically and with headless Mesen 2.1.1 (Mode 1, HDMA, SPC700 audio, OAM, cycles).", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "genre": { "type": "string" }, "strict": { "type": "boolean" } }, "required": ["rom"] } },
             { "name": "makesnes_preview", "description": "Capture a PNG screenshot or animated GIF from a .sfc ROM via Mesen 2.1.1.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "output": { "type": "string" }, "format": { "type": "string" }, "genre": { "type": "string" }, "frames": { "type": "integer" } }, "required": ["rom", "output"] } },
@@ -98,14 +98,8 @@ fn inline_levels(args: &Value, spec: &spec::GameSpec) -> Result<Option<Vec<level
 /// Agent-readable native authoring contract. The source schemas ship with the compiler.
 fn capabilities() -> Value {
     json!({
-        "native_genres": [
-            {"genre":"platformer","native_features":["run/jump","air or wall jump","air dash","charge shot","one-way platforms","boss phases","story"],"max_screens":8},
-            {"genre":"action-rpg","native_features":["eight-way movement","melee/magic","relic progression","switch/key/door puzzles","boss phases","story"],"max_screens":8},
-            {"genre":"shmup","native_features":["horizontal autoscroll","flight/fire","enemy waves","pickup/guardian gates","boss phases"],"max_screens":8},
-            {"genre":"mode7-racer","native_features":["Mode 7 time attack","steering/throttle/brake","boost strips","stage clocks"],"max_screens":8},
-            {"genre":"run-and-gun","native_features":["vertical scrolling","two-player co-op","four native weapons","relay objectives","guarded extraction","pause"],"max_screens":12,"max_stages":8}
-        ],
-        "mapper_limits":{"lorom":{"bytes":262144,"max_stages":16},"hirom":{"bytes":524288,"max_stages":32}},
+        "native_genres": &crate::engine::NATIVE_ENGINES,
+        "mapper_limits":{"lorom":{"bytes":262144,"max_stages":crate::engine::mapper_stage_limit("lorom")},"hirom":{"bytes":524288,"max_stages":crate::engine::mapper_stage_limit("hirom")}},
         "level_rows": level::LEVEL_HEIGHT,
         "max_entities_per_stage":16,
         "limits_note":"Genre-specific map, sprite, control and stage restrictions may be tighter. GameSpec and compiler validation are authoritative.",
@@ -152,7 +146,12 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
         "makesnes_plan" => {
             let idea = args["idea"].as_str().ok_or("missing 'idea'")?;
             let seed = args["seed"].as_u64();
-            Ok(serde_json::to_value(spec::plan_from_idea(idea, seed)).unwrap())
+            let sp = if let Some(genre) = args.get("genre") {
+                spec::plan_for_genre(idea, seed, genre.as_str().ok_or("genre must be a string")?)?
+            } else {
+                spec::plan_from_idea(idea, seed)
+            };
+            Ok(serde_json::to_value(sp).unwrap())
         }
         "makesnes_build" => {
             let sp: spec::GameSpec = if let Some(sv) = args.get("spec") {
@@ -258,12 +257,10 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
                 return Ok(json!({ "spec": effective, "ascii": ascii, "levels": levels.iter().map(level::Level::to_json_value).collect::<Vec<_>>(), "level_issues": issues }));
             }
             let genre = args["genre"].as_str().ok_or("missing 'genre'")?;
-            if !["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"].contains(&genre) {
-                return Err(format!("unknown level genre '{genre}'"));
-            }
-            let max_stages = if genre == "run-and-gun" { 8 } else { 16 };
+            let engine = crate::engine::require(genre).map_err(|_| format!("unknown level genre '{genre}'"))?;
+            let max_stages = u64::from(engine.stage_limit("lorom"));
             let n = args["levels"].as_u64().unwrap_or(3).clamp(1, max_stages) as usize;
-            let max_screens = (level::max_width_for_genre(genre) / 16) as u64;
+            let max_screens = u64::from(engine.max_screens);
             let sc = args["screens"].as_u64().unwrap_or(4).clamp(2, max_screens) as u8;
             let seed = args["seed"].as_u64().unwrap_or(1);
             let room_cols = args["room_cols"].as_u64().unwrap_or(2).clamp(1, 4) as u8;

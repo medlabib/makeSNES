@@ -1,5 +1,14 @@
 # Engine Architecture
 
+## Native engine catalog (P32)
+
+[`src/engine.rs`](../../src/engine.rs) is the native compiler's registration
+contract, including embedded runtime source, map layout, PPU mode, stage and
+screen limits. The five supported engines use explicit map and verification
+profiles; the shmup shares the platformer assembler entry with its own
+compile-time flag. See [native engine extension contract](../NATIVE-ENGINE-CONTRACT.md)
+for the steps and acceptance checks for a new native genre.
+
 ## Memory & Bank Layout
 
 - **LoROM (`$30`, 256 KB)** and **HiROM (`$31`, 512 KB)** share the same 65C816 bank `$80` engine convention (`A=8, X/Y=16, DB=$80`).

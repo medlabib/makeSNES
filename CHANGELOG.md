@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
+- P32: central native engine catalog for compiler runtime/map selection, GameSpec validation, CLI/MCP, and emulator smoke/preview profiles. Explicit native genre planning and CLI idea build selection; unsupported genres fail instead of falling back. Reusable native engine acceptance contract, registry/schema tests, and both-mapper runtime/flag/determinism checks. Existing native gameplay is unchanged.
+
 - P31: agent-facing native capability discovery with six schemas, compiler-aligned static GameSpec/map preflight, and inline authored ASCII/JSON level input in MCP builds. Existing path-based builds remain compatible; no new native genre is claimed.
 
 - P30: native run-and-gun Start pause/resume for solo and simultaneous co-op, with a title hint, pause caption, frozen gameplay cadence and continued SPC music. Real Mesen controller and production WASM framebuffer regression gates.

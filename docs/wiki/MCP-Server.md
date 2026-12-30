@@ -10,7 +10,7 @@ Registry metadata lives in [`server.json`](../../server.json) (`io.github.medlab
 | --- | --- | --- |
 | `makesnes_capabilities` | none | Discover native engines, authoring restrictions, and six machine-readable schemas |
 | `makesnes_check` | `spec` | Preflight authored or generated campaign maps and default asset/music budgets; returns exact resolved spec/maps |
-| `makesnes_plan` | `idea` | Draft a deterministic SNES `GameSpec` JSON (optional `seed`) |
+| `makesnes_plan` | `idea` | Draft a deterministic SNES `GameSpec` JSON (optional `seed` and explicit native `genre`) |
 | `makesnes_build` | `output` | Compile a `spec` or `idea` (plus optional `assets`, `levels` or inline `level_data`, `music`) into `.sfc` + `.dbg` |
 | `makesnes_validate` | `rom` | Run static, CRT, and headless Mesen 2.1.1 validation (`genre`, `strict`) |
 | `makesnes_preview` | `rom`, `output` | Capture PNG or GIF preview via Mesen 2.1.1 (`format`, `genre`, `frames`) |
@@ -26,7 +26,9 @@ Registry metadata lives in [`server.json`](../../server.json) (`io.github.medlab
 1. Call `makesnes_capabilities` and select a native engine by its actual
    gameplay, not a theme keyword. Inspect the returned schema documents;
    cross-field rules are enforced by the compiler.
-2. Create an original GameSpec. Optionally start from `makesnes_plan`, then
+2. Create an original GameSpec. Optionally start from `makesnes_plan` with
+   an explicit `genre` from the catalog (otherwise legacy keyword inference
+   applies), then
    edit `rules`, `mechanics`, `stage_overrides`, story and art choices.
 3. Write the layouts. `makesnes_level({spec})` returns exact level JSON
    and an ASCII view as a starting point. Replace or edit them freely.
@@ -50,6 +52,9 @@ request-size limits remain in effect.
 
 New native engines and mechanics are development tasks. The server neither
 executes uploaded scripts nor interprets fake genre names as new gameplay.
+The catalog reports native runtime entry, map layout and PPU mode; unknown
+genre names fail planning, building, validation and preview. See the
+[native extension contract](../NATIVE-ENGINE-CONTRACT.md).
 
 ## Sandboxing & Bounds
 
