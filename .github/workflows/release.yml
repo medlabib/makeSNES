@@ -90,9 +90,7 @@ jobs:
         run: cargo build --locked --release
       - name: Verify P28 native combat, extended route and Veteran co-op
         run: cargo test --locked --test integration run_gun_p28_ -- --test-threads=1
-      - name: Record and verify the P29 expedition candidate
-        env:
-          IRON_EXPORT_REPLAYS: "1"
+      - name: Verify all four Iron Meridian Expedition recordings
         run: cargo test --locked --test integration iron_p29_expedition_record_and_replay -- --exact --nocapture
       - name: Build and verify showcase ROMs
         run: python3 scripts/build_showcases.py --output release_dist --verify
@@ -116,7 +114,10 @@ jobs:
             .source_commit == $sha and
             .verification == "strict_campaign" and
             .physical_hardware == "unverified" and
-            (.games | length > 0 and all(.[]; .report_sha256 and .replay_sha256))
+            (.games | length > 0 and all(.[]; .report_sha256 and .replay_sha256 and
+              (if .genre == "run-and-gun" then .coop_report_sha256 and .coop_replay_sha256 and
+                .veteran_report_sha256 and .veteran_replay_sha256 and
+                .veteran_coop_report_sha256 and .veteran_coop_replay_sha256 else true end)))
           ' release_dist/manifest.json
           if gh release view "$TAG" >/dev/null 2>&1; then
             test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$SOURCE_SHA"

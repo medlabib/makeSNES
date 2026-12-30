@@ -1,9 +1,8 @@
-# Iron Meridian — Expedition route candidate (P29)
+# Iron Meridian — Expedition route design (P29)
 
 This is an original extended layout for the existing eight-zone game, not a new
-genre or emulation layer. The live cartridge continues to use the parent
-directory's proven maps and controller timelines until the candidate passes all
-four native play modes and independent mapper playback.
+genre or emulation layer. The expanded route passed all four native play modes and independent mapper
+playback. Its canonical maps and replay files now live in the parent directory.
 
 | Zone | Original screens | Expedition screens | Required cores | Guardian |
 | --- | ---: | ---: | ---: | --- |
@@ -24,11 +23,23 @@ rules, mapper size and sound retain the existing cartridge contract. Actual
 completion time depends on difficulty and player skill.
 
 ```sh
-makesnes build --spec games/iron_meridian/expedition/spec.json --levels games/iron_meridian/expedition/levels.txt -o expedition.sfc
+makesnes build --spec games/iron_meridian/spec.json --levels games/iron_meridian/levels.txt -o expedition.sfc
 cargo test --locked --test integration iron_p29_expedition_record_and_replay -- --exact --nocapture
 ```
 
-CI records Standard and Veteran, solo and co-op, from native controller input
-on LoROM. Each recording must win on HiROM using only those inputs, collect
-every required core, defeat all guardians and stay inside the existing hardware
-budgets. The release step also exports the measured candidate replay timelines.
+The candidate release validation recorded Standard and Veteran, solo and co-op,
+from native controller input on LoROM and independently won on HiROM. The new
+canonical recordings contain:
+
+| Mode | Frames | Final score |
+| --- | ---: | ---: |
+| Standard solo | 7,097 | 4,300 |
+| Standard co-op | 6,669 | 4,650 |
+| Veteran solo | 7,238 | 4,275 |
+| Veteran co-op | 6,737 | 4,650 |
+
+Normal CI and releases replay the committed timelines on each mapper, with
+per-stage pacing, core collection, guardian and hardware checks. Run the
+test with `IRON_EXPORT_REPLAYS=1` to intentionally re-record after a map or
+engine change; normal CI never rewrites goldens. These native pilot times
+do not substitute for human playtesting.

@@ -47,7 +47,7 @@ def package(output, games, toolchain, commit, verified):
     (output / "SHA256SUMS.txt").write_text(
         "".join(f'{game["sha256"]}  {game["file"]}\n' for game in games), encoding="utf-8"
     )
-    reports = [game[key] for game in games for key in ("verification_report", "coop_verification_report") if key in game]
+    reports = [value for game in games for key, value in game.items() if key.endswith("verification_report")]
     names = sorted([game["file"] for game in games] + reports + ["manifest.json", "SHA256SUMS.txt"])
     with zipfile.ZipFile(output / manifest["bundle"], "w") as archive:
         for name in names:
@@ -129,29 +129,31 @@ def main():
                     "report_sha256": sha256(report_path),
                     "replay_sha256": sha256(directory / "campaign.json"),
                 }
-                coop_replay = directory / "coop.json"
-                if spec["genre"] == "run-and-gun" and not coop_replay.is_file():
-                    raise RuntimeError(f"{name}: run-and-gun requires a separate co-op campaign replay")
-                if coop_replay.is_file():
-                    coop_report = output / "reports" / f"{name}_coop.md"
+                for mode in ("coop", "veteran", "veteran_coop"):
+                    mode_replay = directory / f"{mode}.json"
+                    if not mode_replay.is_file():
+                        if spec["genre"] == "run-and-gun":
+                            raise RuntimeError(f"{name}: run-and-gun requires the {mode} campaign replay")
+                        continue
+                    mode_report = output / "reports" / f"{name}_{mode}.md"
                     try:
                         subprocess.run([str(binary), "validate", str(rom), "--genre", spec["genre"],
-                                        "--strict", "--replay", str(coop_replay), "--commit", commit,
-                                        "--report", str(coop_report)], cwd=ROOT, check=True)
+                                        "--strict", "--replay", str(mode_replay), "--commit", commit,
+                                        "--report", str(mode_report)], cwd=ROOT, check=True)
                     except subprocess.CalledProcessError:
-                        if coop_report.is_file():
-                            print(coop_report.read_text(encoding="utf-8"), flush=True)
+                        if mode_report.is_file():
+                            print(mode_report.read_text(encoding="utf-8"), flush=True)
                         raise
-                    coop_md = coop_report.read_text(encoding="utf-8")
-                    if "- **Passed**: `true`" not in coop_md or "| `emu_replay` | `pass` |" not in coop_md:
-                        raise RuntimeError(f"{name}: co-op verification report did not pass emu_replay")
-                    for line in coop_md.splitlines():
+                    mode_md = mode_report.read_text(encoding="utf-8")
+                    if "- **Passed**: `true`" not in mode_md or "| `emu_replay` | `pass` |" not in mode_md:
+                        raise RuntimeError(f"{name}: {mode} verification report did not pass emu_replay")
+                    for line in mode_md.splitlines():
                         if line.startswith(("- Replay timing:", "- Completed stage gameplay updates:", "- Boss encounter:")):
-                            print(f"{name} co-op: {line}", flush=True)
+                            print(f"{name} {mode}: {line}", flush=True)
                     evidence.update({
-                        "coop_verification_report": coop_report.relative_to(output).as_posix(),
-                        "coop_report_sha256": sha256(coop_report),
-                        "coop_replay_sha256": sha256(coop_replay),
+                        f"{mode}_verification_report": mode_report.relative_to(output).as_posix(),
+                        f"{mode}_report_sha256": sha256(mode_report),
+                        f"{mode}_replay_sha256": sha256(mode_replay),
                     })
             rom.with_suffix(".dbg").unlink(missing_ok=True)
             games.append({

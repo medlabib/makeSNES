@@ -25,16 +25,21 @@ The team's Flux license is shared, while weapon selection, fire cooldown and pro
 
 ## Campaign
 
-| Zone | Cores | Guardian |
-| --- | ---: | --- |
-| Relaywood | 2 | — |
-| Tidal Conduit | 3 | — |
-| Basalt Array | 3 | — |
-| Garnet Bastion | 3 | Yes |
-| Ash Switchyard | 4 | — |
-| Frost Meridian | 4 | — |
-| Nightglass Bridge | 4 | Yes |
-| The High Relay | 5 | Yes |
+| Zone | Screens | Cores | Guardian |
+| --- | ---: | ---: | --- |
+| Relaywood | 6 | 3 | — |
+| Tidal Conduit | 7 | 4 | — |
+| Basalt Array | 8 | 4 | — |
+| Garnet Bastion | 9 | 4 | Yes |
+| Ash Switchyard | 9 | 5 | — |
+| Frost Meridian | 10 | 5 | — |
+| Nightglass Bridge | 11 | 5 | Yes |
+| The High Relay | 12 | 6 | Yes |
+| **Total** | **72** | **36** | **3** |
+
+The Expedition expansion adds 24 screen-lengths, guarded relay cores and
+terrain-separated encounters to the original eight-zone layout. Movement,
+difficulty rules, weapons and guardian identities remain native and unchanged.
 
 All art, level routes and SPC music are original procedural/authored assets. The source is `spec.json` and `levels.txt`; no ROM or emulator binary is required to edit the campaign.
 
@@ -49,17 +54,19 @@ See [the native run-and-gun authoring guide](../../docs/RUN-AND-GUN.md). Mesen a
 
 ## Verify
 
-The two JSON timelines were recorded by a read-only Mesen test pilot using
+The four JSON timelines were recorded by a read-only Mesen test pilot using
 ordinary controller input, then replayed independently. They contain no
-memory writes or emulator cheats. The release pipeline requires both replays
-on each mapper.
+memory writes or emulator cheats. The release pipeline requires all four replays
+on each mapper, with separate hashed verification reports.
 
 ```sh
 makesnes validate iron_meridian.sfc --genre run-and-gun --strict --replay games/iron_meridian/campaign.json
 makesnes validate iron_meridian.sfc --genre run-and-gun --strict --replay games/iron_meridian/coop.json
+makesnes validate iron_meridian.sfc --genre run-and-gun --strict --replay games/iron_meridian/veteran.json
+makesnes validate iron_meridian.sfc --genre run-and-gun --strict --replay games/iron_meridian/veteran_coop.json
 ```
 
-CI also records a native Veteran solo run and replays its input on the other mapper; targeted runs exercise independent aiming while strafing, difficulty selection from either port, enemy pursuit, and timing limits. The co-op assertion set verifies actual simultaneous gameplay samples, including
+CI also records native Veteran solo and co-op runs and replays their inputs on the other mapper; targeted runs exercise independent aiming while strafing, difficulty selection from either port, enemy pursuit, and timing limits. The co-op assertion set verifies actual simultaneous gameplay samples, including
 both couriers alive and both friendly projectile pools active. See the
 [verified release collection](https://github.com/medlabib/makeSNES/actions/workflows/release.yml)
 for build artifacts and reports.

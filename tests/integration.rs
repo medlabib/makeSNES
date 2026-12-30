@@ -1757,7 +1757,7 @@ fn iron_full_campaign_record_and_replay() {
     }
     // A separate, read-only Veteran pilot selects the native mode and records
     // a complete run. The opposite mapper must win using only that timeline.
-    let hard = validate::run_run_gun_autoplay_veteran(&lo_path, &lorom.dbg, 12_000).unwrap();
+    let hard = validate::run_run_gun_autoplay_veteran(&lo_path, &lorom.dbg, validate::MAX_REPLAY_FRAMES).unwrap();
     assert_eq!(hard.metrics.reached_state, 3, "Veteran pilot: {:?}", hard.metrics);
     assert_eq!(hard.metrics.final_level, 7);
     assert!(hard.samples.iter().any(|s| s.state == 1 && s.run_gun_veteran == 1 && s.lives == 4));
@@ -2018,7 +2018,7 @@ fn run_gun_p28_veteran_coop_full_campaign() {
     let hi = build::build_rom(&spec, Some(&maps), None, None, None).unwrap();
     let hi_path = dir.join("coop-hi.sfc");
     fs::write(&hi_path, &hi.rom).unwrap();
-    let recorded = validate::run_run_gun_autoplay_veteran_coop(&lo_path, &lo.dbg, 12_000).unwrap();
+    let recorded = validate::run_run_gun_autoplay_veteran_coop(&lo_path, &lo.dbg, validate::MAX_REPLAY_FRAMES).unwrap();
     assert_eq!(recorded.metrics.reached_state, 3, "Veteran co-op pilot: {:?}, last {:?}", recorded.metrics, recorded.samples.last());
     assert!(!recorded.replay.inputs.is_empty() && !recorded.replay.inputs_p2.is_empty());
     assert!(recorded.replay.inputs.iter().any(|i| i.buttons.iter().any(|b| b == "select")));
@@ -2045,9 +2045,9 @@ fn run_gun_p28_veteran_coop_full_campaign() {
 
 #[test]
 fn iron_p29_expedition_record_and_replay() {
-    use makesnes::validate::{self, ReplayAssertion, RecordedRun};
-    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../games/iron_meridian/expedition/spec.json")).unwrap();
-    let maps = level::parse_ascii_levels(include_str!("../games/iron_meridian/expedition/levels.txt"), &sp.genre).unwrap();
+    use makesnes::validate::{self, ReplayAssertion, ReplaySpec, RecordedRun};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../games/iron_meridian/spec.json")).unwrap();
+    let maps = level::parse_ascii_levels(include_str!("../games/iron_meridian/levels.txt"), &sp.genre).unwrap();
     assert_eq!(maps.iter().map(|m| m.width).collect::<Vec<_>>(), [96,112,128,144,144,160,176,192]);
     assert_eq!(maps.iter().filter(|m| m.has_boss).count(), 3);
     let goals: Vec<_> = (0..8).map(|i| makesnes::stage::resolve_stage_goal(&sp,i)).collect();
@@ -2062,32 +2062,43 @@ fn iron_p29_expedition_record_and_replay() {
     let hi_path = dir.join("expedition-hi.sfc");
     fs::write(&hi_path, &hi.rom).unwrap();
     type Pilot = fn(&Path, &str, u32) -> Result<RecordedRun, String>;
-    let modes: [(&str, bool, bool, Pilot); 4] = [
-        ("standard-solo", false, false, validate::run_run_gun_autoplay),
-        ("standard-coop", false, true, validate::run_run_gun_autoplay_coop),
-        ("veteran-solo", true, false, validate::run_run_gun_autoplay_veteran),
-        ("veteran-coop", true, true, validate::run_run_gun_autoplay_veteran_coop),
+    type Mode = (&'static str, bool, bool, Pilot, &'static str);
+    let modes: [Mode; 4] = [
+        ("standard-solo", false, false, validate::run_run_gun_autoplay, include_str!("../games/iron_meridian/campaign.json")),
+        ("standard-coop", false, true, validate::run_run_gun_autoplay_coop, include_str!("../games/iron_meridian/coop.json")),
+        ("veteran-solo", true, false, validate::run_run_gun_autoplay_veteran, include_str!("../games/iron_meridian/veteran.json")),
+        ("veteran-coop", true, true, validate::run_run_gun_autoplay_veteran_coop, include_str!("../games/iron_meridian/veteran_coop.json")),
     ];
-    for (label, veteran, coop, pilot) in modes {
-        let mut run = pilot(&lo_path, &lo.dbg, validate::MAX_REPLAY_FRAMES).unwrap();
+    let export = std::env::var_os("IRON_EXPORT_REPLAYS").is_some();
+    for (label, veteran, coop, pilot, golden) in modes {
+        let mut run = if export {
+            pilot(&lo_path, &lo.dbg, validate::MAX_REPLAY_FRAMES).unwrap()
+        } else {
+            let replay: ReplaySpec = serde_json::from_str(golden).unwrap();
+            let (metrics, samples, assertions) = validate::run_replay(&lo_path, Some(&lo.dbg), &replay, None).unwrap();
+            assert!(assertions.iter().all(|a| a.passed), "{label}: {assertions:?}");
+            RecordedRun { metrics, samples, assertions, replay }
+        };
         assert_eq!(run.metrics.reached_state, 3, "{label}: {:?}, last {:?}", run.metrics, run.samples.last());
-        let eq = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: None, max: None, eq: Some(value) };
-        let min = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: Some(value), max: None, eq: None };
-        let max = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: None, max: Some(value), eq: None };
-        let mut assertions = vec![
-            eq("reached_state", 3), eq("final_level", 7), eq("lag_total", 0),
-            eq("final_score", u32::from(run.metrics.final_score)), eq("boss_phase_mask", 3),
-            min("spc_heartbeat_changes", 100), min("spc_kon_count", 1), min("boss_shots", 1),
-            max("max_scanline_sprites", 32), max("max_scanline_tiles", 34),
-        ];
-        for (i,n) in run.metrics.stage_updates[..8].iter().enumerate() {
-            assertions.push(ReplayAssertion { metric: format!("stage_{}_updates", i+1),
-                min: Some(n*95/100), max: Some(n*105/100+1), eq: None });
+        if export {
+            let eq = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: None, max: None, eq: Some(value) };
+            let min = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: Some(value), max: None, eq: None };
+            let max = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: None, max: Some(value), eq: None };
+            let mut assertions = vec![
+                eq("reached_state", 3), eq("final_level", 7), eq("lag_total", 0),
+                eq("final_score", u32::from(run.metrics.final_score)), eq("boss_phase_mask", 3),
+                min("spc_heartbeat_changes", 100), min("spc_kon_count", 1), min("boss_shots", 1),
+                max("max_scanline_sprites", 32), max("max_scanline_tiles", 34),
+            ];
+            for (i,n) in run.metrics.stage_updates[..8].iter().enumerate() {
+                assertions.push(ReplayAssertion { metric: format!("stage_{}_updates", i+1),
+                    min: Some(n*95/100), max: Some(n*105/100+1), eq: None });
+            }
+            for metric in ["coop_active_samples","coop_two_alive_samples","coop_dual_fire_samples"] {
+                assertions.push(if coop { min(metric, if metric == "coop_dual_fire_samples" { 1 } else { 100 }) } else { eq(metric, 0) });
+            }
+            run.replay.assertions = assertions;
         }
-        for metric in ["coop_active_samples","coop_two_alive_samples","coop_dual_fire_samples"] {
-            assertions.push(if coop { min(metric, 1) } else { eq(metric, 0) });
-        }
-        run.replay.assertions = assertions;
         let (independent, samples, checks) = validate::run_replay(&hi_path, Some(&hi.dbg), &run.replay, None).unwrap();
         assert!(checks.iter().all(|c| c.passed), "{label}: {checks:?}");
         for (m,s) in [(&run.metrics, &run.samples), (&independent, &samples)] {
@@ -2119,7 +2130,7 @@ fn iron_p29_expedition_record_and_replay() {
         println!("P29 {label}: {} frames, score {}, updates {:?}", run.metrics.frames_run, run.metrics.final_score, &run.metrics.stage_updates[..8]);
         // Export candidate input-only timelines from the recording job. Small
         // indexed chunks survive log transport; all assertions come from Mesen.
-        if std::env::var_os("IRON_EXPORT_REPLAYS").is_some() {
+        if export {
             let json = serde_json::to_string(&run.replay).unwrap();
             for (i,chunk) in json.as_bytes().chunks(2000).enumerate() {
                 println!("P29_REPLAY|{label}|{i}|{}", std::str::from_utf8(chunk).unwrap());
