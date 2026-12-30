@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 - P33–P35: native two-member JRPG, discrete grid tactics, CPU fighting, belt-scrolling beat-em-up and goalkeeper sports; explicit genre discovery, inline map preflight, five original examples, native replay counters and both-mapper acceptance tests. Complete CI, strict release verification and browser deployment passed; see [acceptance evidence](docs/P33-P35-VERIFICATION.md).
 - P32: central native engine catalog for compiler runtime/map selection, GameSpec validation, CLI/MCP, and emulator smoke/preview profiles. Explicit native genre planning and CLI idea build selection; unsupported genres fail instead of falling back. Reusable native engine acceptance contract, registry/schema tests, and both-mapper runtime/flag/determinism checks. Existing native gameplay is unchanged.
 

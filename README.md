@@ -36,7 +36,7 @@ makeSNES is the 16-bit sister project to [`medlabib/makeNES`](https://github.com
 
 The agent drafts a `GameSpec` JSON, authors 14-row levels, prepares 4bpp pixel art, and composes 6-channel SPC700 music. The Rust CLI (`makesnes`) compiles those inputs into a headerless **65C816 FastROM** `.sfc` cartridge with valid checksum/complement, embedded pure-Rust SPC700/BRR audio, and S-PPU Mode 1 + HDMA Ch 7 rendering — byte-identical on every build.
 
-## Why 16-bit SNES Changes Everything
+## NES and SNES hardware compared
 
 | Capability | makeNES (8-bit NES) | makeSNES (16-bit SNES) |
 | --- | --- | --- |
@@ -110,11 +110,10 @@ measure of fun. See [Gameplay QA](docs/wiki/GameSpec-Reference.md#gameplay-qa-an
 
 ## Author original games with MCP
 
-The keyword planner is a starting point, not a genre restriction or a game
-design model. Agents can call `makesnes_capabilities` to discover the five
-native engines and six schemas, including their runtime entry, map format,
-PPU mode and limits; write their own GameSpec, objectives, stage
-rules and maps; then use `makesnes_check` for compiler-aligned static
+Agents can call `makesnes_capabilities` to discover ten native engines and six
+schemas, including runtime entry, map format, PPU mode and limits. The keyword
+planner provides a starting GameSpec. Agents can then write their own objectives,
+stage rules and maps and use `makesnes_check` for compiler-aligned static
 preflight. `makesnes_build` accepts those maps directly as inline ASCII or
 JSON (`level_data`), as well as existing sandboxed file paths.
 
@@ -127,6 +126,15 @@ when adding actual 65C816 gameplay. See the [agent authoring workflow](docs/wiki
 [MCP tool reference](docs/wiki/MCP-Server.md).
 
 ## Showcase Games
+
+Ten original games are available in both LoROM and HiROM. The new examples are
+[Starwell Travelers](https://medlabib.github.io/makeSNES/?rom=roms/starwell.sfc)
+(turn-based JRPG), [Ember Watch](https://medlabib.github.io/makeSNES/?rom=roms/ember_watch.sfc)
+(grid tactics), [Copper Ring](https://medlabib.github.io/makeSNES/?rom=roms/copper_ring.sfc)
+(CPU fighting), [Harbor Belt](https://medlabib.github.io/makeSNES/?rom=roms/harbor_belt.sfc)
+(scrolling brawler) and [Star Goals](https://medlabib.github.io/makeSNES/?rom=roms/star_goals.sfc)
+(goalkeeper time attack). Each has a repeatable native controller replay and
+mapper-specific ROMs. See [the acceptance record](docs/P33-P35-VERIFICATION.md).
 
 Play the current cartridges (including HiROM variants) in the [browser WASM player](https://medlabib.github.io/makeSNES/), browse the [showcase gallery](https://medlabib.github.io/makeSNES/showcase.html), or download verified releases with SHA-256 checksums from [GitHub Releases](https://github.com/medlabib/makeSNES/releases/latest). The retro player keeps the screen, D-pad, face buttons and console controls within one viewport; on smaller screens, Games opens the cartridge drawer and Options opens settings without advancing gameplay. Toggle Pads for a larger screen or 2P for a second on-screen controller. Pages builds are labeled `build_only`; [Release CI](.github/workflows/release.yml) builds every cartridge twice and checks full controller campaigns in Mesen 2.1.1.
 

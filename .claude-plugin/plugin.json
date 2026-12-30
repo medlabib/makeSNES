@@ -1,6 +1,6 @@
 {
   "name": "makesnes",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Deterministic 16-bit SNES ROM compiler, SPC700/BRR audio driver, and Mesen 2.1.1 validator",
   "mcpServers": ".mcp.json",
   "skills": "skills"

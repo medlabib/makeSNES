@@ -2,11 +2,11 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.medlabib/makesnes",
   "title": "makeSNES",
-  "description": "Compile and replay-test native 16-bit SNES ROMs from authored game specs, 4bpp art, and SPC700 music.",
+  "description": "Build and replay-test native SNES ROMs in ten genres from authored specs, maps, 4bpp art and SPC700 music.",
   "repository": {
     "url": "https://github.com/medlabib/makeSNES",
     "source": "github"
   },
-  "version": "0.2.0",
-  "websiteUrl": "https://github.com/medlabib/makeSNES/blob/v0.2.0/docs/wiki/MCP-Server.md"
+  "version": "0.3.0",
+  "websiteUrl": "https://github.com/medlabib/makeSNES/blob/v0.3.0/docs/wiki/MCP-Server.md"
 }
