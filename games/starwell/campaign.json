@@ -1,0 +1,489 @@
+{
+  "frames": 620,
+  "sample_every": 1,
+  "inputs": [
+    {
+      "start": 22,
+      "end": 26,
+      "buttons": [
+        "start"
+      ]
+    },
+    {
+      "start": 45,
+      "end": 65,
+      "buttons": [
+        "right"
+      ]
+    },
+    {
+      "start": 82,
+      "end": 82,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 90,
+      "end": 90,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 110,
+      "end": 110,
+      "buttons": [
+        "up"
+      ]
+    },
+    {
+      "start": 118,
+      "end": 118,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 126,
+      "end": 126,
+      "buttons": [
+        "down"
+      ]
+    },
+    {
+      "start": 134,
+      "end": 134,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 154,
+      "end": 154,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 162,
+      "end": 600,
+      "buttons": [
+        "right"
+      ]
+    },
+    {
+      "start": 168,
+      "end": 168,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 176,
+      "end": 176,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 184,
+      "end": 184,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 192,
+      "end": 192,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 200,
+      "end": 200,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 208,
+      "end": 208,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 216,
+      "end": 216,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 224,
+      "end": 224,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 232,
+      "end": 232,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 240,
+      "end": 240,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 248,
+      "end": 248,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 256,
+      "end": 256,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 264,
+      "end": 264,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 272,
+      "end": 272,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 280,
+      "end": 280,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 288,
+      "end": 288,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 296,
+      "end": 296,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 304,
+      "end": 304,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 312,
+      "end": 312,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 320,
+      "end": 320,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 328,
+      "end": 328,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 336,
+      "end": 336,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 344,
+      "end": 344,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 352,
+      "end": 352,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 360,
+      "end": 360,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 368,
+      "end": 368,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 376,
+      "end": 376,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 384,
+      "end": 384,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 392,
+      "end": 392,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 400,
+      "end": 400,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 408,
+      "end": 408,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 416,
+      "end": 416,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 424,
+      "end": 424,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 432,
+      "end": 432,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 440,
+      "end": 440,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 448,
+      "end": 448,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 456,
+      "end": 456,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 464,
+      "end": 464,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 472,
+      "end": 472,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 480,
+      "end": 480,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 488,
+      "end": 488,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 496,
+      "end": 496,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 504,
+      "end": 504,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 512,
+      "end": 512,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 520,
+      "end": 520,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 528,
+      "end": 528,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 536,
+      "end": 536,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 544,
+      "end": 544,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 552,
+      "end": 552,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 560,
+      "end": 560,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 568,
+      "end": 568,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 576,
+      "end": 576,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 584,
+      "end": 584,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 592,
+      "end": 592,
+      "buttons": [
+        "a"
+      ]
+    }
+  ],
+  "inputs_p2": [],
+  "assertions": [
+    {
+      "metric": "reached_state",
+      "eq": 3
+    },
+    {
+      "metric": "lag_total",
+      "eq": 0
+    },
+    {
+      "metric": "jrpg_turns",
+      "min": 12
+    },
+    {
+      "metric": "jrpg_wins",
+      "min": 2
+    },
+    {
+      "metric": "jrpg_ally_turns",
+      "min": 1
+    },
+    {
+      "metric": "jrpg_enemy_turns",
+      "min": 1
+    },
+    {
+      "metric": "jrpg_guard_actions",
+      "min": 1
+    },
+    {
+      "metric": "jrpg_mend_actions",
+      "min": 1
+    }
+  ]
+}

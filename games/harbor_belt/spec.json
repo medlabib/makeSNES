@@ -1,0 +1,38 @@
+{
+  "title": "HARBOR BELT",
+  "genre": "beat-em-up",
+  "theme": "twilight",
+  "player": {
+    "sprite": "knight",
+    "abilities": [
+      "move",
+      "light",
+      "heavy",
+      "block"
+    ]
+  },
+  "enemies": [
+    "guard",
+    "slime"
+  ],
+  "collectibles": [
+    "gem"
+  ],
+  "levels": 1,
+  "screens": 2,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 7,
+  "story_line": "HARBOR BELT",
+  "ending_text": "VICTORY!",
+  "stage_overrides": [
+    {
+      "stage": 1,
+      "enemy_hp": 2,
+      "pickup_goal": 1
+    }
+  ],
+  "rules": {
+    "player_hp": 8
+  }
+}

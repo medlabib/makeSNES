@@ -7,7 +7,7 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | Field | Type / Range | Default | Notes |
 | --- | --- | --- | --- |
 | `title` | printable ASCII, 1–28 chars | `"CHRONO BLADE"` | Uppercased & padded to 21 bytes in SNES internal header |
-| `genre` | `"platformer"` \| `"action-rpg"` \| `"shmup"` \| `"mode7-racer"` \| `"run-and-gun"` | `"platformer"` | Native gameplay engines |
+| `genre` | `"platformer"` \| `"action-rpg"` \| `"shmup"` \| `"mode7-racer"` \| `"run-and-gun"` \| `"jrpg"` \| `"tactics"` \| `"fighting"` \| `"beat-em-up"` \| `"sports"` | `"platformer"` | Native gameplay engines |
 | `theme` | 1 of 8 themes | `"emerald"` | `emerald`, `glacier`, `cavern`, `volcano`, `starfield`, `twilight`, `citadel`, `sanctuary` |
 | `player` | `{ sprite, abilities }` | `knight` | Sprites: `knight`, `cat`, `mage`, `ranger`, `mech`, `ship`, `car`, `relay_courier` |
 | `enemies` | 1–4 enemy names | `["slime", "wisp"]` | Built-in enemy sprites |
@@ -24,7 +24,7 @@ All schemas live under [`docs/`](../../) (`game-spec.schema.json`, `rules.schema
 | `level_themes` | `string[]` | `[]` | Optional per-stage theme list |
 | `stage_overrides` | `StageOverride[]` | `[]` | Per-stage `theme`, `song` (`0..=2`), `pickup_goal`, `enemy_hp`, platformer `drop_through`, native `enemy_behavior` (generic E markers), RPG `required_relics`, racer `race_time_limit`, and run-and-gun `name` (1–20 printable ASCII chars) |
 | `room_cols` | `1..=4` | `None` | Multi-room dungeon columns (`action-rpg` only) |
-| `rules` | `GameRules` | `None` | `difficulty` (invuln frames & racer grace), `lives`, `player_hp`, `player_mp`/`magic_cost` (`action-rpg` only), `win_score_thousands`, `gravity`/`jump_power`/`coyote_frames`/`jump_buffer_frames` (`platformer` only), `dash_speed` (`platformer`/`action-rpg`), `speed_preset` |
+| `rules` | `GameRules` | `None` | `difficulty` (invuln frames & racer grace), `lives`, `player_hp`, `player_mp`/`magic_cost` (`action-rpg` or `jrpg`), `win_score_thousands`, `gravity`/`jump_power`/`coyote_frames`/`jump_buffer_frames` (`platformer` only), `dash_speed` (`platformer`/`action-rpg`), `speed_preset` |
 | `mechanics` | `Mechanics` | `None` | Genre-checked `ability` (all 7 wired), `enemy_behavior`, `interaction` (`heal_on_pickup` & `drop_on_kill` in all Mode 1 engines), `objective`, `animation` (`player_ticks`/`enemy_ticks`), `enemy_combat`, `boss_phases`, `progression` |
 | `music` | `MusicSpec` | `None` | 8/16/32/64-step 6-channel SPC700 songs (`main`, `alt`, `boss`) + `echo` / `echo_feedback` |
 | `dialogues` | `DialogueEntry[]` | `[]` | Up to 16 entries with `room`, `flag_req`, `flag_set`, `speaker`, `text` (rejected in `shmup` and `mode7-racer`) |
@@ -282,3 +282,7 @@ Both players use independent health, lives and aiming. Maps use the 14-row
 longitudinal format, with `o` relay core and `G` guardian markers. The
 compiler proves a northbound route collecting every required core. See the
 [authoring guide](../RUN-AND-GUN.md) and [Iron Meridian](../../games/iron_meridian/).
+
+## P33–P35 native vertical slices
+
+See [JRPG](../JRPG.md), [Grid Tactics](../TACTICS.md), and [Arcade](../ARCADE.md) for supported map tiles, controls, cross-field rules, and native replay assertions. Use `makesnes_capabilities.genre_contracts` for machine-readable limits.

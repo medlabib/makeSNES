@@ -24,7 +24,7 @@ Registry metadata lives in [`server.json`](../../server.json) (`io.github.medlab
 ## Agent-authored levels without file access
 
 1. Call `makesnes_capabilities` and select a native engine by its actual
-   gameplay, not a theme keyword. Inspect the returned schema documents;
+   gameplay, not a theme keyword. Inspect `genre_contracts` for controls, map geometry, original examples and native replay assertions, then inspect the returned schema documents;
    cross-field rules are enforced by the compiler.
 2. Create an original GameSpec. Optionally start from `makesnes_plan` with
    an explicit `genre` from the catalog (otherwise legacy keyword inference

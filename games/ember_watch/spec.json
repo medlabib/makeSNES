@@ -1,0 +1,38 @@
+{
+  "title": "EMBER WATCH",
+  "genre": "tactics",
+  "theme": "citadel",
+  "player": {
+    "sprite": "knight",
+    "abilities": [
+      "grid_move",
+      "adjacent_strike",
+      "end_turn"
+    ]
+  },
+  "enemies": [
+    "slime",
+    "guard"
+  ],
+  "collectibles": [
+    "gem"
+  ],
+  "levels": 1,
+  "screens": 2,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 1,
+  "room_cols": 1,
+  "story_line": "Retake the Ember Watch",
+  "ending_text": "The watch is safe.",
+  "stage_overrides": [
+    {
+      "stage": 1,
+      "enemy_hp": 1,
+      "pickup_goal": 1
+    }
+  ],
+  "rules": {
+    "player_hp": 8
+  }
+}

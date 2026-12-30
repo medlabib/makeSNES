@@ -1,0 +1,74 @@
+{
+  "frames": 620,
+  "sample_every": 1,
+  "inputs": [
+    {
+      "start": 22,
+      "end": 26,
+      "buttons": [
+        "start"
+      ]
+    },
+    {
+      "start": 50,
+      "end": 50,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 80,
+      "end": 95,
+      "buttons": [
+        "up"
+      ]
+    },
+    {
+      "start": 80,
+      "end": 95,
+      "buttons": [
+        "right"
+      ]
+    },
+    {
+      "start": 110,
+      "end": 110,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 150,
+      "end": 150,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 190,
+      "end": 190,
+      "buttons": [
+        "a"
+      ]
+    }
+  ],
+  "inputs_p2": [],
+  "assertions": [
+    {
+      "metric": "reached_state",
+      "eq": 3
+    },
+    {
+      "metric": "lag_total",
+      "eq": 0
+    },
+    {
+      "metric": "arc_goals",
+      "min": 3
+    },
+    {
+      "metric": "arc_misses",
+      "min": 1
+    }
+  ]
+}

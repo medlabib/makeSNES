@@ -1,0 +1,93 @@
+{
+  "frames": 620,
+  "sample_every": 1,
+  "inputs": [
+    {
+      "start": 22,
+      "end": 26,
+      "buttons": [
+        "start"
+      ]
+    },
+    {
+      "start": 45,
+      "end": 85,
+      "buttons": [
+        "right"
+      ]
+    },
+    {
+      "start": 65,
+      "end": 120,
+      "buttons": [
+        "b"
+      ]
+    },
+    {
+      "start": 124,
+      "end": 124,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 140,
+      "end": 140,
+      "buttons": [
+        "x"
+      ]
+    },
+    {
+      "start": 160,
+      "end": 220,
+      "buttons": [
+        "right"
+      ]
+    },
+    {
+      "start": 224,
+      "end": 224,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "start": 240,
+      "end": 240,
+      "buttons": [
+        "x"
+      ]
+    }
+  ],
+  "inputs_p2": [],
+  "assertions": [
+    {
+      "metric": "reached_state",
+      "eq": 3
+    },
+    {
+      "metric": "lag_total",
+      "eq": 0
+    },
+    {
+      "metric": "arc_round_wins",
+      "min": 2
+    },
+    {
+      "metric": "arc_light",
+      "min": 2
+    },
+    {
+      "metric": "arc_heavy",
+      "min": 2
+    },
+    {
+      "metric": "arc_blocks",
+      "min": 1
+    },
+    {
+      "metric": "arc_kills",
+      "min": 2
+    }
+  ]
+}

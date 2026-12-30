@@ -13,7 +13,7 @@ const { default: init, SnesEmulator } = await import('data:text/javascript;base6
 const wasm = await init({ module_or_path: await readFile(resolve(site, 'snes-emulator_bg.wasm')) });
 const manifest = JSON.parse(await readFile(resolve(site, 'roms/manifest.json'), 'utf8'));
 assert.equal(manifest.verification, 'build_only');
-for (const genre of ['platformer', 'action-rpg', 'shmup', 'mode7-racer', 'run-and-gun']) {
+for (const genre of ['platformer', 'action-rpg', 'shmup', 'mode7-racer', 'run-and-gun', 'jrpg', 'tactics', 'fighting', 'beat-em-up', 'sports']) {
   for (const mapper of ['lorom', 'hirom']) {
     assert.ok(manifest.games.some(game => game.genre === genre && game.mapper === mapper), `Missing ${genre}/${mapper} cartridge`);
   }
@@ -65,6 +65,8 @@ for (const game of manifest.games) {
     let bestColors = 0;
     const roadFrames = new Set();
     const relayFrames = new Set();
+    const expansionFrames = new Set();
+    const expanded = ['jrpg', 'tactics', 'fighting', 'beat-em-up', 'sports'].includes(game.genre);
     let relayP2Hud = 0;
     for (let f = 0; f < 180; f++) {
       const relay = game.genre === 'run-and-gun';
@@ -78,6 +80,15 @@ for (const game of manifest.games) {
       }
       emu.set_button(0, 8, (f >= 42 && f <= 46) || (game.genre === 'shmup' && f >= 60) || (game.genre === 'mode7-racer' && f >= 54) || (relay && f >= 40));
       emu.set_button(0, 7, !relay && (f >= 60 && f <= 110));
+      if (expanded) {
+        const sports = game.genre === 'sports';
+        const tactics = game.genre === 'tactics';
+        emu.set_button(0, 7, sports ? f >= 45 && f <= 59 : tactics ? f >= 48 && f % 24 === 0 : f >= 45 && f <= 160);
+        emu.set_button(0, 4, sports && f >= 45 && f <= 59);
+        emu.set_button(0, 8, sports ? f >= 70 && f % 32 === 0 : tactics ? f >= 48 && f % 24 === 6 : f >= 48 && f % 8 === 0);
+        emu.set_button(0, 9, ['fighting', 'beat-em-up'].includes(game.genre) && f >= 48 && f % 24 === 0);
+        emu.set_button(0, 0, tactics && f >= 48 && f % 24 === 12);
+      }
       emu.step_frame();
       const audio = emu.drain_audio();
       assert.equal(audio.length % 2, 0);
@@ -111,6 +122,13 @@ for (const game of manifest.games) {
             await writeFile(resolve(site, 'showcase/iron_meridian.png'), pngFrame(frame, emu.frame_width(), emu.frame_height()));
           }
         }
+        if (expanded && f >= 59) {
+          expansionFrames.add(createHash('sha256').update(frame.subarray(8 * 256 * 4, 210 * 256 * 4)).digest('hex'));
+          if (game.mapper === 'lorom' && f === 119) {
+            await mkdir(resolve(site, 'showcase'), { recursive: true });
+            await writeFile(resolve(site, 'showcase', game.file.replace(/\.sfc$/, '.png')), pngFrame(frame, emu.frame_width(), emu.frame_height()));
+          }
+        }
         if (game.genre === 'mode7-racer' && f >= 59) {
           // Exclude HUD and the car; prove the native road actually moves.
           roadFrames.add(createHash('sha256').update(frame.subarray(80 * 256 * 4, 170 * 256 * 4)).digest('hex'));
@@ -125,6 +143,7 @@ for (const game of manifest.games) {
       assert.ok(relayFrames.size >= 2, `${game.file}: static relay gameplay`);
       assert.ok(relayP2Hud > 25, `${game.file}: missing native P2 HUD (gold pixels=${relayP2Hud})`);
     }
+    if (expanded) assert.ok(expansionFrames.size >= 2, `${game.file}: static expansion gameplay`);
     assert.ok(audioSamples > 0 && peak > 0.001, `${game.file}: silent audio`);
     if (game.genre === 'run-and-gun') {
       // Exercise the cartridge's native Start pause, not the browser's

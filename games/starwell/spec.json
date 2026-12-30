@@ -1,0 +1,42 @@
+{
+  "title": "STARWELL TRAVELERS",
+  "genre": "jrpg",
+  "theme": "sanctuary",
+  "player": {
+    "sprite": "knight",
+    "abilities": [
+      "move_8way",
+      "party_turns",
+      "strike",
+      "guard",
+      "mend"
+    ]
+  },
+  "enemies": [
+    "slime",
+    "guard"
+  ],
+  "collectibles": [
+    "gem"
+  ],
+  "levels": 1,
+  "screens": 2,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 7,
+  "room_cols": 1,
+  "story_line": "Restore the Starwell together",
+  "ending_text": "The Starwell shines again.",
+  "stage_overrides": [
+    {
+      "stage": 1,
+      "enemy_hp": 3,
+      "pickup_goal": 1
+    }
+  ],
+  "rules": {
+    "player_hp": 5,
+    "player_mp": 6,
+    "magic_cost": 1
+  }
+}

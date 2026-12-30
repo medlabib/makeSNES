@@ -16,6 +16,11 @@ GENRES = {
     "mode7-racer": "Mode 7 time attack",
     "action-rpg": "Action-RPG",
     "run-and-gun": "Vertical run-and-gun · 1–2 players",
+    "jrpg": "Turn-based party RPG",
+    "tactics": "Grid tactics",
+    "fighting": "CPU fighting arena",
+    "beat-em-up": "Scrolling belt brawler",
+    "sports": "Goal-scoring time attack",
 }
 MAPPERS = {"lorom": "LoROM $30", "hirom": "HiROM $31"}
 

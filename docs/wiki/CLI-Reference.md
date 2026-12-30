@@ -32,7 +32,7 @@ makesnes build (--idea <TEXT> | --spec <PATH>) \
 Run static header/checksum/vector/CRT checks and (when Mesen 2.1.1 is installed) live runtime verification on an existing `.sfc` ROM.
 
 ```bash
-makesnes validate <ROM> [--dbg <PATH>] [--genre <platformer|action-rpg|shmup|mode7-racer>] \
+makesnes validate <ROM> [--dbg <PATH>] [--genre <native-genre>] \
   [--strict] [--replay <PATH>] [--screenshot <PATH>] [--report <PATH>] [--commit <SHA>]
 ```
 
@@ -42,7 +42,7 @@ Capture a PNG screenshot or animated GIF via headless Mesen 2.1.1.
 
 ```bash
 makesnes preview <ROM> -o|--output <PATH> \
-  [--format <png|gif>] [--genre <platformer|action-rpg|shmup|mode7-racer>] \
+  [--format <png|gif>] [--genre <native-genre>] \
   [--replay <PATH>] [--frames <1..24>]
 ```
 
@@ -76,7 +76,7 @@ makesnes story (--spec <PATH> | --wrap <TEXT>)
 Generate deterministic 14-row SNES ASCII campaign levels separated by `---`.
 
 ```bash
-makesnes level [--genre <platformer|action-rpg|shmup|mode7-racer>] [--levels <1..16>] \
+makesnes level [--genre <native-genre>] [--levels <1..16>] \
   [--screens <2..8>] [--seed <U64>] [-o|--output <PATH>]
 ```
 
@@ -107,3 +107,5 @@ report; the raw gameplay peak and lag counter are retained. Replay assertions
 can target `max_rendered_logic_cycles`, `rendered_updates`, and
 `forced_blank_updates`. Timing requires the matching generated debug file.
 This is emulator timing evidence, not verification on physical hardware.
+
+Use `makesnes_capabilities` (MCP) or `makesnes plan --idea ... --genre ...` to discover and select the native profiles; see [GameSpec Reference](GameSpec-Reference.md).

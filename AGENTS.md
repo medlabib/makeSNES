@@ -2,7 +2,7 @@
 
 makeSNES (`makesnes`) compiles a one-line idea or `GameSpec` JSON into a deterministic, headerless **16-bit Super Nintendo (SNES / Super Famicom)** ROM (`.sfc`) via `ca65 --cpu 65816` / `ld65`, pure-Rust 4bpp/2bpp tile encoding, pure-Rust SPC700/BRR 8-voice audio, and live headless **Mesen 2.1.1** validation.
 
-- **Native Genres (`asm/*.s`)**: `platformer`, `action-rpg`, `shmup`, `mode7-racer`, `run-and-gun`
+- **Native Genres (`asm/*.s`)**: `platformer`, `action-rpg`, `shmup`, `mode7-racer`, `run-and-gun`, `jrpg`, `tactics`, `fighting`, `beat-em-up`, `sports`
 - **Mappers**: `lorom` (`$30` FastROM, 256 KB, up to 16 levels, 8 KB SRAM), `hirom` (`$31` FastROM, 512 KB, up to 32 levels, 8 KB SRAM)
 - **Video**: S-PPU Mode 7 affine/HDMA perspective racing and Mode 1 (`BG1` 4bpp playfield, `BG2` 4bpp scrolling parallax, `BG3` 2bpp high-priority HUD & translucent color-math dialog), HDMA Channel 7 per-scanline BGR555 sky gradients, hardware MOSAIC & INIDISP fades.
 - **Audio**: Pure-Rust Sony SPC700 assembler + BRR encoder + 6-channel S-DSP music (`lead`, `harm`, `pad`, `bass`, `arp`, `drum`) + 2 SFX voices + stereo echo/FIR reverb.
@@ -51,3 +51,9 @@ cargo test -q --locked
 - Implement exhaustive typed map/compiler/preview/smoke dispatch for new formats. Update schema and native feature descriptions only after real gameplay verification.
 - Use explicit `plan --genre <genre>` or `makesnes_plan.genre` to avoid ambiguous idea keywords.
 - Follow [the native engine extension contract](docs/NATIVE-ENGINE-CONTRACT.md) for WRAM/VRAM ownership, controller input, timing, mapper and replay acceptance.
+
+## Native P33–P35 vertical slices
+
+- Discover the exact controls, authored map constraints and replay metrics in `makesnes_capabilities.genre_contracts`. Consult `docs/JRPG.md`, `docs/TACTICS.md` and `docs/ARCADE.md` before authoring.
+- Single-room party battles, grid tactics, CPU duels, scrolling brawlers and keeper goal scoring are bounded native gameplay. Team sports, arbitrary uploaded mechanics and online multiplayer are not supported.
+- Keep candidate flags until the full hardware, coverage and browser acceptance gates pass.
