@@ -144,3 +144,11 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
   independent HiROM controller-only playback, including every objective,
   guardian and hardware budget. The verified timelines become committed goldens
   with separate reports for all four configurations.
+
+### P30 — Native arcade pause
+
+- Start edge freezes/resumes a native run from either participating controller;
+  game simulation stays frozen while NMI, input polling and SPC music continue.
+- Native centered pause caption and regression checking identical gameplay
+  samples on both mappers, including held/simultaneous Start and unused-port
+  behavior; WASM framebuffer pause/resume check in browser deployment.

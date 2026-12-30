@@ -2139,3 +2139,90 @@ fn iron_p29_expedition_record_and_replay() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn run_gun_p30_native_pause_freezes_both_players() {
+    use makesnes::validate::{self, ReplayInput, ReplaySample, ReplaySpec};
+    let mut spec: spec::GameSpec = serde_json::from_str(include_str!("../games/iron_meridian/spec.json")).unwrap();
+    let maps = level::parse_ascii_levels(include_str!("../games/iron_meridian/levels.txt"), &spec.genre).unwrap();
+    let dir = makesnes::make_private_temp_dir("ms_iron_pause").unwrap();
+    let input = |start, end, buttons: &[&str]| ReplayInput {
+        start, end, buttons: buttons.iter().map(|s| (*s).to_string()).collect(),
+    };
+    for mapper in ["lorom", "hirom"] {
+        spec.mapper = mapper.into();
+        let built = build::build_rom(&spec, Some(&maps), None, None, None).unwrap();
+        let rom = dir.join(format!("pause-{mapper}.sfc"));
+        fs::write(&rom, &built.rom).unwrap();
+        for coop in [false,true] {
+            let mut p1 = vec![input(35,79,&["a","up"])];
+            let mut p2 = Vec::new();
+            if coop {
+                p2.push(input(24,28,&["start"]));
+                p2.push(input(35,79,&["a","up"]));
+                p2.push(input(80,93,&["start","a","up"]));
+                p1.push(input(80,131,&["a","up"]));
+                p2.push(input(94,177,&["a","up"]));
+            } else {
+                p1.insert(0,input(24,28,&["start"]));
+                // The unused second port must not pause a solo run.
+                p2.push(input(60,67,&["start"]));
+                p1.push(input(80,93,&["start","a","up"]));
+                p1.push(input(94,131,&["a","up"]));
+            }
+            p1.push(input(132,140,&["start"]));
+            p1.push(input(141,177,&["a","up"]));
+            if coop {
+                // Both ports at once are a single pause edge. P2 can resume
+                // the shared game even though P1 also initiated the pause.
+                p1.push(input(178,188,&["start"]));
+                p2.push(input(178,188,&["start"]));
+                p1.push(input(189,230,&["a","up"]));
+                p2.push(input(189,209,&["a","up"]));
+                p2.push(input(210,216,&["start"]));
+                p2.push(input(217,230,&["a","up"]));
+            } else {
+                p1.push(input(178,230,&["a","up"]));
+            }
+            let replay = ReplaySpec { frames: 240, inputs: p1, inputs_p2: p2, sample_every: 1, assertions: vec![] };
+            let (m,samples,_) = validate::run_replay(&rom, Some(&built.dbg), &replay, None).unwrap();
+            assert!(samples.iter().filter(|s| (64..=75).contains(&s.frame)).all(|s| s.state==1 && s.coop==u8::from(coop)));
+            let frozen = |start,end| {
+                let section: Vec<_> = samples.iter().filter(|s| (start..=end).contains(&s.frame)).collect();
+                assert_eq!(section.len(), (end-start+1) as usize);
+                assert!(section.iter().all(|s| s.state==5));
+                let normalize = |s: &ReplaySample| {
+                    let mut v=s.clone();
+                    // Emulator frame index and asynchronous SPC music continue;
+                    // every CPU gameplay observation must remain identical.
+                    v.frame=0;
+                    v.spc_hb=0;
+                    v.spc_kon=0;
+                    v
+                };
+                let first=normalize(section[0]);
+                assert!(section.iter().all(|s| normalize(s)==first), "{mapper}/{coop}: gameplay advanced while paused");
+            };
+            frozen(85,125);
+            let before = samples.iter().find(|s| s.frame==125).unwrap();
+            let resumed = samples.iter().find(|s| s.frame==175).unwrap();
+            assert_eq!(resumed.state, 1);
+            assert!(resumed.p1_shots != before.p1_shots || resumed.vertical_camera != before.vertical_camera);
+            if coop {
+                frozen(184,205);
+                let again = samples.iter().find(|s| s.frame==205).unwrap();
+                let after = samples.iter().find(|s| s.frame==235).unwrap();
+                assert_eq!(after.state,1);
+                assert!(after.p2_shots != again.p2_shots || after.vertical_camera != again.vertical_camera);
+            }
+            assert_eq!(m.reached_state,1);
+            assert_eq!(m.lag_total,0);
+            assert!(m.timing_instrumented);
+            assert!((1..=validate::MAX_NTSC_LOGIC_CYCLES).contains(&m.max_rendered_logic_cycles));
+            assert!(m.max_nmi_cycles>0 && m.max_nmi_cycles+validate::NMI_EDGE_ALLOWANCE<=validate::MAX_NTSC_NMI_CYCLES);
+            assert!(m.max_scanline_sprites<=32 && m.max_scanline_tiles<=34);
+            assert!(m.spc_heartbeat_changes>0 && m.spc_kon_count>0);
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -54,6 +54,7 @@ rg_veteran   = $E2 ; selected on the native title; shared difficulty
 rg_hp_cap    = $E3 ; computed on start/continue; applied to both players
 rg_flux      = $E4 ; shared unlock: first relay core or second zone
 rg_flux_drawn = $E5 ; HUD cache, reset during each stage upload
+RG_PAUSED    = 5 ; cartridge-local state; title/play/victory IDs unchanged
 ; Dedicated six-slot projectile pool (4 friendly, 2 hostile); each is 8x8.
 RG_PROJS     = 6
 rg_proj_act  = $0F00
@@ -87,6 +88,10 @@ frame_logic_start:
     cmp #ST_TITLE
     bne :+
     jmp @title
+:
+    cmp #RG_PAUSED
+    bne :+
+    jmp @pause_wait
 :
     cmp #ST_WIN
     bne :+
@@ -201,7 +206,31 @@ frame_logic_start:
     stz shots_fired
     jsr rg_start_stage
     jmp main_loop
+@pause_wait:
+    ; NMI keeps polling controllers and uploading the frozen screen. Offset
+    ; its frame increment so gameplay animation/attack cadence does not advance.
+    dec frame
+    jsr rg_pause_pressed
+    bcs :+
+    jmp main_loop
+:
+    lda #ST_PLAY
+    sta state
+    ldx #.loword(RG_PAUSE_CLEAR)
+    lda #13
+    jsr rg_center
+    jmp main_loop
 @play:
+    jsr rg_pause_pressed
+    bcc @update
+    dec frame
+    lda #RG_PAUSED
+    sta state
+    ldx #.loword(RG_PAUSE_MSG)
+    lda #13
+    jsr rg_center
+    jmp main_loop
+@update:
     jsr rg_players
     jsr rg_collect
     jsr rg_scroll
@@ -236,6 +265,24 @@ frame_logic_start:
     sta rg_win_pending
     jsr spc_play_song
     jmp main_loop
+
+; Start is edge-triggered. Either participating controller may toggle the
+; shared pause, but an unused P2 port cannot pause a solo cartridge.
+rg_pause_pressed:
+    lda joy1_new+1
+    and #$10
+    bne @pressed
+    lda rg_coop
+    beq @none
+    lda joy2_new+1
+    and #$10
+    bne @pressed
+@none:
+    clc
+    rts
+@pressed:
+    sec
+    rts
 
 ; Present the ending on the following rendered frame. It must not compete
 ; with the final combat frame's collision, scroll, HUD and OAM work.
@@ -291,6 +338,9 @@ rg_title:
     jsr rg_mode_caption
     ldx #.loword(RG_STRAFE)
     lda #24
+    jsr rg_center
+    ldx #.loword(RG_PAUSE_HINT)
+    lda #26
     jmp rg_center
 
 ; Labels have identical widths so toggling leaves no stale tile.
@@ -2437,6 +2487,9 @@ RG_CONTINUE: .byte "B: CONTINUE SAVE",0
 RG_STANDARD: .byte "SELECT: STANDARD",0
 RG_VETERAN: .byte "SELECT: VETERAN ",0
 RG_STRAFE: .byte "L/R AIM   CORE UNLOCKS F",0
+RG_PAUSE_HINT: .byte "START: PAUSE IN GAME",0
+RG_PAUSE_MSG: .byte "PAUSED - START TO RESUME",0
+RG_PAUSE_CLEAR: .byte "                        ",0
 RG_VETERAN_HUD: .byte "VETERAN",0
 RG_VICTORY: .byte "RELAY SECURED - START: TITLE",0
 RG_OVER: .byte "SIGNAL LOST - START: TITLE",0

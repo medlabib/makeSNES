@@ -126,6 +126,35 @@ for (const game of manifest.games) {
       assert.ok(relayP2Hud > 25, `${game.file}: missing native P2 HUD (gold pixels=${relayP2Hud})`);
     }
     assert.ok(audioSamples > 0 && peak > 0.001, `${game.file}: silent audio`);
+    if (game.genre === 'run-and-gun') {
+      // Exercise the cartridge's native Start pause, not the browser's
+      // frame-loop pause: continue clocking the WASM console throughout.
+      const step = n => {
+        for (let i = 0; i < n; i++) { emu.step_frame(); emu.drain_audio(); }
+      };
+      const hash = () => createHash('sha256').update(
+        new Uint8Array(wasm.memory.buffer, emu.frame_ptr(), emu.frame_len())
+      ).digest('hex');
+      emu.clear_buttons();
+      step(3);
+      emu.set_button(1, 3, true);
+      step(5);
+      emu.clear_buttons();
+      step(3);
+      const pausedFrame = hash();
+      for (const player of [0,1]) {
+        emu.set_button(player, 4, true);
+        emu.set_button(player, 8, true);
+      }
+      step(12);
+      assert.equal(hash(), pausedFrame, `${game.file}: native pause did not freeze the framebuffer`);
+      emu.clear_buttons();
+      emu.set_button(0, 3, true);
+      step(5);
+      emu.clear_buttons();
+      step(4);
+      assert.notEqual(hash(), pausedFrame, `${game.file}: native P1 Start did not resume the co-op pause`);
+    }
     emu.clear_buttons();
     emu.reset();
     emu.step_frame();

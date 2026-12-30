@@ -4,7 +4,7 @@ An original eight-zone, northbound arcade run-and-gun for the SNES, compiled ent
 
 ## Play
 
-Start on P1 for solo, or Start on P2 for simultaneous co-op. Both players move and aim with the D-pad, fire with A/X and cycle weapons with Y (Pulse, Twin, Lance, then Flux when unlocked). Hold either shoulder button (L/R) to keep the last aim while strafing. P2 has independent lives, health and weapons. Collect each zone's relay cores, defeat its guardian if present, and enter the extraction pad together. A lone survivor can continue. B on the title resumes from the saved stage checkpoint.
+Start on P1 for solo, or Start on P2 for simultaneous co-op. Both players move and aim with the D-pad, fire with A/X and cycle weapons with Y (Pulse, Twin, Lance, then Flux when unlocked). Hold either shoulder button (L/R) to keep the last aim while strafing. P2 has independent lives, health and weapons. Collect each zone's relay cores, defeat its guardian if present, and enter the extraction pad together. A lone survivor can continue. B on the title resumes from the saved stage checkpoint. During gameplay, Start pauses or resumes the native cartridge. Either participating controller can pause the shared co-op session; an unused P2 port cannot pause solo play. Music continues while gameplay, enemy cadence and projectiles are frozen.
 
 The browser supports two gamepads, P1 keyboard plus P2 numeric keypad (8/4/2/6 movement, 3 fire, 7 cycle, keypad Enter Start), or two separate touch controllers. Enable **2P** and press START on the P2 pad.
 

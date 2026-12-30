@@ -90,6 +90,8 @@ jobs:
         run: cargo build --locked --release
       - name: Verify P28 native combat, extended route and Veteran co-op
         run: cargo test --locked --test integration run_gun_p28_ -- --test-threads=1
+      - name: Verify native Start pause on both mappers
+        run: cargo test --locked --test integration run_gun_p30_native_pause_freezes_both_players -- --exact
       - name: Verify all four Iron Meridian Expedition recordings
         run: cargo test --locked --test integration iron_p29_expedition_record_and_replay -- --exact --nocapture
       - name: Build and verify showcase ROMs

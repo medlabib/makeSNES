@@ -153,3 +153,12 @@ longer missions; generated seed sweeps retain their 7,200-frame cap.
 Publication requires native Standard/Veteran solo and co-op verification.
 All four input timelines and corresponding reports are independently checked
 on both LoROM and HiROM; no replay rewrites happen during normal CI.
+
+## P30: Native arcade pause
+
+A Start edge pauses the cartridge, not just the browser. Both co-op controllers
+can resume a shared pause; the unused port cannot interrupt solo play. The
+65C816 game loop preserves character/enemy/projectile state and the simulation
+frame counter, while NMI still polls the controllers and displays the pause
+caption. SPC music continues. The emulator and browser regressions advance
+real frames while verifying unchanged gameplay and a frozen framebuffer.
