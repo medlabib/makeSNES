@@ -187,8 +187,8 @@ impl GameSpec {
             }
         }
         if let Some(rc) = self.room_cols {
-            if !matches!(self.genre.as_str(), "action-rpg" | "jrpg") {
-                return Err("room_cols requires genre 'action-rpg' or 'jrpg'".into());
+            if !matches!(self.genre.as_str(), "action-rpg" | "jrpg" | "tactics") {
+                return Err("room_cols requires genre 'action-rpg', 'jrpg' or 'tactics'".into());
             }
             if !(1..=4).contains(&rc) {
                 return Err("room_cols must be 1..=4".into());
@@ -242,6 +242,8 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         .iter().any(|k| lower.contains(k))
     {
         "shmup"
+    } else if ["grid tactics", "tactics", "tactical rpg"].iter().any(|k| lower.contains(k)) {
+        "tactics"
     } else if ["jrpg", "turn-based rpg", "turn based rpg"].iter().any(|k| lower.contains(k)) {
         "jrpg"
     } else if ["rpg", "zelda", "dungeon", "relic", "quest", "crown", "sword", "temple", "castle", "realm", "adventure"]
@@ -318,6 +320,7 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
     let (enemies, collectible, room_cols) = match engine.map_layout {
         MapLayout::Mode7Track => (vec![], "crystal", None),
         MapLayout::VerticalRunGun => (vec!["relay_pursuer".into(), "relay_sentry".into()], "crystal", None),
+        MapLayout::TacticsGrid => (vec!["slime".into(), "guard".into()], "gem", Some(1)),
         MapLayout::TurnBasedRoom => (vec!["slime".into(), "guard".into()], "gem", Some(1)),
         MapLayout::RoomGrid => (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2)),
         MapLayout::ShmupGrid => (vec!["drone".into(), "skimmer".into()], "crystal", None),
@@ -330,6 +333,14 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         story.story_line = "Restore the relay network".into();
         story.npc_text = "D-pad moves. A/X fires. Y selects weapons. P2 Start deploys together.".into();
         story.ending_text = "The relay is secure.".into();
+        story.dialogues.clear();
+        story.cutscenes.clear();
+        story.endings.clear();
+    }
+    if genre == "tactics" {
+        story.story_line = "Retake the Ember Watch".into();
+        story.npc_text = "D-pad steps one tile (two moves each turn). A strikes facing enemy. B ends turn.".into();
+        story.ending_text = "The watch is safe.".into();
         story.dialogues.clear();
         story.cutscenes.clear();
         story.endings.clear();
@@ -359,6 +370,7 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
             abilities: match engine.map_layout {
                 MapLayout::Mode7Track => vec!["accelerate".into(), "brake".into(), "steer".into()],
                 MapLayout::VerticalRunGun => vec!["move_8way".into(), "shoot".into(), "weapon_cycle".into(), "coop".into()],
+                MapLayout::TacticsGrid => vec!["grid_move".into(), "adjacent_strike".into(), "end_turn".into()],
                 MapLayout::TurnBasedRoom => vec!["move_8way".into(), "party_turns".into(), "strike".into(), "guard".into(), "mend".into()],
                 MapLayout::RoomGrid => vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()],
                 MapLayout::ShmupGrid => vec!["flight".into(), "shoot".into()],
@@ -367,8 +379,8 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         },
         enemies,
         collectibles: if matches!(genre, "mode7-racer" | "run-and-gun") { vec![] } else { vec![collectible.into()] },
-        levels: if matches!(genre, "jrpg" | "run-and-gun") { 2 } else { 3 },
-        screens: if matches!(genre, "jrpg" | "run-and-gun") { 2 } else { 4 },
+        levels: if matches!(genre, "jrpg" | "tactics" | "run-and-gun") { 2 } else { 3 },
+        screens: if matches!(genre, "jrpg" | "tactics" | "run-and-gun") { 2 } else { 4 },
         mapper: "lorom".into(),
         sram: true,
         seed,
@@ -389,7 +401,7 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         dialogues: story.dialogues,
         cutscenes: story.cutscenes,
         endings: story.endings,
-        rules: Some(crate::rules::GameRules::default()),
+        rules: Some(if genre == "tactics" { crate::rules::GameRules { player_hp: Some(8), ..Default::default() } } else { crate::rules::GameRules::default() }),
         mechanics: procedural.then(|| crate::mechanics::Mechanics {
             progression: Some(true),
             enemy_combat: Some(crate::mechanics::EnemyCombat { windup_ticks: 24, recovery_ticks: 48, stagger_ticks: 12 }),

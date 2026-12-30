@@ -183,9 +183,14 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
   healing, victory and the unchanged timing limits.
 - Candidate status remains until strict CI and the P31 hash gate pass.
 
+### P34 — Grid tactics (candidate; CI acceptance required)
+
+- Ember Watch: two moves and one directed attack per player turn, explicit end turn,
+  paced opponent movement/attack phase, grid collision, HP/lives and gated exit.
+- Reuse bounded room topology and native rendering, but no real-time combat or
+  pixel movement. Both-mapper replay records turn, move, strike, damage and victory.
+
 ### Next: native gameplay expansion (planned)
-- **P34 — Grid tactics vertical slice:** tile movement, turn order, bounded
-  opponents and objectives; share verified turn/state primitives where possible.
 - **P35 — New arcade families:** prototype combat arenas and belt scrolling,
   then sports; retain native frames, input-driven evidence and both mappers.
 

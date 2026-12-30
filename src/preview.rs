@@ -32,6 +32,7 @@ pub fn capture_preview(
     } else {
         match engine.map_layout {
             MapLayout::VerticalRunGun => "  if f >= 22 and f <= 26 then inp.start = true end\n  if f >= 35 and f <= 210 then inp.up = true; inp.a = true end\n".into(),
+            MapLayout::TacticsGrid => "  if f >= 22 and f <= 26 then inp.start = true end\n  if f >= 48 and f <= 210 then if f % 24 == 0 then inp.right = true elseif f % 24 == 6 then inp.a = true elseif f % 24 == 12 then inp.b = true end end\n".into(),
             MapLayout::TurnBasedRoom => "  if f >= 22 and f <= 26 then inp.start = true end\n  if f >= 45 and f <= 210 then inp.right = true; if f % 8 == 0 then inp.a = true end end\n".into(),
             MapLayout::RoomGrid => "  if f >= 22 and f <= 26 then inp.start = true end\n  if f >= 42 and f <= 46 then inp.a = true end\n  if f >= 58 and f <= 95 then inp.right = true end\n  if f >= 100 and f <= 135 then inp.down = true end\n  if f >= 140 and f <= 165 then inp.a = true end\n  if f >= 170 and f <= 200 then inp.left = true end\n".into(),
             MapLayout::Mode7Track => "  if f >= 22 and f <= 50 then inp.start = true end\n  if f >= 54 and f <= 210 then inp.a = true end\n  if f >= 65 and f <= 80 then inp.right = true end\n  if f >= 100 and f <= 112 then inp.left = true end\n".into(),

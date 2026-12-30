@@ -110,7 +110,7 @@ impl Level {
                         art::MT_DECOR_BUSH => 'b',
                         art::MT_WATER => '~',
                         art::MT_DOOR => 'D',
-                        art::MT_CHEST => if matches!(genre, "action-rpg" | "jrpg") { 'C' } else { '?' },
+                        art::MT_CHEST => if matches!(genre, "action-rpg" | "jrpg" | "tactics") { 'C' } else { '?' },
                         art::MT_TREE => if genre == "run-and-gun" { 't' } else { 'T' },
                         art::MT_SWITCH => 'S',
                         art::MT_RUNE => 'R',
@@ -168,7 +168,7 @@ pub fn parse_ascii_levels(text: &str, genre: &str) -> Result<Vec<Level>, String>
         let mut exit = None;
         let mut entities = Vec::new();
         let mut has_boss = false;
-        let rpg = matches!(genre, "action-rpg" | "jrpg");
+        let rpg = matches!(genre, "action-rpg" | "jrpg" | "tactics");
 
         for (y, line) in lines.iter().enumerate() {
             if line.len() != width {
@@ -306,6 +306,7 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
     match layout {
         MapLayout::Mode7Track => crate::race::generate(stage_idx, screens, seed),
         MapLayout::VerticalRunGun => crate::run_gun::generate(stage_idx, screens, seed),
+        MapLayout::TacticsGrid => crate::tactics::generate(stage_idx, seed),
         MapLayout::TurnBasedRoom => crate::jrpg::generate(stage_idx, total_stages, seed),
         MapLayout::RoomGrid => {
             // One to four horizontally connected 16x14 rooms.
@@ -615,6 +616,12 @@ pub fn lint_levels_with_goals(levels: &[Level], genre: &str, goals: &[u8]) -> Ve
     let mut issues = Vec::new();
     for (i, lvl) in levels.iter().enumerate() {
         let num = i + 1;
+        if genre == "tactics" {
+            if let Err(message) = crate::tactics::validate_map(lvl, goals.get(i).copied().unwrap_or(0)) {
+                issues.push(LevelIssue { level: num, severity: "error".into(), message });
+            }
+            continue;
+        }
         if genre == "jrpg" {
             if let Err(message) = crate::jrpg::validate_map(lvl, goals.get(i).copied().unwrap_or(0)) {
                 issues.push(LevelIssue { level: num, severity: "error".into(), message });

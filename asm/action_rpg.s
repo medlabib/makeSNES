@@ -14,6 +14,9 @@
 BOSS_RPG = 1
 .include "boss_runtime.inc"
 .include "enemy_runtime.inc"
+.if CFG_TACTICS
+.include "tactics_runtime.inc"
+.endif
 .if CFG_JRPG
 .include "jrpg_runtime.inc"
 .endif
@@ -102,6 +105,8 @@ do_title:
     stz dialog_open
 .if CFG_JRPG
     jsr jrpg_reset_campaign
+.elseif CFG_TACTICS
+    jsr tactics_reset_campaign
 .endif
     lda #1
     jsr spc_play_sfx
@@ -323,6 +328,8 @@ start_stage:
     jsr load_stage
 .if CFG_JRPG
     jsr jrpg_stage_init
+.elseif CFG_TACTICS
+    jsr tactics_stage_init
 .endif
     jsr draw_play_hud
     lda cur_level
@@ -430,6 +437,19 @@ do_play:
     cmp #ST_PLAY
     bne @render
     jsr jrpg_field_hud
+.elseif CFG_TACTICS
+    jsr tactics_tick
+    lda state
+    cmp #ST_PLAY
+    bne @render
+    lda tac_phase
+    bne :+
+    jsr check_room_tiles
+:
+    lda state
+    cmp #ST_PLAY
+    bne @render
+    jsr tactics_hud
 .else
     jsr update_player_rpg
     jsr update_projectiles
@@ -1140,6 +1160,9 @@ check_room_tiles:
 .endif
 .if CFG_JRPG
     lda jrpg_remaining
+    bne @done
+.elseif CFG_TACTICS
+    lda tac_remaining
     bne @done
 .endif
     lda lvl_has_boss
@@ -1994,6 +2017,9 @@ draw_play_hud:
 .if CFG_JRPG
     jsr bg3_clear
     jmp jrpg_field_hud
+.elseif CFG_TACTICS
+    jsr bg3_clear
+    jmp tactics_hud
 .else
     jsr bg3_clear
     lda #1

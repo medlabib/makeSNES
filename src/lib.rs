@@ -22,6 +22,7 @@ pub mod spc;
 pub mod spec;
 pub mod stage;
 pub mod story;
+pub mod tactics;
 pub mod tile;
 pub mod validate;
 

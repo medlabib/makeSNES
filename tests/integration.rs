@@ -9,7 +9,7 @@ fn bin() -> Command {
 
 #[test]
 fn deterministic_double_build_and_both_mappers() {
-    for genre in ["platformer", "action-rpg", "jrpg", "shmup", "mode7-racer", "run-and-gun"] {
+    for genre in ["platformer", "action-rpg", "jrpg", "tactics", "shmup", "mode7-racer", "run-and-gun"] {
         for mapper in ["lorom", "hirom"] {
             let idea = format!("test {genre}");
             let mut sp = spec::plan_for_genre(&idea, Some(99), genre).unwrap();
@@ -21,7 +21,7 @@ fn deterministic_double_build_and_both_mappers() {
             let expected_source = Path::new(env!("CARGO_MANIFEST_DIR")).join(engine.runtime_entry);
             assert_eq!(fs::read(source.join("game.s")).unwrap(), fs::read(expected_source).unwrap());
             let cfg = fs::read_to_string(source.join("config.inc")).unwrap();
-            for (flag, enabled) in [("CFG_JRPG", genre == "jrpg"), ("CFG_RUN_GUN", genre == "run-and-gun"), ("CFG_RACER", genre == "mode7-racer"), ("CFG_SHMUP", genre == "shmup")] {
+            for (flag, enabled) in [("CFG_TACTICS", genre == "tactics"), ("CFG_JRPG", genre == "jrpg"), ("CFG_RUN_GUN", genre == "run-and-gun"), ("CFG_RACER", genre == "mode7-racer"), ("CFG_SHMUP", genre == "shmup")] {
                 let expected = format!("{flag} = {}", u8::from(enabled));
                 assert!(cfg.lines().any(|line| line == expected));
             }
@@ -2258,7 +2258,7 @@ fn mcp_original_inline_campaign_preflight_and_build() {
     assert_eq!(profiles.len(), schema_genres.len());
     assert!(profiles.iter().all(|profile| schema_genres.contains(&profile["genre"])));
     assert_eq!(caps["level_rows"], 14);
-    assert!(caps["not_native"].as_array().unwrap().contains(&json!("grid tactics")));
+    assert!(caps["not_native"].as_array().unwrap().contains(&json!("fighting")));
     assert_eq!(caps["schemas"].as_object().unwrap().len(), 6);
 
     // A deliberately authored original one-stage courier mission, not a generated preset map.
@@ -2342,8 +2342,8 @@ fn native_engine_catalog_and_explicit_planning_contract() {
         layouts.push(native.map_layout);
         assert_eq!(level::max_width_for_genre(native.genre), native.max_width());
         assert_eq!(native.ppu_mode, if native.map_layout == MapLayout::Mode7Track { 7 } else { 1 });
-        assert_eq!(native.stage_limit("lorom"), if matches!(native.genre, "run-and-gun" | "jrpg") { 8 } else { 16 });
-        assert_eq!(native.stage_limit("hirom"), if matches!(native.genre, "run-and-gun" | "jrpg") { 8 } else { 32 });
+        assert_eq!(native.stage_limit("lorom"), if matches!(native.genre, "run-and-gun" | "jrpg" | "tactics") { 8 } else { 16 });
+        assert_eq!(native.stage_limit("hirom"), if matches!(native.genre, "run-and-gun" | "jrpg" | "tactics") { 8 } else { 32 });
         assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join(native.runtime_entry).is_file());
         // "racing" would select the racer in the legacy keyword planner.
         let idea = "glacier racing courier";
@@ -2354,9 +2354,9 @@ fn native_engine_catalog_and_explicit_planning_contract() {
         assert_eq!(planned, serde_json::to_value(&sp).unwrap());
     }
     assert_eq!(spec::plan_from_idea("glacier racing courier", Some(32)).genre, "mode7-racer");
-    assert!(engine::find("tactics").is_none());
-    assert_eq!(level::max_width_for_genre("tactics"), level::MAX_LEVEL_WIDTH);
-    let error = call("makesnes_plan", json!({"idea":"tactics","genre":"tactics"}));
+    assert!(engine::find("unknown-tactics").is_none());
+    assert_eq!(level::max_width_for_genre("unknown-tactics"), level::MAX_LEVEL_WIDTH);
+    let error = call("makesnes_plan", json!({"idea":"tactics","genre":"unknown-tactics"}));
     assert_eq!(error["isError"], true);
     assert!(error["content"][0]["text"].as_str().unwrap().contains("unknown genre"));
     let error = call("makesnes_plan", json!({"idea":"tactics","genre":42}));
@@ -2368,7 +2368,7 @@ fn native_engine_catalog_and_explicit_planning_contract() {
     let sp: spec::GameSpec = serde_json::from_slice(&cli.stdout).unwrap();
     assert_eq!(sp.genre, "action-rpg");
     sp.validate().unwrap();
-    assert!(!bin().args(["plan","--idea","test","--genre","tactics"]).status().unwrap().success());
+    assert!(!bin().args(["plan","--idea","test","--genre","unknown-tactics"]).status().unwrap().success());
     // Explicit engine choice also supplies compatible assets and rules for CLI builds.
     let rom = root.join("native.sfc");
     let build = bin().args(["build","--idea","glacier racing courier","--genre","run-and-gun","-o"]).arg(&rom).output().unwrap();
@@ -2427,7 +2427,7 @@ fn jrpg_native_party_replay_on_both_mappers() {
         input(154,154,&["a"]), input(162,600,&["right"])];
     inputs.extend((168..600).step_by(8).map(|f| input(f,f,&["a"])));
     let replay = ReplaySpec { frames: 620, inputs, inputs_p2: vec![], sample_every: 1,
-        assertions: [("reached_state",3),("final_level",1),("jrpg_turns",12),("jrpg_wins",2),
+        assertions: [("reached_state",3),("jrpg_turns",12),("jrpg_wins",2),
             ("jrpg_ally_turns",1),("jrpg_enemy_turns",1),("jrpg_guard_actions",1),("jrpg_mend_actions",1)]
             .into_iter().map(|(metric,min)| ReplayAssertion { metric: metric.into(), min: Some(min), max: None, eq: None }).collect()
     };
@@ -2438,6 +2438,7 @@ fn jrpg_native_party_replay_on_both_mappers() {
         fs::write(&rom,&built.rom).unwrap();
         let (m,samples,assertions) = validate::run_replay(&rom,Some(&built.dbg),&replay,None).unwrap();
         assert!(assertions.iter().all(|a| a.passed), "{mapper}: {assertions:?}");
+        assert_eq!(m.final_level, 0, "the shared victory screen resets the campaign index");
         let idle: Vec<_> = samples.iter().filter(|s| (68..=79).contains(&s.frame)).collect();
         assert!(idle.iter().all(|s| s.jrpg_active == 1 && s.jrpg_actor == 0 &&
             s.jrpg_turns == 0 && s.jrpg_enemy_turns == 0 && s.px == idle[0].px));
@@ -2496,5 +2497,72 @@ fn jrpg_map_and_spec_preflight() {
     for y in 2..=12 { malformed.set(6,y,art::MT_GROUND_TOP); }
     assert!(jrpg::validate_map(&malformed,0).is_err());
     assert!(jrpg::validate_map(&map,2).is_err());
+    assert!(build::build_rom(&sp,Some(&vec![map;9]),None,None,None).is_err());
+}
+
+#[test]
+fn tactics_native_grid_replay_both_mappers() {
+    use makesnes::{preview, tactics, validate::{self, ReplayAssertion, ReplayInput, ReplaySpec}};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../examples/ember-watch/spec.json")).unwrap();
+    let maps = level::parse_ascii_levels(include_str!("../examples/ember-watch/levels.txt"),"tactics").unwrap();
+    tactics::validate_map(&maps[0],1).unwrap();
+    let dir = makesnes::make_private_temp_dir("ms_tactics").unwrap();
+    let input = |start,end,button: &str| ReplayInput {start,end,buttons: vec![button.into()]};
+    let mut inputs = vec![input(22,26,"start")];
+    for (f,b) in [(48,"right"),(52,"right"),(56,"a"),(60,"b"),
+        (90,"right"),(94,"right"),(98,"a"),(102,"b"),(144,"b"),
+        (176,"a"),(180,"right"),(184,"right"),(188,"b")] {
+        inputs.push(input(f,f,b));
+    }
+    for f in (220..400).step_by(32) {
+        inputs.extend([input(f,f,"right"),input(f+4,f+4,"right"),input(f+8,f+8,"b")]);
+    }
+    let rp = ReplaySpec {frames: 420,inputs,inputs_p2:vec![],sample_every:1,
+        assertions: [("reached_state",3),("tactics_turns",3),("tactics_enemy_moves",2),
+            ("tactics_enemy_hits",1),("tactics_kills",2),("tactics_steps",10),("tactics_strikes",2)]
+            .into_iter().map(|(metric,min)| ReplayAssertion {metric:metric.into(),min:Some(min),max:None,eq:None}).collect()};
+    for mapper in ["lorom","hirom"] {
+        sp.mapper = mapper.into();
+        let built = build::build_rom(&sp,Some(&maps),None,None,None).unwrap();
+        let rom = dir.join(format!("{mapper}.sfc")); fs::write(&rom,&built.rom).unwrap();
+        let (m,s,a) = validate::run_replay(&rom,Some(&built.dbg),&rp,None).unwrap();
+        assert!(a.iter().all(|v| v.passed),"{mapper}: {a:?}");
+        assert_eq!(m.final_level,0,"the shared victory screen resets the campaign index");
+        assert!(s.iter().filter(|v| v.state == 1).all(|v| v.px % 16 == 0 && v.py % 16 == 0 && v.tactics_moves <= 2 && v.tactics_attacks <= 1));
+        assert!(s.windows(2).filter(|w| w[0].state == 1 && w[1].state == 1 && w[0].tactics_phase == 1).all(|w| w[0].px == w[1].px && w[0].py == w[1].py));
+        assert_eq!(m.lag_total,0,"{m:?}");
+        assert!(m.timing_instrumented && m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        assert!(m.max_scanline_sprites <= 32 && m.max_scanline_tiles <= 34);
+        assert!(m.spc_heartbeat_changes > 0 && m.spc_kon_count > 0);
+        let report = validate::validate_rom(&rom,Some(&built.dbg),Some(&sp),"tactics",true,None,None,None).unwrap();
+        assert!(report.passed,"{mapper}: {:?}",report.checks);
+        if mapper == "lorom" {
+            let png = dir.join("tactics.png");
+            preview::capture_preview(&rom,&png,"png","tactics",None,1).unwrap();
+            assert!(png.is_file());
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn tactics_preflight_rejects_incompatible_maps_and_realtime_rules() {
+    use makesnes::{art, tactics};
+    let sp = spec::plan_for_genre("grid tactics",Some(1),"tactics").unwrap();
+    let map = tactics::generate(0,1);
+    assert!(level::lint_levels(std::slice::from_ref(&map),"tactics").is_empty());
+    let mut bad = sp.clone(); bad.room_cols = Some(3);
+    assert!(bad.validate().is_err());
+    bad = sp.clone(); bad.rules.as_mut().unwrap().speed_preset = Some("fast".into());
+    assert!(bad.validate().is_err());
+    let mut over = map.clone();
+    for x in 3..6 { over.entities.push(level::EntitySpawn{kind:level::ENT_WALKER,x,y:10}); }
+    assert!(tactics::validate_map(&over,0).is_err());
+    let mut blocked = map.clone();
+    blocked.set(5,7,art::MT_SPIKE);
+    assert!(tactics::validate_map(&blocked,0).is_err());
+    assert!(!level::lint_levels(std::slice::from_ref(&blocked),"tactics").is_empty());
+    assert!(build::build_rom(&sp,Some(&[blocked,map.clone()]),None,None,None).is_err());
     assert!(build::build_rom(&sp,Some(&vec![map;9]),None,None,None).is_err());
 }

@@ -1247,7 +1247,7 @@ pub fn pack_assets_for_genre(
 
     let (bg2_chr, bg2_map) = overrides
         .and_then(|o| o.parallax.clone())
-        .unwrap_or_else(|| if genre == "run-and-gun" { build_bg2_run_gun_floor() } else if matches!(genre, "action-rpg" | "jrpg") { build_bg2_rpg_floor() } else if genre == "shmup" { build_bg2_starfield() } else { build_bg2_parallax() });
+        .unwrap_or_else(|| if genre == "run-and-gun" { build_bg2_run_gun_floor() } else if matches!(genre, "action-rpg" | "jrpg" | "tactics") { build_bg2_rpg_floor() } else if genre == "shmup" { build_bg2_starfield() } else { build_bg2_parallax() });
     let bg3_chr = build_bg3_2bpp();
 
     // Pack OBJ 4bpp sprites into the canonical 16-tile-wide SNES hardware OAM sheet:

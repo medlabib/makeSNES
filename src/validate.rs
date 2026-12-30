@@ -135,6 +135,26 @@ pub struct ReplaySample {
     pub jrpg_mend_actions: u8,
     #[serde(default)]
     pub jrpg_ally_turns: u8,
+    #[serde(default)]
+    pub tactics_phase: u8,
+    #[serde(default)]
+    pub tactics_moves: u8,
+    #[serde(default)]
+    pub tactics_attacks: u8,
+    #[serde(default)]
+    pub tactics_remaining: u8,
+    #[serde(default)]
+    pub tactics_turns: u8,
+    #[serde(default)]
+    pub tactics_enemy_moves: u8,
+    #[serde(default)]
+    pub tactics_enemy_hits: u8,
+    #[serde(default)]
+    pub tactics_kills: u8,
+    #[serde(default)]
+    pub tactics_steps: u8,
+    #[serde(default)]
+    pub tactics_strikes: u8,
     pub enemy_projectiles: u8,
     pub tile_patches_applied: u8,
     pub patch_vram_tile: u16,
@@ -531,6 +551,9 @@ fn generate_smoke_lua(syms: &BTreeMap<String, u32>, layout: MapLayout, out_file:
   if f >= 45 and f <= 55 then inp.right = true end
   if f >= 60 and f <= 70 then inp.left = true end
   if f >= 80 and f <= 185 then inp.up = true; inp.a = true end"#,
+        MapLayout::TacticsGrid => r#"  if f >= 22 and f <= 26 then inp.start = true end
+  if f >= 48 and f <= 185 then if f % 24 == 0 then inp.right = true elseif f % 24 == 6 then inp.a = true elseif f % 24 == 12 then inp.b = true end end
+"#,
         MapLayout::TurnBasedRoom => r#"  if f >= 22 and f <= 26 then inp.start = true end
   if f >= 45 and f <= 185 then inp.right = true; if f % 8 == 0 then inp.a = true end end
 "#,
@@ -781,6 +804,7 @@ fn replay_inner(
 
     let vertical = syms.contains_key("rg_nmi_row");
     let jrpg = syms.contains_key("jrpg_battle_tick");
+    let tactics = syms.contains_key("tactics_tick");
     let target_f = replay.frames.clamp(1, MAX_REPLAY_FRAMES);
     let sample_ev = replay.sample_every;
     let shot_f = (target_f / 2).max(1);
@@ -843,6 +867,7 @@ emu.addEventCallback(function()
     local function boss_byte(a) return bg_mode == 1 and emu.read(a, emu.memType.snesWorkRam) or 0 end
     local function rg_byte(a) return {vertical} and emu.read(a, emu.memType.snesWorkRam) or 0 end
     local function jrpg_byte(a) return {jrpg} and emu.read(a, emu.memType.snesWorkRam) or 0 end
+    local function tactics_byte(a) return {tactics} and emu.read(a, emu.memType.snesWorkRam) or 0 end
     local vertical_camera, vertical_row_uploads, vertical_ring_tile=0,0,0
     if {vertical} then
       vertical_camera=emu.read(0x1A, emu.memType.snesWorkRam)+256*emu.read(0x1B, emu.memType.snesWorkRam)
@@ -857,7 +882,7 @@ emu.addEventCallback(function()
       local va=2*(0x4000+math.floor(col/16)*0x400+22*32+(col%16)*2)
       camera_floor_tile=emu.read(va, emu.memType.snesVideoRam)+256*emu.read(va+1, emu.memType.snesVideoRam)
     end
-    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"checkpoint_x":%d,"camera_floor_tile":%d,"vertical_camera":%d,"vertical_row_uploads":%d,"vertical_ring_tile":%d,"coop":%d,"p2_x":%d,"p2_y":%d,"p2_hp":%d,"p2_lives":%d,"p1_weapon":%d,"p2_weapon":%d,"p1_weapon_mask":%d,"p2_weapon_mask":%d,"p1_shots":%d,"p2_shots":%d,"p1_projectiles":%d,"p2_projectiles":%d,"run_gun_kills":%d,"run_gun_gate_wait":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d,"mp":%d,"relics":%d,"relic_goal":%d,"switch_on":%d,"sram_valid":%d,"story_flags0":%d,"shots_fired":%d,"lives":%d,"dialog_open":%d,"run_gun_veteran":%d,"run_gun_flux":%d,"p1_aim_x":%d,"p1_aim_y":%d,"p2_aim_x":%d,"p2_aim_y":%d,"jrpg_active":%d,"jrpg_choice":%d,"jrpg_actor":%d,"jrpg_ally_hp":%d,"jrpg_remaining":%d,"jrpg_turns":%d,"jrpg_enemy_turns":%d,"jrpg_wins":%d,"jrpg_guard_actions":%d,"jrpg_mend_actions":%d,"jrpg_ally_turns":%d}}',
+    table.insert(samples, string.format('{{"frame":%d,"state":%d,"level":%d,"room":%d,"px":%d,"py":%d,"cam_x":%d,"score":%d,"hp":%d,"keys":%d,"spc_hb":%d,"spc_kon":%d,"stage_items":%d,"stage_goal":%d,"stage_visual":%d,"cutscene_index":%d,"enemy_hp":%d,"first_enemy_kind":%d,"first_enemy_x":%d,"first_enemy_y":%d,"first_enemy_hp":%d,"first_enemy_action":%d,"first_enemy_action_ticks":%d,"player_invuln":%d,"checkpoint_x":%d,"camera_floor_tile":%d,"vertical_camera":%d,"vertical_row_uploads":%d,"vertical_ring_tile":%d,"coop":%d,"p2_x":%d,"p2_y":%d,"p2_hp":%d,"p2_lives":%d,"p1_weapon":%d,"p2_weapon":%d,"p1_weapon_mask":%d,"p2_weapon_mask":%d,"p1_shots":%d,"p2_shots":%d,"p1_projectiles":%d,"p2_projectiles":%d,"run_gun_kills":%d,"run_gun_gate_wait":%d,"enemy_projectiles":%d,"tile_patches_applied":%d,"patch_vram_tile":%d,"race_speed":%d,"race_time":%d,"race_offroad":%d,"race_boosts":%d,"race_map_tile":%d,"boss_hp":%d,"boss_phase":%d,"boss_phase_hp":%d,"boss_warning":%d,"boss_attack_clock":%d,"boss_attack_period":%d,"boss_shots":%d,"boss_attack_events":%d,"boss_phase_mask":%d,"enemy_diagonal_shots":%d,"mp":%d,"relics":%d,"relic_goal":%d,"switch_on":%d,"sram_valid":%d,"story_flags0":%d,"shots_fired":%d,"lives":%d,"dialog_open":%d,"run_gun_veteran":%d,"run_gun_flux":%d,"p1_aim_x":%d,"p1_aim_y":%d,"p2_aim_x":%d,"p2_aim_y":%d,"jrpg_active":%d,"jrpg_choice":%d,"jrpg_actor":%d,"jrpg_ally_hp":%d,"jrpg_remaining":%d,"jrpg_turns":%d,"jrpg_enemy_turns":%d,"jrpg_wins":%d,"jrpg_guard_actions":%d,"jrpg_mend_actions":%d,"jrpg_ally_turns":%d,"tactics_phase":%d,"tactics_moves":%d,"tactics_attacks":%d,"tactics_remaining":%d,"tactics_turns":%d,"tactics_enemy_moves":%d,"tactics_enemy_hits":%d,"tactics_kills":%d,"tactics_steps":%d,"tactics_strikes":%d}}',
       f, emu.read({st_a}, emu.memType.snesWorkRam), emu.read({lv_a}, emu.memType.snesWorkRam),
       emu.read({rm_a}, emu.memType.snesWorkRam),
       emu.read({px_a}, emu.memType.snesWorkRam) + emu.read({px_a}+1, emu.memType.snesWorkRam)*256,
@@ -875,7 +900,7 @@ emu.addEventCallback(function()
       emu.read(0x91, emu.memType.snesWorkRam)+256*emu.read(0x92, emu.memType.snesWorkRam),
       emu.read(0x93, emu.memType.snesWorkRam), emu.read(0x0A, emu.memType.snesWorkRam), race_map_tile,
       boss_byte(0x0E), boss_byte(0x7A), boss_byte(0x90), boss_byte(0x91),
-      boss_byte(0x7B), boss_byte(0x94), boss_byte(0x92), boss_byte(0x93), boss_byte(0x98), enemy_diagonal, boss_byte(0x08), boss_byte(0xA8), boss_byte(0xA9), boss_byte(0xAA), emu.read(0x34, emu.memType.snesWorkRam), boss_byte(0x60), boss_byte(0x0B), emu.read(0x06, emu.memType.snesWorkRam), boss_byte(0x33), rg_byte(0xE2), rg_byte(0xE4), rg_byte(0xB7), rg_byte(0xB8), rg_byte(0xC6), rg_byte(0xC7), jrpg_byte(0xB1), jrpg_byte(0xB3), jrpg_byte(0xB4), jrpg_byte(0xB6), jrpg_byte(0xB8), jrpg_byte(0xB9), jrpg_byte(0xBA), jrpg_byte(0xBB), jrpg_byte(0xBC), jrpg_byte(0xBD), jrpg_byte(0xBE)))
+      boss_byte(0x7B), boss_byte(0x94), boss_byte(0x92), boss_byte(0x93), boss_byte(0x98), enemy_diagonal, boss_byte(0x08), boss_byte(0xA8), boss_byte(0xA9), boss_byte(0xAA), emu.read(0x34, emu.memType.snesWorkRam), boss_byte(0x60), boss_byte(0x0B), emu.read(0x06, emu.memType.snesWorkRam), boss_byte(0x33), rg_byte(0xE2), rg_byte(0xE4), rg_byte(0xB7), rg_byte(0xB8), rg_byte(0xC6), rg_byte(0xC7), jrpg_byte(0xB1), jrpg_byte(0xB3), jrpg_byte(0xB4), jrpg_byte(0xB6), jrpg_byte(0xB8), jrpg_byte(0xB9), jrpg_byte(0xBA), jrpg_byte(0xBB), jrpg_byte(0xBC), jrpg_byte(0xBD), jrpg_byte(0xBE), tactics_byte(0xB1), tactics_byte(0xB2), tactics_byte(0xB3), tactics_byte(0xB8), tactics_byte(0xB9), tactics_byte(0xBA), tactics_byte(0xBB), tactics_byte(0xBC), tactics_byte(0xBD), tactics_byte(0xBE)))
   end
   if f == {shot_f} and shot_file then
     local fh = io.open(shot_file, "wb")
@@ -964,6 +989,12 @@ end, emu.eventType.endFrame)
             "jrpg_wins" => samples.iter().map(|s| s.jrpg_wins).max().map(u32::from),
             "jrpg_guard_actions" => samples.iter().map(|s| s.jrpg_guard_actions).max().map(u32::from),
             "jrpg_mend_actions" => samples.iter().map(|s| s.jrpg_mend_actions).max().map(u32::from),
+            "tactics_turns" => samples.iter().map(|s| s.tactics_turns).max().map(u32::from),
+            "tactics_enemy_moves" => samples.iter().map(|s| s.tactics_enemy_moves).max().map(u32::from),
+            "tactics_enemy_hits" => samples.iter().map(|s| s.tactics_enemy_hits).max().map(u32::from),
+            "tactics_kills" => samples.iter().map(|s| s.tactics_kills).max().map(u32::from),
+            "tactics_steps" => samples.iter().map(|s| s.tactics_steps).max().map(u32::from),
+            "tactics_strikes" => samples.iter().map(|s| s.tactics_strikes).max().map(u32::from),
             metric => metric.strip_prefix("stage_").and_then(|s| s.strip_suffix("_updates"))
                 .and_then(|s| s.parse::<usize>().ok()).and_then(|n| n.checked_sub(1))
                 .and_then(|n| metrics.stage_updates.get(n).copied()).filter(|&n| n > 0),

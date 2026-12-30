@@ -11,6 +11,7 @@ pub enum MapLayout {
     PlatformerGrid,
     RoomGrid,
     TurnBasedRoom,
+    TacticsGrid,
     ShmupGrid,
     Mode7Track,
     VerticalRunGun,
@@ -36,7 +37,7 @@ const RUN_GUN_SCREENS: u8 = (crate::level::MAX_RUN_GUN_WIDTH / 16) as u8;
 
 /// Compile-time engines with native source; new candidates require strict CI acceptance.
 /// This is not a runtime plugin loader.
-pub static NATIVE_ENGINES: [NativeEngine; 6] = [
+pub static NATIVE_ENGINES: [NativeEngine; 7] = [
     NativeEngine {
         genre: "platformer",
         native_features: &["run/jump", "air or wall jump", "air dash", "charge shot", "one-way platforms", "boss phases", "story"],
@@ -58,6 +59,14 @@ pub static NATIVE_ENGINES: [NativeEngine; 6] = [
         native_features: &["room exploration", "two-member party", "menu-command turns", "strike/guard/mend", "encounter-gated exits"],
         max_screens: 2, max_stages: Some(8),
         map_layout: MapLayout::TurnBasedRoom, ppu_mode: 1,
+        runtime_entry: "asm/action_rpg.s",
+        runtime_source: include_str!("../asm/action_rpg.s"),
+    },
+    NativeEngine {
+        genre: "tactics",
+        native_features: &["grid movement", "movement/attack action points", "explicit end turn", "deterministic opponent turns", "encounter-gated objectives"],
+        max_screens: 2, max_stages: Some(8),
+        map_layout: MapLayout::TacticsGrid, ppu_mode: 1,
         runtime_entry: "asm/action_rpg.s",
         runtime_source: include_str!("../asm/action_rpg.s"),
     },
@@ -116,6 +125,7 @@ impl NativeEngine {
 
     pub(crate) fn validate_specific(&self, spec: &GameSpec) -> Result<(), String> {
         match self.map_layout {
+            MapLayout::TacticsGrid => crate::tactics::validate_spec(spec),
             MapLayout::TurnBasedRoom => crate::jrpg::validate_spec(spec),
             MapLayout::Mode7Track => crate::race::validate_spec(spec),
             MapLayout::VerticalRunGun => crate::run_gun::validate_spec(spec),
