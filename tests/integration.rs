@@ -9,7 +9,7 @@ fn bin() -> Command {
 
 #[test]
 fn deterministic_double_build_and_both_mappers() {
-    for genre in ["platformer", "action-rpg", "shmup", "mode7-racer", "run-and-gun"] {
+    for genre in ["platformer", "action-rpg", "jrpg", "shmup", "mode7-racer", "run-and-gun"] {
         for mapper in ["lorom", "hirom"] {
             let idea = format!("test {genre}");
             let mut sp = spec::plan_for_genre(&idea, Some(99), genre).unwrap();
@@ -21,7 +21,7 @@ fn deterministic_double_build_and_both_mappers() {
             let expected_source = Path::new(env!("CARGO_MANIFEST_DIR")).join(engine.runtime_entry);
             assert_eq!(fs::read(source.join("game.s")).unwrap(), fs::read(expected_source).unwrap());
             let cfg = fs::read_to_string(source.join("config.inc")).unwrap();
-            for (flag, enabled) in [("CFG_RUN_GUN", genre == "run-and-gun"), ("CFG_RACER", genre == "mode7-racer"), ("CFG_SHMUP", genre == "shmup")] {
+            for (flag, enabled) in [("CFG_JRPG", genre == "jrpg"), ("CFG_RUN_GUN", genre == "run-and-gun"), ("CFG_RACER", genre == "mode7-racer"), ("CFG_SHMUP", genre == "shmup")] {
                 let expected = format!("{flag} = {}", u8::from(enabled));
                 assert!(cfg.lines().any(|line| line == expected));
             }
@@ -2342,8 +2342,8 @@ fn native_engine_catalog_and_explicit_planning_contract() {
         layouts.push(native.map_layout);
         assert_eq!(level::max_width_for_genre(native.genre), native.max_width());
         assert_eq!(native.ppu_mode, if native.map_layout == MapLayout::Mode7Track { 7 } else { 1 });
-        assert_eq!(native.stage_limit("lorom"), if native.genre == "run-and-gun" { 8 } else { 16 });
-        assert_eq!(native.stage_limit("hirom"), if native.genre == "run-and-gun" { 8 } else { 32 });
+        assert_eq!(native.stage_limit("lorom"), if matches!(native.genre, "run-and-gun" | "jrpg") { 8 } else { 16 });
+        assert_eq!(native.stage_limit("hirom"), if matches!(native.genre, "run-and-gun" | "jrpg") { 8 } else { 32 });
         assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join(native.runtime_entry).is_file());
         // "racing" would select the racer in the legacy keyword planner.
         let idea = "glacier racing courier";
@@ -2409,4 +2409,92 @@ fn p32_registry_preserves_p31_showcase_cartridge_bytes() {
         assert_eq!(actual, expected, "{filename}: P32 must preserve P31 cartridge bytes");
     }
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn jrpg_native_party_replay_on_both_mappers() {
+    use makesnes::{jrpg, preview, validate::{self, ReplayAssertion, ReplayInput, ReplaySpec}};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../examples/starwell/spec.json")).unwrap();
+    let authored = level::parse_ascii_levels(include_str!("../examples/starwell/levels.txt"), "jrpg").unwrap();
+    let map = jrpg::generate(0,1,7);
+    assert_eq!(level::parse_ascii_levels(&map.to_ascii("jrpg"), "jrpg").unwrap(), vec![map]);
+    jrpg::validate_map(&authored[0], 1).unwrap();
+    let dir = makesnes::make_private_temp_dir("ms_jrpg").unwrap();
+    let input = |start,end,buttons: &[&str]| ReplayInput {start,end,buttons: buttons.iter().map(|b| (*b).into()).collect()};
+    let mut inputs = vec![input(22,26,&["start"]), input(45,65,&["right"]),
+        input(82,82,&["a"]), input(90,90,&["a"]), input(110,110,&["up"]),
+        input(118,118,&["a"]), input(126,126,&["down"]), input(134,134,&["a"]),
+        input(154,154,&["a"]), input(162,600,&["right"])];
+    inputs.extend((168..600).step_by(8).map(|f| input(f,f,&["a"])));
+    let replay = ReplaySpec { frames: 620, inputs, inputs_p2: vec![], sample_every: 1,
+        assertions: [("reached_state",3),("final_level",1),("jrpg_turns",12),("jrpg_wins",2),
+            ("jrpg_ally_turns",1),("jrpg_enemy_turns",1),("jrpg_guard_actions",1),("jrpg_mend_actions",1)]
+            .into_iter().map(|(metric,min)| ReplayAssertion { metric: metric.into(), min: Some(min), max: None, eq: None }).collect()
+    };
+    for mapper in ["lorom","hirom"] {
+        sp.mapper = mapper.into();
+        let built = build::build_rom(&sp, Some(&authored), None, None, None).unwrap();
+        let rom = dir.join(format!("{mapper}.sfc"));
+        fs::write(&rom,&built.rom).unwrap();
+        let (m,samples,assertions) = validate::run_replay(&rom,Some(&built.dbg),&replay,None).unwrap();
+        assert!(assertions.iter().all(|a| a.passed), "{mapper}: {assertions:?}");
+        let idle: Vec<_> = samples.iter().filter(|s| (68..=79).contains(&s.frame)).collect();
+        assert!(idle.iter().all(|s| s.jrpg_active == 1 && s.jrpg_actor == 0 &&
+            s.jrpg_turns == 0 && s.jrpg_enemy_turns == 0 && s.px == idle[0].px));
+        assert!(samples.iter().any(|s| s.jrpg_mend_actions > 0 && s.mp < 6));
+        assert!(samples.iter().any(|s| s.state == 3 && s.jrpg_remaining == 0));
+        assert_eq!(m.lag_total,0,"{mapper}: {m:?}");
+        assert!(m.timing_instrumented && m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+        assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+        assert!(m.max_scanline_sprites <= 32 && m.max_scanline_tiles <= 34);
+        assert!(m.spc_heartbeat_changes > 0 && m.spc_kon_count > 0);
+        let report = validate::validate_rom(&rom,Some(&built.dbg),Some(&sp),"jrpg",true,None,None,None).unwrap();
+        assert!(report.passed,"{mapper}: {:?}",report.checks);
+        if mapper == "lorom" {
+            let png = dir.join("preview.png");
+            preview::capture_preview(&rom,&png,"png","jrpg",None,1).unwrap();
+            assert!(png.is_file());
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn jrpg_map_and_spec_preflight() {
+    use makesnes::{art, jrpg};
+    let sp = spec::plan_for_genre("jrpg",Some(8),"jrpg").unwrap();
+    let map = jrpg::generate(0,2,8);
+    assert_eq!(map.entities.len(),2);
+    assert!(!map.has_boss);
+    assert!(level::lint_levels(std::slice::from_ref(&map),"jrpg").is_empty());
+    let mut bad = sp.clone();
+    bad.levels = 9;
+    assert!(bad.validate().is_err());
+    bad = sp.clone(); bad.room_cols = Some(2);
+    assert!(bad.validate().is_err());
+    bad = sp.clone(); bad.mechanics = Some(Default::default());
+    assert!(bad.validate().is_err());
+    bad = sp.clone(); bad.rules.as_mut().unwrap().win_score_thousands = Some(1);
+    assert!(bad.validate().is_err());
+    bad = sp.clone(); bad.stage_overrides[0].enemy_behavior = Some(makesnes::mechanics::EnemyBehavior::Walker);
+    assert!(bad.validate().is_err());
+    let mut malformed = map.clone(); malformed.width = 32;
+    assert!(jrpg::validate_map(&malformed,0).is_err());
+    malformed = map.clone(); malformed.set(6,6,art::MT_SPIKE);
+    assert!(jrpg::validate_map(&malformed,0).is_err());
+    assert!(!level::lint_levels(std::slice::from_ref(&malformed),"jrpg").is_empty());
+    assert!(build::build_rom(&sp,Some(&[malformed,map.clone()]),None,None,None).is_err());
+    malformed = map.clone(); malformed.start = malformed.exit;
+    assert!(jrpg::validate_map(&malformed,0).is_err());
+    malformed = map.clone(); malformed.entities.clear();
+    assert!(jrpg::validate_map(&malformed,0).is_err());
+    malformed = map.clone(); malformed.entities[0].kind = level::ENT_FLYER;
+    assert!(jrpg::validate_map(&malformed,0).is_err());
+    malformed = map.clone(); malformed.entities[1] = malformed.entities[0].clone();
+    assert!(jrpg::validate_map(&malformed,0).is_err());
+    malformed = map.clone();
+    for y in 2..=12 { malformed.set(6,y,art::MT_GROUND_TOP); }
+    assert!(jrpg::validate_map(&malformed,0).is_err());
+    assert!(jrpg::validate_map(&map,2).is_err());
+    assert!(build::build_rom(&sp,Some(&vec![map;9]),None,None,None).is_err());
 }

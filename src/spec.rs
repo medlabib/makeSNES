@@ -187,8 +187,8 @@ impl GameSpec {
             }
         }
         if let Some(rc) = self.room_cols {
-            if self.genre != "action-rpg" {
-                return Err("room_cols requires genre 'action-rpg'".into());
+            if !matches!(self.genre.as_str(), "action-rpg" | "jrpg") {
+                return Err("room_cols requires genre 'action-rpg' or 'jrpg'".into());
             }
             if !(1..=4).contains(&rc) {
                 return Err("room_cols must be 1..=4".into());
@@ -242,6 +242,8 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         .iter().any(|k| lower.contains(k))
     {
         "shmup"
+    } else if ["jrpg", "turn-based rpg", "turn based rpg"].iter().any(|k| lower.contains(k)) {
+        "jrpg"
     } else if ["rpg", "zelda", "dungeon", "relic", "quest", "crown", "sword", "temple", "castle", "realm", "adventure"]
         .iter()
         .any(|k| lower.contains(k))
@@ -316,6 +318,7 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
     let (enemies, collectible, room_cols) = match engine.map_layout {
         MapLayout::Mode7Track => (vec![], "crystal", None),
         MapLayout::VerticalRunGun => (vec!["relay_pursuer".into(), "relay_sentry".into()], "crystal", None),
+        MapLayout::TurnBasedRoom => (vec!["slime".into(), "guard".into()], "gem", Some(1)),
         MapLayout::RoomGrid => (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2)),
         MapLayout::ShmupGrid => (vec!["drone".into(), "skimmer".into()], "crystal", None),
         MapLayout::PlatformerGrid => (vec!["slime".into(), "drake".into()], "coin", None),
@@ -327,6 +330,14 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         story.story_line = "Restore the relay network".into();
         story.npc_text = "D-pad moves. A/X fires. Y selects weapons. P2 Start deploys together.".into();
         story.ending_text = "The relay is secure.".into();
+        story.dialogues.clear();
+        story.cutscenes.clear();
+        story.endings.clear();
+    }
+    if genre == "jrpg" {
+        story.story_line = "Restore the Starwell together".into();
+        story.npc_text = "Approach foes. Up/Down selects Strike, Guard, or Mend. A confirms. Defeat all foes to leave.".into();
+        story.ending_text = "Together you restored the Starwell.".into();
         story.dialogues.clear();
         story.cutscenes.clear();
         story.endings.clear();
@@ -348,6 +359,7 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
             abilities: match engine.map_layout {
                 MapLayout::Mode7Track => vec!["accelerate".into(), "brake".into(), "steer".into()],
                 MapLayout::VerticalRunGun => vec!["move_8way".into(), "shoot".into(), "weapon_cycle".into(), "coop".into()],
+                MapLayout::TurnBasedRoom => vec!["move_8way".into(), "party_turns".into(), "strike".into(), "guard".into(), "mend".into()],
                 MapLayout::RoomGrid => vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()],
                 MapLayout::ShmupGrid => vec!["flight".into(), "shoot".into()],
                 MapLayout::PlatformerGrid => vec!["run".into(), "jump".into(), "air_jump".into(), "air_dash".into(), "shoot".into()],
@@ -355,8 +367,8 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         },
         enemies,
         collectibles: if matches!(genre, "mode7-racer" | "run-and-gun") { vec![] } else { vec![collectible.into()] },
-        levels: if genre == "run-and-gun" { 2 } else { 3 },
-        screens: if genre == "run-and-gun" { 2 } else { 4 },
+        levels: if matches!(genre, "jrpg" | "run-and-gun") { 2 } else { 3 },
+        screens: if matches!(genre, "jrpg" | "run-and-gun") { 2 } else { 4 },
         mapper: "lorom".into(),
         sram: true,
         seed,
@@ -365,7 +377,10 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         video: VideoOptions::default(),
         audio: AudioOptions::default(),
         level_themes: vec![],
-        stage_overrides: vec![],
+        stage_overrides: if genre == "jrpg" {
+            vec![crate::stage::StageOverride { stage: 1, enemy_hp: Some(3), ..Default::default() },
+                 crate::stage::StageOverride { stage: 2, enemy_hp: Some(4), ..Default::default() }]
+        } else { vec![] },
         music: None,
         npc_text: Some(story.npc_text),
         story_line: Some(story.story_line),

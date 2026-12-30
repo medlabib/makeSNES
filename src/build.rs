@@ -22,6 +22,7 @@ const STORY_RUNTIME_INC: &str = include_str!("../asm/story_runtime.inc");
 const SHMUP_INC: &str = include_str!("../asm/shmup.inc");
 const ENEMY_RUNTIME_INC: &str = include_str!("../asm/enemy_runtime.inc");
 const BOSS_RUNTIME_INC: &str = include_str!("../asm/boss_runtime.inc");
+const JRPG_RUNTIME_INC: &str = include_str!("../asm/jrpg_runtime.inc");
 const MECHANICS_INC: &str = include_str!("../asm/mechanics.inc");
 
 pub struct BuildOutput {
@@ -280,6 +281,13 @@ pub(crate) fn prepare_campaign(
             PreparedMaps::Vertical(levels.iter().enumerate().map(|(i,lvl)| crate::run_gun::compile_map_with_goal(lvl, stage::resolve_stage_goal(spec,i))
                 .map_err(|e| format!("stage {}: {e}",i+1))).collect::<Result<Vec<_>, _>>()?)
         }
+        MapLayout::TurnBasedRoom => {
+            if levels.len() > usize::from(engine.stage_limit(&spec.mapper)) { return Err("jrpg supports at most eight stages".into()); }
+            for (i, lvl) in levels.iter().enumerate() {
+                crate::jrpg::validate_map(lvl, stage::resolve_stage_goal(spec,i)).map_err(|e| format!("stage {}: {e}", i+1))?;
+            }
+            PreparedMaps::RowMajor
+        }
         MapLayout::PlatformerGrid | MapLayout::RoomGrid | MapLayout::ShmupGrid => PreparedMaps::RowMajor,
     };
     let goals: Vec<_> = (0..levels.len()).map(|i| stage::resolve_stage_goal(spec, i)).collect();
@@ -323,6 +331,7 @@ pub fn build_rom(
     let _ = writeln!(cfg_inc, "CFG_COLOR_MATH = {}", spec.video.color_math as u8);
     let _ = writeln!(cfg_inc, "CFG_MOSAIC = {}", spec.video.mosaic_transitions as u8);
     let _ = writeln!(cfg_inc, "CFG_SPRITE_BUDGET = {}", spec.sprite_budget);
+    let _ = writeln!(cfg_inc, "CFG_JRPG = {}", (engine.map_layout == MapLayout::TurnBasedRoom) as u8);
     let _ = writeln!(cfg_inc, "CFG_RUN_GUN = {}", (engine.map_layout == MapLayout::VerticalRunGun) as u8);
     let _ = writeln!(cfg_inc, "CFG_RACER = {}", (engine.map_layout == MapLayout::Mode7Track) as u8);
     let _ = writeln!(cfg_inc, "CFG_SHMUP = {}", (engine.map_layout == MapLayout::ShmupGrid) as u8);
@@ -521,6 +530,7 @@ pub fn build_rom(
     fs::write(dir.join("shmup.inc"), SHMUP_INC).map_err(crate::io_err)?;
     fs::write(dir.join("enemy_runtime.inc"), ENEMY_RUNTIME_INC).map_err(crate::io_err)?;
     fs::write(dir.join("boss_runtime.inc"), BOSS_RUNTIME_INC).map_err(crate::io_err)?;
+    fs::write(dir.join("jrpg_runtime.inc"), JRPG_RUNTIME_INC).map_err(crate::io_err)?;
     fs::write(dir.join("mechanics.inc"), MECHANICS_INC).map_err(crate::io_err)?;
     fs::write(dir.join("config.inc"), &cfg_inc).map_err(crate::io_err)?;
     fs::write(dir.join("data.inc"), &data_inc).map_err(crate::io_err)?;
@@ -549,7 +559,7 @@ pub fn build_rom(
     let dbg = fs::read_to_string(dir.join("game.dbg")).map_err(crate::io_err)?;
     if let Some(src_dir) = keep_source {
         fs::create_dir_all(src_dir).map_err(crate::io_err)?;
-        for name in ["game.s", "config.inc", "data.inc", "linker.cfg", "snes_registers.inc", "snes_runtime.inc", "spc_boot.inc", "story_runtime.inc", "mechanics.inc", "shmup.inc", "boss_runtime.inc", "enemy_runtime.inc"] {
+        for name in ["game.s", "config.inc", "data.inc", "linker.cfg", "snes_registers.inc", "snes_runtime.inc", "spc_boot.inc", "story_runtime.inc", "mechanics.inc", "shmup.inc", "boss_runtime.inc", "enemy_runtime.inc", "jrpg_runtime.inc"] {
             let _ = fs::copy(dir.join(name), src_dir.join(name));
         }
     }

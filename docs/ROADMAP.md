@@ -174,9 +174,16 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
 - See [native engine extension contract](NATIVE-ENGINE-CONTRACT.md) for
   the reusable acceptance checklist; no new genre is claimed in P32.
 
+### P33 — Turn-based JRPG (candidate; CI acceptance required)
+
+- Original Starwell quest: one-room exploration, two party members, menu-driven
+  Strike/Guard/Mend, deterministic enemy turns and encounter-gated exits.
+- Compiler rejects unsupported action mechanics and unreachable mandatory
+  encounters. Both-mapper controller replays assert native turn state, guard,
+  healing, victory and the unchanged timing limits.
+- Candidate status remains until strict CI and the P31 hash gate pass.
+
 ### Next: native gameplay expansion (planned)
-- **P33 — Turn-based JRPG vertical slice:** native menu-driven turns, party
-  state, enemy turns, victory/failure and SRAM, with an original small quest.
 - **P34 — Grid tactics vertical slice:** tile movement, turn order, bounded
   opponents and objectives; share verified turn/state primitives where possible.
 - **P35 — New arcade families:** prototype combat arenas and belt scrolling,

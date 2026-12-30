@@ -6,6 +6,7 @@ pub mod cli;
 pub mod engine;
 pub mod hardware;
 pub mod iteration;
+pub mod jrpg;
 pub mod level;
 pub mod mcp;
 pub mod mechanics;

@@ -10,6 +10,7 @@ use serde::Serialize;
 pub enum MapLayout {
     PlatformerGrid,
     RoomGrid,
+    TurnBasedRoom,
     ShmupGrid,
     Mode7Track,
     VerticalRunGun,
@@ -33,8 +34,9 @@ pub const RUN_GUN_STAGE_LIMIT: u8 = 8;
 const STANDARD_SCREENS: u8 = (crate::level::MAX_LEVEL_WIDTH / 16) as u8;
 const RUN_GUN_SCREENS: u8 = (crate::level::MAX_RUN_GUN_WIDTH / 16) as u8;
 
-/// The catalog ships only verified engines; it is not a runtime plugin loader.
-pub static NATIVE_ENGINES: [NativeEngine; 5] = [
+/// Compile-time engines with native source; new candidates require strict CI acceptance.
+/// This is not a runtime plugin loader.
+pub static NATIVE_ENGINES: [NativeEngine; 6] = [
     NativeEngine {
         genre: "platformer",
         native_features: &["run/jump", "air or wall jump", "air dash", "charge shot", "one-way platforms", "boss phases", "story"],
@@ -48,6 +50,14 @@ pub static NATIVE_ENGINES: [NativeEngine; 5] = [
         native_features: &["eight-way movement", "melee/magic", "relic progression", "switch/key/door puzzles", "boss phases", "story"],
         max_screens: STANDARD_SCREENS, max_stages: None,
         map_layout: MapLayout::RoomGrid, ppu_mode: 1,
+        runtime_entry: "asm/action_rpg.s",
+        runtime_source: include_str!("../asm/action_rpg.s"),
+    },
+    NativeEngine {
+        genre: "jrpg",
+        native_features: &["room exploration", "two-member party", "menu-command turns", "strike/guard/mend", "encounter-gated exits"],
+        max_screens: 2, max_stages: Some(8),
+        map_layout: MapLayout::TurnBasedRoom, ppu_mode: 1,
         runtime_entry: "asm/action_rpg.s",
         runtime_source: include_str!("../asm/action_rpg.s"),
     },
@@ -106,6 +116,7 @@ impl NativeEngine {
 
     pub(crate) fn validate_specific(&self, spec: &GameSpec) -> Result<(), String> {
         match self.map_layout {
+            MapLayout::TurnBasedRoom => crate::jrpg::validate_spec(spec),
             MapLayout::Mode7Track => crate::race::validate_spec(spec),
             MapLayout::VerticalRunGun => crate::run_gun::validate_spec(spec),
             MapLayout::PlatformerGrid | MapLayout::RoomGrid | MapLayout::ShmupGrid => Ok(()),

@@ -69,8 +69,8 @@ pub fn validate_rules(spec: &GameSpec) -> Result<(), String> {
     if r.jump_power.as_deref() == Some("low") && r.gravity.unwrap_or(0x48) > 0x68 {
         return Err("rules.jump_power 'low' with high gravity makes gaps unjumpable".into());
     }
-    if (r.player_mp.is_some() || r.magic_cost.is_some()) && spec.genre != "action-rpg" {
-        return Err("rules.player_mp and rules.magic_cost require action-rpg".into());
+    if (r.player_mp.is_some() || r.magic_cost.is_some()) && !matches!(spec.genre.as_str(), "action-rpg" | "jrpg") {
+        return Err("rules.player_mp and rules.magic_cost require action-rpg or jrpg".into());
     }
     if (r.gravity.is_some() || r.jump_power.is_some() || r.coyote_frames.is_some() || r.jump_buffer_frames.is_some())
         && spec.genre != "platformer"

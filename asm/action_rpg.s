@@ -14,6 +14,9 @@
 BOSS_RPG = 1
 .include "boss_runtime.inc"
 .include "enemy_runtime.inc"
+.if CFG_JRPG
+.include "jrpg_runtime.inc"
+.endif
 
 game_boot:
     lda #ST_TITLE
@@ -97,6 +100,9 @@ do_title:
     stz interact_cnt
     stz dash_cnt
     stz dialog_open
+.if CFG_JRPG
+    jsr jrpg_reset_campaign
+.endif
     lda #1
     jsr spc_play_sfx
     stz cs_after_win
@@ -315,6 +321,9 @@ start_stage:
     sta mp
 .endif
     jsr load_stage
+.if CFG_JRPG
+    jsr jrpg_stage_init
+.endif
     jsr draw_play_hud
     lda cur_level
     tax8
@@ -406,6 +415,22 @@ do_play:
     jmp main_loop
 
 @active:
+.if CFG_JRPG
+    lda jrpg_active
+    beq :+
+    jsr jrpg_battle_tick
+    jmp @render
+:
+    jsr update_player_rpg
+    jsr jrpg_find_encounter
+    lda jrpg_active
+    bne @render
+    jsr check_room_tiles
+    lda state
+    cmp #ST_PLAY
+    bne @render
+    jsr jrpg_field_hud
+.else
     jsr update_player_rpg
     jsr update_projectiles
     lda state
@@ -432,6 +457,7 @@ do_play:
 @no_ew:
 .endif
     jsr update_play_hud_dynamic
+.endif
 @render:
     jsr render_sprites
     jmp main_loop
@@ -439,6 +465,7 @@ do_play:
 update_player_rpg:
     lda #RULE_MOVE_SPEED
     sta tmp0
+.if CFG_JRPG = 0
     lda dash_t
     beq @chk_d
     dec dash_t
@@ -473,6 +500,7 @@ update_player_rpg:
     inc dash_cnt
     lda #3
     jsr spc_play_sfx
+.endif
 
 @mv:
     ; 4/8-way movement across current 16x14 room.
@@ -524,6 +552,7 @@ update_player_rpg:
     jsr try_move_dy_neg
 
 @acts:
+.if CFG_JRPG = 0
     ; B = sword slash
     rep #$20
     .a16
@@ -587,6 +616,7 @@ update_player_rpg:
     beq @done
     jsr try_interact_rpg
 @done:
+.endif
     rts
 
 try_move_dx_pos:
@@ -1106,6 +1136,10 @@ check_room_tiles:
     lda relics
     and stage_relic_goal
     cmp stage_relic_goal
+    bne @done
+.endif
+.if CFG_JRPG
+    lda jrpg_remaining
     bne @done
 .endif
     lda lvl_has_boss
@@ -1957,6 +1991,10 @@ upload_active_room:
     rts
 
 draw_play_hud:
+.if CFG_JRPG
+    jsr bg3_clear
+    jmp jrpg_field_hud
+.else
     jsr bg3_clear
     lda #1
     sta tmp0
@@ -1970,6 +2008,7 @@ draw_play_hud:
     stx ptr_lo
     jsr bg3_puts
     rts
+.endif
 
 update_play_hud_dynamic:
     lda #1
@@ -2162,6 +2201,25 @@ render_sprites:
     lda #0
     jsr oam_push_16
 @nsl:
+.if CFG_JRPG
+    lda jrpg_ally_hp
+    beq :+
+    lda px_lo
+    sec
+    sbc #12
+    sta tmp0
+    lda py_lo
+    clc
+    adc #8
+    sta tmp1
+    lda #$00
+    sta tmp2
+    lda #$2C
+    sta tmp3
+    lda #0
+    jsr oam_push_16
+:
+.endif
     ldx #$0000
 @el:
     lda ent_kind, x

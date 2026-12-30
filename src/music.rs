@@ -136,7 +136,7 @@ fn v(items: &[&str]) -> Vec<String> {
 
 /// Lush default 6-channel 16-bit SNES soundtracks per genre.
 pub fn default_music_spec(genre: &str) -> MusicSpec {
-    let (main, alt, boss) = if genre == "action-rpg" {
+    let (main, alt, boss) = if matches!(genre, "action-rpg" | "jrpg") {
         (
             SongSpec {
                 tempo: 10,
