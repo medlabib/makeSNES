@@ -31,3 +31,28 @@ gemini extensions install https://github.com/medlabib/makeSNES
 ## Authoring a complete campaign
 
 Start with the original, editable `games/chrono_blade` and `games/aether_crown` examples: stage rules and palettes, actual pickup gates and native enemy behaviors, conditional story beats, and controller-based regression scripts. Build your own stages rather than only reskinning a generic template. Use the [GameSpec reference](GameSpec-Reference.md) to author overrides, and the [CLI reference](CLI-Reference.md) to collect pacing and timing evidence. A ROM that boots is not necessarily a completable game.
+
+## Move beyond starter presets (P31)
+
+An MCP client can design original campaigns without repository write access:
+
+- Discover actual native mechanics and JSON schemas with `makesnes_capabilities`.
+- Author a GameSpec explicitly (a starter plan is optional), and choose
+  mechanics, difficulty progression, bespoke maps, stage goals and narrative.
+- Send inline maps to `makesnes_check` for the same native map checks used
+  by the compiler. Iterate on diagnostics; use its resolved GameSpec and exact
+  JSON levels for `makesnes_build`.
+- Verify a real ROM with strict native validation and goal-specific controller
+  replays. Static preflight is not a playthrough.
+
+For completely different gameplay, a coding agent with repository access
+should extend the native runtime instead of inventing an unsupported
+`genre`, `player.abilities` entry or `notes` convention. Start with one
+original vertical slice: input, movement or turn rules, collision, objective,
+failure/retry, HUD and end state; then wire the GameSpec, compiler, map format,
+MCP discovery, timing instrumentation and replay assertions together. Prove
+both mappers, deterministic builds, strict hardware limits and regression
+coverage before advertising it as a native capability. Keep the browser as a
+player of the ROM, never an alternate implementation of its rules.
+
+See [MCP Server](MCP-Server.md) for the concrete tool sequence.

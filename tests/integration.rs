@@ -97,6 +97,7 @@ fn mcp_jsonrpc_and_sandbox() {
     assert!(mcp::handle_message(&root, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
     let tools = mcp::handle_message(&root, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
     for name in [
+        "makesnes_capabilities", "makesnes_check",
         "makesnes_plan", "makesnes_build", "makesnes_validate", "makesnes_preview",
         "makesnes_story", "makesnes_level", "makesnes_audit", "makesnes_inspect", "makesnes_playtest", "makesnes_sweep",
     ] {
@@ -2225,4 +2226,80 @@ fn run_gun_p30_native_pause_freezes_both_players() {
         }
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn mcp_original_inline_campaign_preflight_and_build() {
+    use serde_json::{json, Value};
+    let root = makesnes::make_private_temp_dir("ms_mcp_authoring").unwrap();
+    let call = |name: &str, arguments: Value| -> Value {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
+        let reply = mcp::handle_message(&root, &request.to_string()).unwrap();
+        serde_json::from_str::<Value>(&reply).unwrap()["result"].clone()
+    };
+    let data = |result: Value| -> Value {
+        assert_ne!(result["isError"], true, "{result}");
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let caps = data(call("makesnes_capabilities", json!({})));
+    let schema_genres = caps["schemas"]["game-spec.schema.json"]["properties"]["genre"]["enum"].as_array().unwrap();
+    let profiles = caps["native_genres"].as_array().unwrap();
+    assert_eq!(profiles.len(), schema_genres.len());
+    assert!(profiles.iter().all(|profile| schema_genres.contains(&profile["genre"])));
+    assert_eq!(caps["level_rows"], 14);
+    assert!(caps["not_native"].as_array().unwrap().contains(&json!("grid tactics")));
+    assert_eq!(caps["schemas"].as_object().unwrap().len(), 6);
+
+    // A deliberately authored original one-stage courier mission, not a generated preset map.
+    let mut sp = spec::plan_from_idea("run-and-gun courier rescue", Some(31));
+    sp.title = "LUMEN COURIER".into();
+    sp.levels = 1;
+    sp.stage_overrides.push(makesnes::stage::StageOverride {
+        stage: 1, pickup_goal: Some(1), ..Default::default()
+    });
+    let generated = data(call("makesnes_check", json!({"spec":sp})));
+    assert_eq!(generated["verification"], "static-only");
+    let mut rows = vec![".".repeat(32); 14];
+    let mut route = vec!['.'; 32];
+    route[2] = 'P';
+    route[12] = 'o';
+    route[30] = 'X';
+    rows[7] = route.into_iter().collect();
+    let ascii = rows.join("\n");
+    let checked = data(call("makesnes_check", json!({"spec":sp,"level_data":ascii})));
+    assert_eq!(checked["verification"], "static-only");
+    assert_eq!(checked["audit"]["genre"], "run-and-gun");
+    assert!(checked["level_issues"].as_array().unwrap().is_empty());
+    assert_ne!(checked["levels"], generated["levels"]);
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    let map = &checked["levels"][0];
+    let check_json = data(call("makesnes_check", json!({"spec":sp,"level_data":map})));
+    assert_eq!(check_json, checked);
+    let built_ascii = data(call("makesnes_build", json!({"spec":sp,"level_data":ascii,"output":"ascii.sfc"})));
+    let built_json = data(call("makesnes_build", json!({"spec":checked["spec"],"level_data":checked["levels"],"output":"json.sfc"})));
+    assert_eq!(built_ascii["sha256"], built_json["sha256"]);
+    assert_eq!(fs::read(root.join("ascii.sfc")).unwrap(), fs::read(root.join("json.sfc")).unwrap());
+    assert!(root.join("json.dbg").is_file());
+
+    let mut invalid = map.clone();
+    invalid["exit"] = json!([31, 7]);
+    let mut wrong_genre = sp.clone();
+    wrong_genre.genre = "tactics".into();
+    for (tool, args, expected) in [
+        ("makesnes_check", json!({}), "invalid type"),
+        ("makesnes_check", json!({"spec":wrong_genre}), "unknown genre"),
+        ("makesnes_check", json!({"spec":sp,"level_data":"bad"}), "rows"),
+        ("makesnes_check", json!({"spec":sp,"level_data":null}), "invalid type"),
+        ("makesnes_check", json!({"spec":sp,"level_data":[map,map]}), "spec.levels"),
+        ("makesnes_check", json!({"spec":sp,"level_data":invalid}), "run-and-gun map"),
+        ("makesnes_check", json!({"spec":sp,"levels":"maps.txt"}), "inline level_data"),
+        ("makesnes_build", json!({"spec":sp,"level_data":map,"levels":"maps.txt","output":"bad.sfc"}), "not both"),
+        ("makesnes_build", json!({"spec":sp,"level_data":invalid,"output":"bad.sfc"}), "run-and-gun map"),
+    ] {
+        let error = call(tool, args);
+        assert_eq!(error["isError"], true, "{error}");
+        assert!(error["content"][0]["text"].as_str().unwrap().contains(expected), "{error}");
+    }
+    assert!(!root.join("bad.sfc").exists());
+    let _ = fs::remove_dir_all(root);
 }

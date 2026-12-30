@@ -190,14 +190,21 @@ pub fn sha256_hex(data: &[u8]) -> String {
     s
 }
 
-/// Build a complete deterministic SNES `.sfc` ROM + `.dbg` symbol map from a validated `GameSpec`.
-pub fn build_rom(
+/// Compiler-validated campaign data, shared with the MCP static preflight.
+pub(crate) struct PreparedCampaign {
+    pub spec: GameSpec,
+    pub levels: Vec<Level>,
+    race_tracks: Option<Vec<crate::race::Track>>,
+    rg_maps: Option<Vec<Vec<u8>>>,
+    pub level_issues: Vec<level::LevelIssue>,
+    pub story_issues: Vec<story::StoryIssue>,
+}
+
+/// Resolve generated or authored levels and enforce the same native map rules as a build.
+pub(crate) fn prepare_campaign(
     spec: &GameSpec,
     levels_override: Option<&[Level]>,
-    music_override: Option<&music::MusicSpec>,
-    assets_override: Option<&AssetOverrides>,
-    keep_source: Option<&Path>,
-) -> Result<BuildOutput, String> {
+) -> Result<PreparedCampaign, String> {
     let (effective, levels) = if let Some(lvls) = levels_override {
         spec.validate()?;
         (spec.clone(), lvls.to_vec())
@@ -258,6 +265,20 @@ pub fn build_rom(
     let goals: Vec<_> = (0..levels.len()).map(|i| stage::resolve_stage_goal(spec, i)).collect();
     let level_issues = level::lint_levels_with_goals(&levels, &spec.genre, &goals);
     let story_issues = story::analyze_story_graph(spec);
+    Ok(PreparedCampaign { spec: effective, levels, race_tracks, rg_maps, level_issues, story_issues })
+}
+
+/// Build a complete deterministic SNES `.sfc` ROM + `.dbg` symbol map from a validated `GameSpec`.
+pub fn build_rom(
+    spec: &GameSpec,
+    levels_override: Option<&[Level]>,
+    music_override: Option<&music::MusicSpec>,
+    assets_override: Option<&AssetOverrides>,
+    keep_source: Option<&Path>,
+) -> Result<BuildOutput, String> {
+    let PreparedCampaign { spec: effective, levels, race_tracks, rg_maps, level_issues, story_issues } =
+        prepare_campaign(spec, levels_override)?;
+    let spec = &effective;
     let level_widths: Vec<usize> = levels.iter().map(|l| l.width).collect();
 
     let item = spec.collectibles.first().map(String::as_str).unwrap_or("gem");

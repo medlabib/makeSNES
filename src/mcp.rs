@@ -1,4 +1,4 @@
-//! Sandboxed JSON-RPC 2.0 stdio MCP server exposing 10 makeSNES authoring/verification tools.
+//! Sandboxed JSON-RPC 2.0 stdio MCP server exposing 12 makeSNES authoring/verification tools.
 use crate::{build, iteration, level, music, png_import, preview, spec, story, validate};
 use serde_json::{json, Value};
 use std::fs;
@@ -53,8 +53,10 @@ fn read_dbg_path(root: &Path, rom: &Path) -> Result<Option<PathBuf>, String> {
 pub fn tool_definitions() -> Value {
     json!({
         "tools": [
-            { "name": "makesnes_plan", "description": "Draft a deterministic SNES GameSpec JSON from a short idea.", "inputSchema": { "type": "object", "properties": { "idea": { "type": "string" }, "seed": { "type": "integer" } }, "required": ["idea"] } },
-            { "name": "makesnes_build", "description": "Compile a GameSpec or idea into a deterministic LoROM/HiROM .sfc ROM + .dbg map.", "inputSchema": { "type": "object", "properties": { "idea": { "type": "string" }, "spec": { "type": "object" }, "assets": { "type": "string" }, "levels": { "type": "string" }, "music": { "type": "string" }, "output": { "type": "string" } }, "required": ["output"] } },
+            { "name": "makesnes_capabilities", "description": "Discover native engines, supported authoring features, schema documents, and limits before designing a game. Unsupported mechanics need native engine development.", "inputSchema": { "type": "object", "properties": {} } },
+            { "name": "makesnes_check", "description": "Preflight an authored GameSpec and optional inline level_data against the compiler's map rules and default-asset/music budgets; returns exact resolved maps and diagnostics, not a gameplay verification.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "level_data": { "description": "Inline ASCII campaign (14 rows per stage, separated by ---) or level JSON object/array (exactly spec.levels stages).", "type": ["string", "object", "array"] } }, "required": ["spec"] } },
+            { "name": "makesnes_plan", "description": "Draft a keyword-based starter GameSpec; use makesnes_capabilities and makesnes_check to author original gameplay within native engine limits.", "inputSchema": { "type": "object", "properties": { "idea": { "type": "string" }, "seed": { "type": "integer" } }, "required": ["idea"] } },
+            { "name": "makesnes_build", "description": "Compile an authored GameSpec or starter idea into a deterministic LoROM/HiROM .sfc ROM + .dbg map. Accepts inline level_data or a sandboxed levels path.", "inputSchema": { "type": "object", "properties": { "idea": { "type": "string" }, "spec": { "type": "object" }, "assets": { "type": "string" }, "levels": { "type": "string" }, "level_data": { "description": "Inline ASCII campaign or level JSON object/array; mutually exclusive with levels path.", "type": ["string", "object", "array"] }, "music": { "type": "string" }, "output": { "type": "string" } }, "required": ["output"] } },
             { "name": "makesnes_validate", "description": "Validate a .sfc ROM statically and with headless Mesen 2.1.1 (Mode 1, HDMA, SPC700 audio, OAM, cycles).", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "genre": { "type": "string" }, "strict": { "type": "boolean" } }, "required": ["rom"] } },
             { "name": "makesnes_preview", "description": "Capture a PNG screenshot or animated GIF from a .sfc ROM via Mesen 2.1.1.", "inputSchema": { "type": "object", "properties": { "rom": { "type": "string" }, "output": { "type": "string" }, "format": { "type": "string" }, "genre": { "type": "string" }, "frames": { "type": "integer" } }, "required": ["rom", "output"] } },
             { "name": "makesnes_story", "description": "Lint story graph or emit 28x4 word-wrapped dialog pages.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "object" }, "wrap": { "type": "string" } } } },
@@ -76,8 +78,77 @@ fn sweep_bound(args: &Value, name: &str, default: u32, min: u32, max: u32) -> Re
     }
 }
 
+/// Inline level authoring uses the existing parsers and never writes temporary files.
+fn inline_levels(args: &Value, spec: &spec::GameSpec) -> Result<Option<Vec<level::Level>>, String> {
+    let Some(data) = args.get("level_data") else { return Ok(None); };
+    if args.get("levels").is_some() {
+        return Err("provide either inline level_data or a levels path, not both".into());
+    }
+    let levels = if let Some(ascii) = data.as_str() {
+        level::parse_ascii_levels(ascii, &spec.genre)?
+    } else {
+        level::parse_json_levels(&data.to_string())?
+    };
+    if levels.len() != usize::from(spec.levels) {
+        return Err(format!("level_data contains {} stages; spec.levels is {}", levels.len(), spec.levels));
+    }
+    Ok(Some(levels))
+}
+
+/// Agent-readable native authoring contract. The source schemas ship with the compiler.
+fn capabilities() -> Value {
+    json!({
+        "native_genres": [
+            {"genre":"platformer","native_features":["run/jump","air or wall jump","air dash","charge shot","one-way platforms","boss phases","story"],"max_screens":8},
+            {"genre":"action-rpg","native_features":["eight-way movement","melee/magic","relic progression","switch/key/door puzzles","boss phases","story"],"max_screens":8},
+            {"genre":"shmup","native_features":["horizontal autoscroll","flight/fire","enemy waves","pickup/guardian gates","boss phases"],"max_screens":8},
+            {"genre":"mode7-racer","native_features":["Mode 7 time attack","steering/throttle/brake","boost strips","stage clocks"],"max_screens":8},
+            {"genre":"run-and-gun","native_features":["vertical scrolling","two-player co-op","four native weapons","relay objectives","guarded extraction","pause"],"max_screens":12,"max_stages":8}
+        ],
+        "mapper_limits":{"lorom":{"bytes":262144,"max_stages":16},"hirom":{"bytes":524288,"max_stages":32}},
+        "level_rows": level::LEVEL_HEIGHT,
+        "max_entities_per_stage":16,
+        "limits_note":"Genre-specific map, sprite, control and stage restrictions may be tighter. GameSpec and compiler validation are authoritative.",
+        "authoring": {
+            "starter":"makesnes_plan is a keyword planner, not an arbitrary game generator.",
+            "gameplay":"Edit rules, mechanics and stage_overrides; player.abilities and notes are descriptive and do not create new executable mechanics.",
+            "maps":"makesnes_level exports starter maps; makesnes_check and makesnes_build accept inline level_data (ASCII or JSON). Use exact JSON to preserve all tile and entity data.",
+            "assets":"Use supported sprite/theme IDs or sandboxed PNG overrides; music and story can be authored in GameSpec.",
+            "verification":"Static preflight is not proof of playability; build, run strict validate, and test controller replays."
+        },
+        "not_native":["turn-based JRPG","grid tactics","fighting","belt-scrolling beat-em-up","sports"],
+        "extension":"New gameplay outside the contract requires a native 65C816 engine or validated mechanics extension in the repository; this MCP does not execute arbitrary code.",
+        "schemas": {
+            "game-spec.schema.json": serde_json::from_str::<Value>(include_str!("../docs/game-spec.schema.json")).unwrap(),
+            "level.schema.json": serde_json::from_str::<Value>(include_str!("../docs/level.schema.json")).unwrap(),
+            "rules.schema.json": serde_json::from_str::<Value>(include_str!("../docs/rules.schema.json")).unwrap(),
+            "mechanics.schema.json": serde_json::from_str::<Value>(include_str!("../docs/mechanics.schema.json")).unwrap(),
+            "music.schema.json": serde_json::from_str::<Value>(include_str!("../docs/music.schema.json")).unwrap(),
+            "replay.schema.json": serde_json::from_str::<Value>(include_str!("../docs/replay.schema.json")).unwrap()
+        }
+    })
+}
+
 fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
     match name {
+        "makesnes_capabilities" => Ok(capabilities()),
+        "makesnes_check" => {
+            if args.get("levels").is_some() {
+                return Err("makesnes_check accepts inline level_data, not a levels path".into());
+            }
+            let sp: spec::GameSpec = serde_json::from_value(args["spec"].clone()).map_err(crate::err_str)?;
+            let authored = inline_levels(args, &sp)?;
+            let campaign = build::prepare_campaign(&sp, authored.as_deref())?;
+            let audit = iteration::audit_spec(&campaign.spec)?;
+            Ok(json!({
+                "verification": "static-only",
+                "spec": campaign.spec,
+                "levels": campaign.levels.iter().map(level::Level::to_json_value).collect::<Vec<_>>(),
+                "level_issues": campaign.level_issues,
+                "story_issues": campaign.story_issues,
+                "audit": audit,
+            }))
+        }
         "makesnes_plan" => {
             let idea = args["idea"].as_str().ok_or("missing 'idea'")?;
             let seed = args["seed"].as_u64();
@@ -113,12 +184,17 @@ fn call_tool(root: &Path, name: &str, args: &Value) -> Result<Value, String> {
                 },
                 None => None,
             };
-            let levels_ov = match args["levels"].as_str() {
-                Some(p) => {
-                    let txt = crate::read_text_bounded(&resolve_in_root(root, p, true)?, crate::MAX_TEXT_FILE_BYTES)?;
-                    Some(if p.ends_with(".json") { level::parse_json_levels(&txt)? } else { level::parse_ascii_levels(&txt, &sp.genre)? })
+            let inline = inline_levels(args, &sp)?;
+            let levels_ov = if inline.is_some() {
+                inline
+            } else {
+                match args["levels"].as_str() {
+                    Some(p) => {
+                        let txt = crate::read_text_bounded(&resolve_in_root(root, p, true)?, crate::MAX_TEXT_FILE_BYTES)?;
+                        Some(if p.ends_with(".json") { level::parse_json_levels(&txt)? } else { level::parse_ascii_levels(&txt, &sp.genre)? })
+                    }
+                    None => None,
                 }
-                None => None,
             };
             let music_ov: Option<music::MusicSpec> = match args["music"].as_str() {
                 Some(p) => {

@@ -96,7 +96,7 @@ cargo run -q -- preview out.sfc -o preview.gif --format gif --frames 12
 # Flash-cart hardware guide
 cargo run -q -- flash out.sfc --target fxpak_pro
 
-# Start the sandboxed MCP server (10 tools)
+# Start the sandboxed MCP server (12 tools)
 cargo run -q -- mcp --root .
 ```
 
@@ -107,6 +107,21 @@ controller recordings are independently replayed. Its JSON includes each ROM has
 stage metrics, a reusable replay and any rejection reason. A failed pilot run is
 not proof that a human cannot beat the game; the score is a diagnostic, not a
 measure of fun. See [Gameplay QA](docs/wiki/GameSpec-Reference.md#gameplay-qa-and-seed-selection).
+
+## Author original games with MCP
+
+The keyword planner is a starting point, not a genre restriction or a game
+design model. Agents can call `makesnes_capabilities` to discover the five
+native engines and six schemas; write their own GameSpec, objectives, stage
+rules and maps; then use `makesnes_check` for compiler-aligned static
+preflight. `makesnes_build` accepts those maps directly as inline ASCII or
+JSON (`level_data`), as well as existing sandboxed file paths.
+
+A preflight pass does not establish playability: build the cartridge, validate
+it strictly, and record native controller replays. Completely new mechanics
+still require native engine development, not invented metadata or browser-only
+simulation. See the [agent authoring workflow](docs/wiki/AI-Agents.md) and
+[MCP tool reference](docs/wiki/MCP-Server.md).
 
 ## Showcase Games
 

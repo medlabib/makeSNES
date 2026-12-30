@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
+- P31: agent-facing native capability discovery with six schemas, compiler-aligned static GameSpec/map preflight, and inline authored ASCII/JSON level input in MCP builds. Existing path-based builds remain compatible; no new native genre is claimed.
+
 - P30: native run-and-gun Start pause/resume for solo and simultaneous co-op, with a title hint, pause caption, frozen gameplay cadence and continued SPC music. Real Mesen controller and production WASM framebuffer regression gates.
 
 - P29 Expedition adds eight original extended routes (48 to 72 screen-lengths), eight extra required relay cores, guarded courtyards, and four-mode native replay certification. The verified expanded maps and four measured input-only timelines become the canonical showcase; release archives contain separate hashed reports for all four modes.

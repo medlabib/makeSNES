@@ -6,7 +6,7 @@ makeSNES (`makesnes`) compiles a one-line idea or `GameSpec` JSON into a determi
 - **Mappers**: `lorom` (`$30` FastROM, 256 KB, up to 16 levels, 8 KB SRAM), `hirom` (`$31` FastROM, 512 KB, up to 32 levels, 8 KB SRAM)
 - **Video**: S-PPU Mode 7 affine/HDMA perspective racing and Mode 1 (`BG1` 4bpp playfield, `BG2` 4bpp scrolling parallax, `BG3` 2bpp high-priority HUD & translucent color-math dialog), HDMA Channel 7 per-scanline BGR555 sky gradients, hardware MOSAIC & INIDISP fades.
 - **Audio**: Pure-Rust Sony SPC700 assembler + BRR encoder + 6-channel S-DSP music (`lead`, `harm`, `pad`, `bass`, `arp`, `drum`) + 2 SFX voices + stereo echo/FIR reverb.
-- **MCP**: `cargo run -q -- mcp --root .` (`makesnes_plan`, `makesnes_build`, `makesnes_validate`, `makesnes_preview`, `makesnes_story`, `makesnes_level`, `makesnes_audit`, `makesnes_inspect`, `makesnes_playtest`, `makesnes_sweep`)
+- **MCP**: `cargo run -q -- mcp --root .` (`makesnes_capabilities`, `makesnes_check`, `makesnes_plan`, `makesnes_build`, `makesnes_validate`, `makesnes_preview`, `makesnes_story`, `makesnes_level`, `makesnes_audit`, `makesnes_inspect`, `makesnes_playtest`, `makesnes_sweep`)
 - **Skills (`skills/`)**: `snes-pixel-art`, `snes-spc700-music`, `snes-65816-physics`, `snes-level-design`, `snes-storytelling`, `snes-game-qa`
 
 ## Commands
@@ -38,3 +38,9 @@ cargo test -q --locked
 - Write original games with readable goals, difficulty progression, and distinct stages. Prefer native stage rules over unsupported metadata. See `docs/wiki/GameSpec-Reference.md`.
 - Test pickup gates, enemy movement, conditional intermissions, and final victory using actual controller inputs. Derive stage pacing windows from measured successful campaigns.
 - Keep full-campaign rendered logic and NMI deadlines enforced; do not lower budgets or hide transition work to obtain a green result. Intentional forced-blank frames are reported separately.
+
+## Agent-authored games (P31)
+
+- Discover native support with `makesnes_capabilities`; do not treat the keyword planner as a game design limit.
+- Write explicit GameSpecs and bespoke maps; preflight using `makesnes_check`, then build its resolved spec and exact JSON maps using inline `level_data` (or existing sandboxed paths).
+- Do not claim unsupported modes via descriptive metadata. New mechanics require a native runtime, schema/compiler integration and real controller regression evidence.

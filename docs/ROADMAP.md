@@ -152,3 +152,26 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
 - Native centered pause caption and regression checking identical gameplay
   samples on both mappers, including held/simultaneous Start and unused-port
   behavior; WASM framebuffer pause/resume check in browser deployment.
+
+### P31 — Agent-authored campaigns beyond starter presets
+
+- Machine-readable native capabilities and six compiler-shipped schemas.
+- Inline authored ASCII/JSON maps, shared compiler map preflight, exact
+  resolved campaign data, and default asset/music budget diagnostics.
+- Existing sandboxed path-based builds and deterministic cartridges remain
+  compatible. Native replay remains the proof of actual gameplay.
+
+### Next: native gameplay expansion (planned)
+
+- **P32 — Native extension contract:** document runtime entry points, typed
+  mechanics, memory/VRAM allocation, input controls and replay instrumentation;
+  make extension acceptance tests reusable across engines.
+- **P33 — Turn-based JRPG vertical slice:** native menu-driven turns, party
+  state, enemy turns, victory/failure and SRAM, with an original small quest.
+- **P34 — Grid tactics vertical slice:** tile movement, turn order, bounded
+  opponents and objectives; share verified turn/state primitives where possible.
+- **P35 — New arcade families:** prototype combat arenas and belt scrolling,
+  then sports; retain native frames, input-driven evidence and both mappers.
+
+No engine becomes an advertised capability until its actual gameplay is
+implemented and strict controller replay and hardware gates succeed.
