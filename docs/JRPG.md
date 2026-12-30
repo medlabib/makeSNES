@@ -1,4 +1,4 @@
-# Native JRPG (P33 candidate)
+# Native JRPG (P33)
 
 Use `makesnes plan --idea "Starwell travelers" --genre jrpg -o starwell.json` or
 `makesnes_plan` with `genre: "jrpg"`. The engine is a real 65C816 room and
@@ -24,5 +24,5 @@ menu-command game, not a descriptive action-RPG preset.
   encounters, guard and mend actions; use `jrpg_turns`, `jrpg_ally_turns`,
   `jrpg_enemy_turns`, `jrpg_wins`, `jrpg_guard_actions`, `jrpg_mend_actions`.
 
-**Candidate:** both-mapper controller tests, strict timing and P31 cartridge
-hash regressions must pass before removing the MCP candidate status.
+**Verified:** both-mapper controller tests, strict emulator timing and P31
+cartridge hash regressions passed. See [acceptance evidence](P33-P35-VERIFICATION.md).

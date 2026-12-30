@@ -56,4 +56,4 @@ cargo test -q --locked
 
 - Discover the exact controls, authored map constraints and replay metrics in `makesnes_capabilities.genre_contracts`. Consult `docs/JRPG.md`, `docs/TACTICS.md` and `docs/ARCADE.md` before authoring.
 - Single-room party battles, grid tactics, CPU duels, scrolling brawlers and keeper goal scoring are bounded native gameplay. Team sports, arbitrary uploaded mechanics and online multiplayer are not supported.
-- Keep candidate flags until the full hardware, coverage and browser acceptance gates pass.
+- P33–P35 passed the emulator timing, coverage, previous-ROM hash and browser acceptance gates ([evidence](docs/P33-P35-VERIFICATION.md)). For future engines, retain candidate flags until those gates pass; do not claim physical-console compatibility without real hardware evidence.

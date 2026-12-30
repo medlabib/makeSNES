@@ -1,4 +1,4 @@
-# Native arcade families (P35 candidates)
+# Native arcade families (P35)
 
 The original Copper Ring, Harbor Belt and Star Goals examples share the
 existing native Mode 1 infrastructure. Their game logic is separate:
@@ -21,6 +21,6 @@ Fighting requires one E on P's lane to the right. Sports requires E at
 The goal mouth is vertically between pixels 80 and 144.
 
 MCP replay assertions: `arc_round_wins`, `arc_goals`, `arc_misses`,
-`arc_light`, `arc_heavy`, `arc_blocks`, `arc_kills`. The candidate
-labels remain until strict CI confirms all real controller replays, timing,
-previous cartridge hashes, coverage and browser checks.
+`arc_light`, `arc_heavy`, `arc_blocks`, `arc_kills`. Strict CI confirmed native controller replays, emulator timing, previous
+cartridge hashes, coverage and browser checks; see
+[acceptance evidence](P33-P35-VERIFICATION.md).

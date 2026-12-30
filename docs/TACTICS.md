@@ -1,4 +1,4 @@
-# Native grid tactics (P34 candidate)
+# Native grid tactics (P34)
 
 Select `tactics` explicitly through CLI or MCP. Ember Watch is an original
 one-room showcase with up to four opponents, discrete movement and explicit
@@ -13,4 +13,5 @@ are intentionally unsupported.
 
 Use replay assertions `tactics_turns`, `tactics_enemy_moves`,
 `tactics_enemy_hits`, `tactics_kills`, `tactics_steps`, `tactics_strikes`.
-Candidate status requires both-mapper controller and strict timing evidence.
+Both-mapper controller and strict emulator timing gates passed; see
+[acceptance evidence](P33-P35-VERIFICATION.md).

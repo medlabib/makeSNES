@@ -174,28 +174,31 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
 - See [native engine extension contract](NATIVE-ENGINE-CONTRACT.md) for
   the reusable acceptance checklist; no new genre is claimed in P32.
 
-### P33 — Turn-based JRPG (candidate; CI acceptance required)
+### P33 — Turn-based JRPG (done)
 
 - Original Starwell quest: one-room exploration, two party members, menu-driven
   Strike/Guard/Mend, deterministic enemy turns and encounter-gated exits.
 - Compiler rejects unsupported action mechanics and unreachable mandatory
   encounters. Both-mapper controller replays assert native turn state, guard,
   healing, victory and the unchanged timing limits.
-- Candidate status remains until strict CI and the P31 hash gate pass.
+- Both mapper replays, strict CI and the P31 hash gate passed.
 
-### P34 — Grid tactics (candidate; CI acceptance required)
+### P34 — Grid tactics (done)
 
 - Ember Watch: two moves and one directed attack per player turn, explicit end turn,
   paced opponent movement/attack phase, grid collision, HP/lives and gated exit.
 - Reuse bounded room topology and native rendering, but no real-time combat or
   pixel movement. Both-mapper replay records turn, move, strike, damage and victory.
 
-### P35 — Arcade families (candidate; CI acceptance required)
+### P35 — Arcade families (done)
 
 - Copper Ring: best-of-three CPU fighting with light/heavy melee and blocking.
 - Harbor Belt: hardware BG1 horizontal scrolling, lane freedom, approaching foes and melee gated exits.
 - Star Goals: actual ball flight, aiming, saving and three-goal time attack.
 - Separate native map constraints, compiler flags and replay verification; both mappers.
 
-No engine becomes an advertised capability until its actual gameplay is
-implemented and strict controller replay and hardware gates succeed.
+P33–P35 passed the native emulator, coverage, pre-existing ROM hash and browser
+acceptance gates together. See the [verification record](P33-P35-VERIFICATION.md)
+for the tested commit, workflow evidence and remaining physical-hardware distinction.
+
+New engines must meet the same acceptance gates before leaving candidate status.
