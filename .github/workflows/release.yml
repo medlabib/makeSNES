@@ -90,6 +90,10 @@ jobs:
         run: cargo build --locked --release
       - name: Verify P28 native combat, extended route and Veteran co-op
         run: cargo test --locked --test integration run_gun_p28_ -- --test-threads=1
+      - name: Record and verify the P29 expedition candidate
+        env:
+          IRON_EXPORT_REPLAYS: "1"
+        run: cargo test --locked --test integration iron_p29_expedition_record_and_replay -- --exact --nocapture
       - name: Build and verify showcase ROMs
         run: python3 scripts/build_showcases.py --output release_dist --verify
       - name: Upload verified ROM collection

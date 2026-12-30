@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 
 ## [Unreleased]
 
+- P29 expedition candidate adds eight original extended routes (48 to 72 screen-lengths), eight extra required relay cores, guarded courtyards, and four-mode native replay certification. Existing showcase maps remain until the new recordings are verified.
+- Explicit replay validation supports up to 14,400 frames. Seed sweeps retain their 7,200-frame bound. Permit only a one-edge asynchronous SPC heartbeat polling difference when all recorded samples and other replay metrics agree; both runs must show live audio.
+
 - P28b extends native run-and-gun maps from eight to twelve screens, distributes generated encounter positions across long routes, synchronizes CLI/MCP/schema limits, and adds extended-route and Veteran co-op campaign replay gates.
 
 - P28a native combat progression: the first core (or second zone) unlocks Flux, a slow three-damage fourth weapon shared by the team but independently selectable. Authored interceptors are stationary sentries in Standard and moving ranged threats in Veteran, with a distinct palette and native replay tests.

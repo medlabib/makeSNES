@@ -1154,6 +1154,21 @@ fn quality_evidence_and_replay_compression() {
         replay: ReplaySpec { frames: 20, inputs: vec![], inputs_p2: vec![], sample_every: 4, assertions: vec![] },
     };
     assert!(quality::verify_recording(&mut q, &run, &m, &samples));
+    let edge = ReplayMetrics { spc_heartbeat_changes: 11, ..m.clone() };
+    assert!(quality::verify_recording(&mut q, &run, &edge, &samples));
+    let early_edge = ReplayMetrics { spc_heartbeat_changes: 9, ..m.clone() };
+    assert!(quality::verify_recording(&mut q, &run, &early_edge, &samples));
+    for count in [0, 8, 12] {
+        let mut rejected = quality::analyze(&m, &samples, 2).unwrap();
+        let audio_drift = ReplayMetrics { spc_heartbeat_changes: count, ..m.clone() };
+        assert!(!quality::verify_recording(&mut rejected, &run, &audio_drift, &samples));
+    }
+    let inactive = RecordedRun {
+        metrics: ReplayMetrics { spc_heartbeat_changes: 0, ..m.clone() },
+        samples: samples.clone(), assertions: vec![], replay: run.replay.clone(),
+    };
+    let mut rejected = quality::analyze(&m, &samples, 2).unwrap();
+    assert!(!quality::verify_recording(&mut rejected, &inactive, &edge, &samples));
     assert!(!quality::verify_recording(&mut q, &run, &m, &samples[..3]));
     assert!(!q.accepted && q.findings[0].contains("Independent"));
     let differing_metrics = ReplayMetrics { frames_run: m.frames_run + 1, ..m.clone() };

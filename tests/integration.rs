@@ -2042,3 +2042,89 @@ fn run_gun_p28_veteran_coop_full_campaign() {
     println!("Veteran co-op native campaign: {} frames, score {}, stage updates {:?}", recorded.metrics.frames_run, recorded.metrics.final_score, recorded.metrics.stage_updates);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn iron_p29_expedition_record_and_replay() {
+    use makesnes::validate::{self, ReplayAssertion, RecordedRun};
+    let mut sp: spec::GameSpec = serde_json::from_str(include_str!("../games/iron_meridian/expedition/spec.json")).unwrap();
+    let maps = level::parse_ascii_levels(include_str!("../games/iron_meridian/expedition/levels.txt"), &sp.genre).unwrap();
+    assert_eq!(maps.iter().map(|m| m.width).collect::<Vec<_>>(), [96,112,128,144,144,160,176,192]);
+    assert_eq!(maps.iter().filter(|m| m.has_boss).count(), 3);
+    let goals: Vec<_> = (0..8).map(|i| makesnes::stage::resolve_stage_goal(&sp,i)).collect();
+    assert_eq!(goals, [3,4,4,4,5,5,5,6]);
+    assert!(level::lint_levels_with_goals(&maps, &sp.genre, &goals).is_empty());
+    let dir = makesnes::make_private_temp_dir("ms_iron_expedition").unwrap();
+    let lo = build::build_rom(&sp, Some(&maps), None, None, None).unwrap();
+    let lo_path = dir.join("expedition-lo.sfc");
+    fs::write(&lo_path, &lo.rom).unwrap();
+    sp.mapper = "hirom".into();
+    let hi = build::build_rom(&sp, Some(&maps), None, None, None).unwrap();
+    let hi_path = dir.join("expedition-hi.sfc");
+    fs::write(&hi_path, &hi.rom).unwrap();
+    type Pilot = fn(&Path, &str, u32) -> Result<RecordedRun, String>;
+    let modes: [(&str, bool, bool, Pilot); 4] = [
+        ("standard-solo", false, false, validate::run_run_gun_autoplay),
+        ("standard-coop", false, true, validate::run_run_gun_autoplay_coop),
+        ("veteran-solo", true, false, validate::run_run_gun_autoplay_veteran),
+        ("veteran-coop", true, true, validate::run_run_gun_autoplay_veteran_coop),
+    ];
+    for (label, veteran, coop, pilot) in modes {
+        let mut run = pilot(&lo_path, &lo.dbg, validate::MAX_REPLAY_FRAMES).unwrap();
+        assert_eq!(run.metrics.reached_state, 3, "{label}: {:?}, last {:?}", run.metrics, run.samples.last());
+        let eq = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: None, max: None, eq: Some(value) };
+        let min = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: Some(value), max: None, eq: None };
+        let max = |metric: &str, value| ReplayAssertion { metric: metric.into(), min: None, max: Some(value), eq: None };
+        let mut assertions = vec![
+            eq("reached_state", 3), eq("final_level", 7), eq("lag_total", 0),
+            eq("final_score", u32::from(run.metrics.final_score)), eq("boss_phase_mask", 3),
+            min("spc_heartbeat_changes", 100), min("spc_kon_count", 1), min("boss_shots", 1),
+            max("max_scanline_sprites", 32), max("max_scanline_tiles", 34),
+        ];
+        for (i,n) in run.metrics.stage_updates[..8].iter().enumerate() {
+            assertions.push(ReplayAssertion { metric: format!("stage_{}_updates", i+1),
+                min: Some(n*95/100), max: Some(n*105/100+1), eq: None });
+        }
+        for metric in ["coop_active_samples","coop_two_alive_samples","coop_dual_fire_samples"] {
+            assertions.push(if coop { min(metric, 1) } else { eq(metric, 0) });
+        }
+        run.replay.assertions = assertions;
+        let (independent, samples, checks) = validate::run_replay(&hi_path, Some(&hi.dbg), &run.replay, None).unwrap();
+        assert!(checks.iter().all(|c| c.passed), "{label}: {checks:?}");
+        for (m,s) in [(&run.metrics, &run.samples), (&independent, &samples)] {
+            assert_eq!(m.reached_state, 3, "{label}: {m:?}");
+            assert_eq!(m.final_level, 7);
+            assert!(m.timing_instrumented && m.rendered_updates > 0);
+            assert_eq!(m.lag_total, 0);
+            assert!((1..=validate::MAX_NTSC_LOGIC_CYCLES).contains(&m.max_rendered_logic_cycles));
+            assert!(m.max_nmi_cycles > 0 && m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+            assert!(m.max_scanline_sprites <= 32 && m.max_scanline_tiles <= 34);
+            assert!(m.spc_heartbeat > 0 && m.spc_heartbeat_changes > 100 && m.spc_kon_count > 0);
+            for (i,map) in maps.iter().enumerate() {
+                // A real northbound journey, not a shortened or clock-padded route.
+                assert!(m.stage_updates[i] >= ((map.width-8)*5) as u32, "{label}, zone {}: {:?}", i+1,m.stage_updates);
+                assert!(s.iter().any(|s| s.state == 1 && usize::from(s.level) == i && s.stage_items == goals[i]), "{label}: zone {} core evidence missing",i+1);
+            }
+            for zone in [3,6,7] {
+                assert!(s.iter().any(|s| s.level == zone && s.boss_phase_mask == 3), "{label}: guardian {zone}");
+            }
+            assert!(s.iter().filter(|s| s.state == 1).all(|s| s.run_gun_veteran == u8::from(veteran) && s.coop == u8::from(coop)));
+            if coop {
+                assert!(s.iter().filter(|s| s.state == 1 && s.lives > 0 && s.p2_lives > 0).count() >= 100);
+                assert!(s.iter().any(|s| s.state == 1 && s.p1_projectiles > 0 && s.p2_projectiles > 0));
+            }
+        }
+        assert_eq!(run.metrics.stage_updates, independent.stage_updates, "{label}: mapper pacing drift");
+        assert_eq!(run.metrics.final_score, independent.final_score, "{label}: mapper score drift");
+        assert_eq!(coop, !run.replay.inputs_p2.is_empty());
+        println!("P29 {label}: {} frames, score {}, updates {:?}", run.metrics.frames_run, run.metrics.final_score, &run.metrics.stage_updates[..8]);
+        // Export candidate input-only timelines from the recording job. Small
+        // indexed chunks survive log transport; all assertions come from Mesen.
+        if std::env::var_os("IRON_EXPORT_REPLAYS").is_some() {
+            let json = serde_json::to_string(&run.replay).unwrap();
+            for (i,chunk) in json.as_bytes().chunks(2000).enumerate() {
+                println!("P29_REPLAY|{label}|{i}|{}", std::str::from_utf8(chunk).unwrap());
+            }
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

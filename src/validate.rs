@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const MAX_NTSC_LOGIC_CYCLES: u32 = 305_000;
+/// Upper bound for one explicit replay; seed sweeps retain their smaller budget.
+pub const MAX_REPLAY_FRAMES: u32 = 14_400;
 pub const MAX_NTSC_NMI_CYCLES: u32 = 51_832;
 /// Allow for interrupt entry and RTI, outside the debug callback interval.
 pub const NMI_EDGE_ALLOWANCE: u32 = 128;
@@ -756,7 +758,7 @@ fn replay_inner(
     lua.push_str("  emu.setInput(inp2, 0, 1)\nend, emu.eventType.inputPolled)\n");
 
     let vertical = syms.contains_key("rg_nmi_row");
-    let target_f = replay.frames.clamp(1, 7200);
+    let target_f = replay.frames.clamp(1, MAX_REPLAY_FRAMES);
     let sample_ev = replay.sample_every;
     let shot_f = (target_f / 2).max(1);
     let _ = write!(lua, r#"
@@ -1066,7 +1068,7 @@ pub fn validate_rom(
         if let Some(rp) = replay {
             let (rm, samples, asserts) = run_replay(rom_path, dbg_text, rp, None)?;
             let all_ok = asserts.iter().all(|a| a.passed)
-                && rm.frames_run == rp.frames.clamp(1, 7200)
+                && rm.frames_run == rp.frames.clamp(1, MAX_REPLAY_FRAMES)
                 && rm.lag_total == 0
                 && rm.max_scanline_sprites <= 32
                 && rm.max_scanline_tiles <= 34

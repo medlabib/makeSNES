@@ -132,3 +132,15 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
   independent HiROM playback are release regression gates.
 - Next: author longer, varied Iron Meridian routes, record new Standard
   and Veteran solo/co-op timelines, and measure human playtime.
+
+### P29 — Iron Meridian expedition candidate
+
+- Eight original expanded routes, 48 → 72 screen-lengths and one additional
+  required relay core per zone, preserving the three guardian chambers and
+  original combat rules.
+- Explicit native replay window increased to 14,400 frames; seed sweep limits
+  stay at 7,200.
+- Candidate gate: Standard/Veteran solo and co-op native recordings and
+  independent HiROM controller-only playback, including every objective,
+  guardian and hardware budget. Promote the candidate with measured golden
+  replays only after verification.

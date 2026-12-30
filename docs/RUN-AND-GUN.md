@@ -141,3 +141,13 @@ two-controller campaign recording checked against independent HiROM playback.
 The release runs these alongside the existing Standard replay gates. The
 current authored Iron Meridian routes are not lengthened in this change;
 longer authored encounters and human playtime tuning are next.
+
+## P29: Expedition route candidate
+
+The [expedition authoring candidate](../games/iron_meridian/expedition/)
+expands the eight-zone campaign from 48 to 72 screen-lengths. It adds one
+required core per zone and new terrain-separated encounters while retaining
+the original northbound route landmarks, three guardians and four weapons.
+Explicit replay timelines support up to 14,400 frames to accommodate the
+longer missions; generated seed sweeps retain their 7,200-frame cap.
+Publication requires native Standard/Veteran solo and co-op verification.
