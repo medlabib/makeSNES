@@ -4,10 +4,10 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["title", "genre", "theme"],
-  "allOf": [{ "if": { "properties": { "genre": { "enum": ["mode7-racer", "run-and-gun"] } } }, "else": { "properties": { "enemies": { "minItems": 1 }, "collectibles": { "minItems": 1 } } } }, { "if": { "properties": { "genre": { "const": "run-and-gun" } } }, "else": { "properties": { "screens": { "maximum": 8 } } } }, {"if":{"properties":{"genre":{"enum":["jrpg","tactics"]}}},"then":{"properties":{"levels":{"maximum":8},"screens":{"const":2},"room_cols":{"const":1}}}}],
+  "allOf": [{ "if": { "properties": { "genre": { "enum": ["mode7-racer", "run-and-gun"] } } }, "else": { "properties": { "enemies": { "minItems": 1 }, "collectibles": { "minItems": 1 } } } }, { "if": { "properties": { "genre": { "const": "run-and-gun" } } }, "else": { "properties": { "screens": { "maximum": 8 } } } }, {"if":{"properties":{"genre":{"enum":["jrpg","tactics"]}}},"then":{"properties":{"levels":{"maximum":8},"screens":{"const":2},"room_cols":{"const":1}}}}, {"if":{"properties":{"genre":{"enum":["fighting","sports"]}}},"then":{"properties":{"levels":{"maximum":8},"screens":{"const":2}}}}],
   "properties": {
     "title": { "type": "string", "minLength": 1, "maxLength": 28 },
-    "genre": { "enum": ["platformer", "action-rpg", "jrpg", "tactics", "shmup", "mode7-racer", "run-and-gun"] },
+    "genre": { "enum": ["platformer", "action-rpg", "jrpg", "tactics", "fighting", "beat-em-up", "sports", "shmup", "mode7-racer", "run-and-gun"] },
     "theme": { "enum": ["emerald", "cavern", "glacier", "twilight", "starfield", "citadel", "volcano", "sanctuary"] },
     "player": {
       "type": "object",

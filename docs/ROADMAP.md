@@ -190,9 +190,12 @@ The P22 vertical slice remains a minimal authoring example; the eight-zone campa
 - Reuse bounded room topology and native rendering, but no real-time combat or
   pixel movement. Both-mapper replay records turn, move, strike, damage and victory.
 
-### Next: native gameplay expansion (planned)
-- **P35 — New arcade families:** prototype combat arenas and belt scrolling,
-  then sports; retain native frames, input-driven evidence and both mappers.
+### P35 — Arcade families (candidate; CI acceptance required)
+
+- Copper Ring: best-of-three CPU fighting with light/heavy melee and blocking.
+- Harbor Belt: hardware BG1 horizontal scrolling, lane freedom, approaching foes and melee gated exits.
+- Star Goals: actual ball flight, aiming, saving and three-goal time attack.
+- Separate native map constraints, compiler flags and replay verification; both mappers.
 
 No engine becomes an advertised capability until its actual gameplay is
 implemented and strict controller replay and hardware gates succeed.

@@ -12,6 +12,9 @@ pub enum MapLayout {
     RoomGrid,
     TurnBasedRoom,
     TacticsGrid,
+    FightingArena,
+    BrawlerBelt,
+    SportsArena,
     ShmupGrid,
     Mode7Track,
     VerticalRunGun,
@@ -37,7 +40,7 @@ const RUN_GUN_SCREENS: u8 = (crate::level::MAX_RUN_GUN_WIDTH / 16) as u8;
 
 /// Compile-time engines with native source; new candidates require strict CI acceptance.
 /// This is not a runtime plugin loader.
-pub static NATIVE_ENGINES: [NativeEngine; 7] = [
+pub static NATIVE_ENGINES: [NativeEngine; 10] = [
     NativeEngine {
         genre: "platformer",
         native_features: &["run/jump", "air or wall jump", "air dash", "charge shot", "one-way platforms", "boss phases", "story"],
@@ -69,6 +72,30 @@ pub static NATIVE_ENGINES: [NativeEngine; 7] = [
         map_layout: MapLayout::TacticsGrid, ppu_mode: 1,
         runtime_entry: "asm/action_rpg.s",
         runtime_source: include_str!("../asm/action_rpg.s"),
+    },
+    NativeEngine {
+        genre: "fighting",
+        native_features: &["one-on-one CPU duels", "light/heavy melee", "block", "timed best-of-three rounds"],
+        max_screens: 2, max_stages: Some(8),
+        map_layout: MapLayout::FightingArena, ppu_mode: 1,
+        runtime_entry: "asm/platformer.s",
+        runtime_source: include_str!("../asm/platformer.s"),
+    },
+    NativeEngine {
+        genre: "beat-em-up",
+        native_features: &["horizontal hardware scrolling", "depth-lane movement", "light/heavy melee", "approaching opponents", "clear-and-exit stages"],
+        max_screens: STANDARD_SCREENS, max_stages: Some(8),
+        map_layout: MapLayout::BrawlerBelt, ppu_mode: 1,
+        runtime_entry: "asm/platformer.s",
+        runtime_source: include_str!("../asm/platformer.s"),
+    },
+    NativeEngine {
+        genre: "sports",
+        native_features: &["goal-scoring time attack", "free aiming", "native ball flight", "CPU goalkeeper", "goal/miss counters"],
+        max_screens: 2, max_stages: Some(8),
+        map_layout: MapLayout::SportsArena, ppu_mode: 1,
+        runtime_entry: "asm/platformer.s",
+        runtime_source: include_str!("../asm/platformer.s"),
     },
     NativeEngine {
         genre: "shmup",
@@ -125,6 +152,7 @@ impl NativeEngine {
 
     pub(crate) fn validate_specific(&self, spec: &GameSpec) -> Result<(), String> {
         match self.map_layout {
+            MapLayout::FightingArena | MapLayout::BrawlerBelt | MapLayout::SportsArena => crate::arcade::validate_spec(spec),
             MapLayout::TacticsGrid => crate::tactics::validate_spec(spec),
             MapLayout::TurnBasedRoom => crate::jrpg::validate_spec(spec),
             MapLayout::Mode7Track => crate::race::validate_spec(spec),

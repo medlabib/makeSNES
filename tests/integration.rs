@@ -9,7 +9,7 @@ fn bin() -> Command {
 
 #[test]
 fn deterministic_double_build_and_both_mappers() {
-    for genre in ["platformer", "action-rpg", "jrpg", "tactics", "shmup", "mode7-racer", "run-and-gun"] {
+    for genre in ["platformer", "action-rpg", "jrpg", "tactics", "fighting", "beat-em-up", "sports", "shmup", "mode7-racer", "run-and-gun"] {
         for mapper in ["lorom", "hirom"] {
             let idea = format!("test {genre}");
             let mut sp = spec::plan_for_genre(&idea, Some(99), genre).unwrap();
@@ -21,7 +21,7 @@ fn deterministic_double_build_and_both_mappers() {
             let expected_source = Path::new(env!("CARGO_MANIFEST_DIR")).join(engine.runtime_entry);
             assert_eq!(fs::read(source.join("game.s")).unwrap(), fs::read(expected_source).unwrap());
             let cfg = fs::read_to_string(source.join("config.inc")).unwrap();
-            for (flag, enabled) in [("CFG_TACTICS", genre == "tactics"), ("CFG_JRPG", genre == "jrpg"), ("CFG_RUN_GUN", genre == "run-and-gun"), ("CFG_RACER", genre == "mode7-racer"), ("CFG_SHMUP", genre == "shmup")] {
+            for (flag, enabled) in [("CFG_FIGHTING", genre == "fighting"), ("CFG_BRAWLER", genre == "beat-em-up"), ("CFG_SPORTS", genre == "sports"), ("CFG_TACTICS", genre == "tactics"), ("CFG_JRPG", genre == "jrpg"), ("CFG_RUN_GUN", genre == "run-and-gun"), ("CFG_RACER", genre == "mode7-racer"), ("CFG_SHMUP", genre == "shmup")] {
                 let expected = format!("{flag} = {}", u8::from(enabled));
                 assert!(cfg.lines().any(|line| line == expected));
             }
@@ -2258,7 +2258,7 @@ fn mcp_original_inline_campaign_preflight_and_build() {
     assert_eq!(profiles.len(), schema_genres.len());
     assert!(profiles.iter().all(|profile| schema_genres.contains(&profile["genre"])));
     assert_eq!(caps["level_rows"], 14);
-    assert!(caps["not_native"].as_array().unwrap().contains(&json!("fighting")));
+    assert!(caps["not_native"].as_array().unwrap().contains(&json!("team sports")));
     assert_eq!(caps["schemas"].as_object().unwrap().len(), 6);
 
     // A deliberately authored original one-stage courier mission, not a generated preset map.
@@ -2295,7 +2295,7 @@ fn mcp_original_inline_campaign_preflight_and_build() {
     let mut invalid = map.clone();
     invalid["exit"] = json!([31, 7]);
     let mut wrong_genre = sp.clone();
-    wrong_genre.genre = "tactics".into();
+    wrong_genre.genre = "unknown-tactics".into();
     for (tool, args, expected) in [
         ("makesnes_check", json!({}), "invalid type"),
         ("makesnes_check", json!({"spec":wrong_genre}), "unknown genre"),
@@ -2342,8 +2342,8 @@ fn native_engine_catalog_and_explicit_planning_contract() {
         layouts.push(native.map_layout);
         assert_eq!(level::max_width_for_genre(native.genre), native.max_width());
         assert_eq!(native.ppu_mode, if native.map_layout == MapLayout::Mode7Track { 7 } else { 1 });
-        assert_eq!(native.stage_limit("lorom"), if matches!(native.genre, "run-and-gun" | "jrpg" | "tactics") { 8 } else { 16 });
-        assert_eq!(native.stage_limit("hirom"), if matches!(native.genre, "run-and-gun" | "jrpg" | "tactics") { 8 } else { 32 });
+        assert_eq!(native.stage_limit("lorom"), if matches!(native.genre, "run-and-gun" | "jrpg" | "tactics" | "fighting" | "beat-em-up" | "sports") { 8 } else { 16 });
+        assert_eq!(native.stage_limit("hirom"), if matches!(native.genre, "run-and-gun" | "jrpg" | "tactics" | "fighting" | "beat-em-up" | "sports") { 8 } else { 32 });
         assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join(native.runtime_entry).is_file());
         // "racing" would select the racer in the legacy keyword planner.
         let idea = "glacier racing courier";
@@ -2375,9 +2375,9 @@ fn native_engine_catalog_and_explicit_planning_contract() {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     assert!(rom.is_file());
     // Reject unsupported names before any emulator or ROM inspection work.
-    let report = makesnes::validate::validate_rom(&rom, None, None, "tactics", true, None, None, None);
+    let report = makesnes::validate::validate_rom(&rom, None, None, "unknown-tactics", true, None, None, None);
     assert!(report.unwrap_err().contains("unknown genre"));
-    assert!(makesnes::preview::capture_preview(&rom, &root.join("bad.png"), "png", "tactics", None, 1).unwrap_err().contains("unknown genre"));
+    assert!(makesnes::preview::capture_preview(&rom, &root.join("bad.png"), "png", "unknown-tactics", None, 1).unwrap_err().contains("unknown genre"));
     assert!(!root.join("bad.png").exists());
     fs::remove_dir_all(root).unwrap();
 }
@@ -2565,4 +2565,109 @@ fn tactics_preflight_rejects_incompatible_maps_and_realtime_rules() {
     assert!(!level::lint_levels(std::slice::from_ref(&blocked),"tactics").is_empty());
     assert!(build::build_rom(&sp,Some(&[blocked,map.clone()]),None,None,None).is_err());
     assert!(build::build_rom(&sp,Some(&vec![map;9]),None,None,None).is_err());
+}
+
+#[test]
+fn arcade_native_family_replays_both_mappers() {
+    use makesnes::{preview, validate::{self, ReplayAssertion, ReplayInput, ReplaySpec}};
+    let dir = makesnes::make_private_temp_dir("ms_arcade").unwrap();
+    let input = |start,end,button: &str| ReplayInput {start,end,buttons:vec![button.into()]};
+    for (genre,raw,maps) in [
+        ("fighting",include_str!("../examples/copper-ring/spec.json"),include_str!("../examples/copper-ring/levels.txt")),
+        ("beat-em-up",include_str!("../examples/harbor-belt/spec.json"),include_str!("../examples/harbor-belt/levels.txt")),
+        ("sports",include_str!("../examples/star-goals/spec.json"),include_str!("../examples/star-goals/levels.txt")),
+    ] {
+        let mut sp: spec::GameSpec = serde_json::from_str(raw).unwrap();
+        let maps = level::parse_ascii_levels(maps,genre).unwrap();
+        let mut inputs = vec![input(22,26,"start")];
+        let goals: Vec<(&str,u32)> = match genre {
+            "fighting" => {
+                // Hold block through the telegraphed CPU attack, then
+                // finish each round using genuine light and heavy hits.
+                inputs.extend([input(45,85,"right"),input(65,120,"b"),input(124,124,"a"),input(140,140,"x"),
+                    input(160,220,"right"),input(224,224,"a"),input(240,240,"x")]);
+                vec![("arc_round_wins",2),("arc_light",2),("arc_heavy",2),("arc_blocks",1),("arc_kills",2)]
+            }
+            "beat-em-up" => {
+                inputs.push(input(45,600,"right"));
+                inputs.extend((48..600).step_by(24).map(|f|input(f,f,"x")));
+                vec![("arc_heavy",2),("arc_kills",2)]
+            }
+            _ => {
+                // A central shot is saved, then the player aims high and
+                // beats the keeper on three separate ball flights.
+                inputs.extend([input(50,50,"a"),input(80,95,"up"),input(80,95,"right"),
+                    input(110,110,"a"),input(150,150,"a"),input(190,190,"a")]);
+                vec![("arc_goals",3),("arc_misses",1)]
+            }
+        };
+        let rp = ReplaySpec {frames:620,inputs,inputs_p2:vec![],sample_every:1,
+            assertions: std::iter::once(("reached_state",3)).chain(goals).map(|(metric,min)|
+                ReplayAssertion{metric:metric.into(),min:Some(min),max:None,eq:None}).collect()};
+        for mapper in ["lorom","hirom"] {
+            sp.mapper = mapper.into();
+            let built = build::build_rom(&sp,Some(&maps),None,None,None).unwrap();
+            let rom = dir.join(format!("{genre}-{mapper}.sfc"));fs::write(&rom,&built.rom).unwrap();
+            let (m,s,a) = validate::run_replay(&rom,Some(&built.dbg),&rp,None).unwrap();
+            assert!(a.iter().all(|v|v.passed),"{genre}/{mapper}: {a:?}");
+            assert!(s.iter().any(|v|v.state == 3));
+            if genre == "beat-em-up" {
+                assert!(s.iter().any(|v| v.cam_x >= 200 && v.px > 256));
+            }
+            if genre == "sports" {
+                assert!(s.iter().any(|v| v.arc_flight == 1));
+            }
+            assert_eq!(m.lag_total,0,"{genre}/{mapper}: {m:?}");
+            assert!(m.timing_instrumented && m.max_rendered_logic_cycles <= validate::MAX_NTSC_LOGIC_CYCLES);
+            assert!(m.max_nmi_cycles + validate::NMI_EDGE_ALLOWANCE <= validate::MAX_NTSC_NMI_CYCLES);
+            assert!(m.max_scanline_sprites <= 32 && m.max_scanline_tiles <= 34);
+            assert!(m.spc_heartbeat_changes > 0 && m.spc_kon_count > 0);
+            let report=validate::validate_rom(&rom,Some(&built.dbg),Some(&sp),genre,true,None,None,None).unwrap();
+            assert!(report.passed,"{genre}/{mapper}: {:?}",report.checks);
+            if mapper == "lorom" {
+                let png=dir.join(format!("{genre}.png"));
+                preview::capture_preview(&rom,&png,"png",genre,None,1).unwrap();
+                assert!(png.is_file());
+            }
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn arcade_map_and_rules_preflight() {
+    use makesnes::{arcade,art,engine::MapLayout};
+    let mut sp = spec::plan_for_genre("ring",Some(1),"fighting").unwrap();
+    let fight = arcade::generate(MapLayout::FightingArena,0,2,1);
+    let sport = arcade::generate(MapLayout::SportsArena,0,2,1);
+    let belt = arcade::generate(MapLayout::BrawlerBelt,0,2,1);
+    for (genre,layout,map) in [("fighting",MapLayout::FightingArena,&fight),("sports",MapLayout::SportsArena,&sport),("beat-em-up",MapLayout::BrawlerBelt,&belt)] {
+        arcade::validate_map(layout,map,0).unwrap();
+        assert!(level::lint_levels(std::slice::from_ref(map),genre).is_empty());
+    }
+    let mut sports_spec = spec::plan_for_genre("goalkeeping",Some(1),"sports").unwrap();
+    sports_spec.rules.as_mut().unwrap().player_hp = Some(5);
+    assert!(sports_spec.validate().is_err());
+    sp.levels=9;
+    assert!(sp.validate().is_err());
+    sp.levels=2; sp.stage_overrides[0].pickup_goal=Some(1);
+    assert!(sp.validate().is_err());
+    sp.stage_overrides[0].pickup_goal=None;
+    let mut bad = fight.clone(); bad.width=32;
+    assert!(arcade::validate_map(MapLayout::FightingArena,&bad,0).is_err());
+    bad=fight.clone();bad.start=bad.exit;
+    assert!(arcade::validate_map(MapLayout::FightingArena,&bad,0).is_err());
+    bad=fight.clone();bad.entities.clear();
+    assert!(arcade::validate_map(MapLayout::FightingArena,&bad,0).is_err());
+    bad=fight.clone();bad.entities[0].y=8;
+    assert!(arcade::validate_map(MapLayout::FightingArena,&bad,0).is_err());
+    bad=sport.clone();bad.entities[0].x=10;
+    assert!(arcade::validate_map(MapLayout::SportsArena,&bad,0).is_err());
+    bad=belt.clone();bad.set(6,7,art::MT_GROUND_TOP);
+    assert!(arcade::validate_map(MapLayout::BrawlerBelt,&bad,0).is_err());
+    assert!(!level::lint_levels(std::slice::from_ref(&bad),"beat-em-up").is_empty());
+    assert!(arcade::validate_map(MapLayout::BrawlerBelt,&belt,99).is_err());
+    let mut bb=fight.clone();bb.set(6,7,art::MT_SPIKE);
+    assert!(build::build_rom(&sp,Some(&[bb,fight.clone()]),None,None,None).is_err());
+    assert!(build::build_rom(&sp,Some(&vec![fight;9]),None,None,None).is_err());
 }

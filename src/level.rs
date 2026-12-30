@@ -306,6 +306,7 @@ pub fn generate_campaign_level(genre: &str, stage_idx: usize, total_stages: usiz
     match layout {
         MapLayout::Mode7Track => crate::race::generate(stage_idx, screens, seed),
         MapLayout::VerticalRunGun => crate::run_gun::generate(stage_idx, screens, seed),
+        MapLayout::FightingArena | MapLayout::BrawlerBelt | MapLayout::SportsArena => crate::arcade::generate(layout, stage_idx, screens, seed),
         MapLayout::TacticsGrid => crate::tactics::generate(stage_idx, seed),
         MapLayout::TurnBasedRoom => crate::jrpg::generate(stage_idx, total_stages, seed),
         MapLayout::RoomGrid => {
@@ -616,6 +617,12 @@ pub fn lint_levels_with_goals(levels: &[Level], genre: &str, goals: &[u8]) -> Ve
     let mut issues = Vec::new();
     for (i, lvl) in levels.iter().enumerate() {
         let num = i + 1;
+        if matches!(genre, "fighting" | "beat-em-up" | "sports") {
+            if let Err(message) = crate::arcade::validate_map(crate::engine::require(genre).expect("arcade engine").map_layout,lvl,goals.get(i).copied().unwrap_or(0)) {
+                issues.push(LevelIssue { level: num, severity: "error".into(), message });
+            }
+            continue;
+        }
         if genre == "tactics" {
             if let Err(message) = crate::tactics::validate_map(lvl, goals.get(i).copied().unwrap_or(0)) {
                 issues.push(LevelIssue { level: num, severity: "error".into(), message });

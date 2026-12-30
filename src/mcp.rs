@@ -110,8 +110,8 @@ fn capabilities() -> Value {
             "assets":"Use supported sprite/theme IDs or sandboxed PNG overrides; music and story can be authored in GameSpec.",
             "verification":"Static preflight is not proof of playability; build, run strict validate, and test controller replays."
         },
-        "candidate_genres":["jrpg","tactics"],
-        "not_native":["fighting","belt-scrolling beat-em-up","sports"],
+        "candidate_genres":["jrpg","tactics","fighting","beat-em-up","sports"],
+        "not_native":["team sports","online fighting","arbitrary game mechanics"],
         "extension":"New gameplay outside the contract requires a native 65C816 engine or validated mechanics extension in the repository; this MCP does not execute arbitrary code.",
         "schemas": {
             "game-spec.schema.json": serde_json::from_str::<Value>(include_str!("../docs/game-spec.schema.json")).unwrap(),

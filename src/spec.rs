@@ -242,6 +242,12 @@ pub fn plan_from_idea(idea: &str, seed_opt: Option<u64>) -> GameSpec {
         .iter().any(|k| lower.contains(k))
     {
         "shmup"
+    } else if ["beat-em-up", "beat em up", "belt brawler"].iter().any(|k| lower.contains(k)) {
+        "beat-em-up"
+    } else if ["fighting", "duel arena"].iter().any(|k| lower.contains(k)) {
+        "fighting"
+    } else if ["sports", "goalkeeping", "goal-scoring"].iter().any(|k| lower.contains(k)) {
+        "sports"
     } else if ["grid tactics", "tactics", "tactical rpg"].iter().any(|k| lower.contains(k)) {
         "tactics"
     } else if ["jrpg", "turn-based rpg", "turn based rpg"].iter().any(|k| lower.contains(k)) {
@@ -320,6 +326,7 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
     let (enemies, collectible, room_cols) = match engine.map_layout {
         MapLayout::Mode7Track => (vec![], "crystal", None),
         MapLayout::VerticalRunGun => (vec!["relay_pursuer".into(), "relay_sentry".into()], "crystal", None),
+        MapLayout::FightingArena | MapLayout::BrawlerBelt | MapLayout::SportsArena => (vec!["guard".into(), "slime".into()], "gem", None),
         MapLayout::TacticsGrid => (vec!["slime".into(), "guard".into()], "gem", Some(1)),
         MapLayout::TurnBasedRoom => (vec!["slime".into(), "guard".into()], "gem", Some(1)),
         MapLayout::RoomGrid => (vec!["slime".into(), "wisp".into(), "guard".into()], "gem", Some(2)),
@@ -336,6 +343,15 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         story.dialogues.clear();
         story.cutscenes.clear();
         story.endings.clear();
+    }
+    if matches!(genre, "fighting" | "beat-em-up" | "sports") {
+        let (line, hint, end) = match engine.map_layout {
+            MapLayout::FightingArena => ("Win the Copper Ring", "Left/Right moves. A light, X heavy, B block. Win two rounds.", "The ring is yours."),
+            MapLayout::BrawlerBelt => ("Clear the Harbor Belt", "D-pad moves. A light, X heavy, B block. Clear foes and reach X.", "The harbor is safe."),
+            _ => ("Score three Star Goals", "D-pad aims. A shoots. Beat the keeper three times before time expires.", "Three goals secured."),
+        };
+        story.story_line = line.into(); story.npc_text = hint.into(); story.ending_text = end.into();
+        story.dialogues.clear(); story.cutscenes.clear(); story.endings.clear();
     }
     if genre == "tactics" {
         story.story_line = "Retake the Ember Watch".into();
@@ -370,6 +386,9 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
             abilities: match engine.map_layout {
                 MapLayout::Mode7Track => vec!["accelerate".into(), "brake".into(), "steer".into()],
                 MapLayout::VerticalRunGun => vec!["move_8way".into(), "shoot".into(), "weapon_cycle".into(), "coop".into()],
+                MapLayout::FightingArena => vec!["move_horizontal".into(), "light".into(), "heavy".into(), "block".into()],
+                MapLayout::BrawlerBelt => vec!["move_8way".into(), "light".into(), "heavy".into(), "block".into()],
+                MapLayout::SportsArena => vec!["aim".into(), "shoot_ball".into()],
                 MapLayout::TacticsGrid => vec!["grid_move".into(), "adjacent_strike".into(), "end_turn".into()],
                 MapLayout::TurnBasedRoom => vec!["move_8way".into(), "party_turns".into(), "strike".into(), "guard".into(), "mend".into()],
                 MapLayout::RoomGrid => vec!["move_8way".into(), "sword".into(), "magic_bolt".into(), "dash".into()],
@@ -379,8 +398,8 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         },
         enemies,
         collectibles: if matches!(genre, "mode7-racer" | "run-and-gun") { vec![] } else { vec![collectible.into()] },
-        levels: if matches!(genre, "jrpg" | "tactics" | "run-and-gun") { 2 } else { 3 },
-        screens: if matches!(genre, "jrpg" | "tactics" | "run-and-gun") { 2 } else { 4 },
+        levels: if matches!(genre, "jrpg" | "tactics" | "run-and-gun" | "fighting" | "beat-em-up" | "sports") { 2 } else { 3 },
+        screens: if matches!(genre, "jrpg" | "tactics" | "run-and-gun" | "fighting" | "sports") { 2 } else { 4 },
         mapper: "lorom".into(),
         sram: true,
         seed,
@@ -392,6 +411,9 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         stage_overrides: if genre == "jrpg" {
             vec![crate::stage::StageOverride { stage: 1, enemy_hp: Some(3), ..Default::default() },
                  crate::stage::StageOverride { stage: 2, enemy_hp: Some(4), ..Default::default() }]
+        } else if matches!(genre, "fighting" | "beat-em-up") {
+            vec![crate::stage::StageOverride { stage: 1, enemy_hp: Some(4), ..Default::default() },
+                 crate::stage::StageOverride { stage: 2, enemy_hp: Some(5), ..Default::default() }]
         } else { vec![] },
         music: None,
         npc_text: Some(story.npc_text),
@@ -401,7 +423,7 @@ fn plan_native(idea: &str, lower: &str, seed_opt: Option<u64>, engine: &NativeEn
         dialogues: story.dialogues,
         cutscenes: story.cutscenes,
         endings: story.endings,
-        rules: Some(if genre == "tactics" { crate::rules::GameRules { player_hp: Some(8), ..Default::default() } } else { crate::rules::GameRules::default() }),
+        rules: Some(if matches!(genre, "tactics" | "fighting" | "beat-em-up") { crate::rules::GameRules { player_hp: Some(8), ..Default::default() } } else { crate::rules::GameRules::default() }),
         mechanics: procedural.then(|| crate::mechanics::Mechanics {
             progression: Some(true),
             enemy_combat: Some(crate::mechanics::EnemyCombat { windup_ticks: 24, recovery_ticks: 48, stagger_ticks: 12 }),

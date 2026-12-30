@@ -1,3 +1,4 @@
+pub mod arcade;
 pub mod art;
 pub mod art_gen;
 pub mod build;

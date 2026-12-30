@@ -4,6 +4,7 @@
 .smart
 
 .include "config.inc"
+CFG_ARCADE = CFG_FIGHTING + CFG_BRAWLER + CFG_SPORTS
 .include "snes_registers.inc"
 .include "mechanics.inc"
 
@@ -16,6 +17,10 @@ BOSS_RPG = 0
 .include "enemy_runtime.inc"
 
 ; --- Game boot & Title Screen ---
+.if CFG_ARCADE
+.include "arcade_runtime.inc"
+.endif
+
 game_boot:
     lda #ST_TITLE
     sta state
@@ -117,6 +122,9 @@ do_title:
     stz shots_fired
     stz dash_cnt
     stz interact_cnt
+.if CFG_ARCADE
+    jsr arcade_reset_campaign
+.endif
     stz dialog_open
     lda #1
     jsr spc_play_sfx
@@ -348,6 +356,9 @@ start_stage:
     lda #RULE_PLAYER_HP
     sta hp
     jsr load_level
+.if CFG_ARCADE
+    jsr arcade_stage_init
+.endif
     jsr draw_play_hud
     lda cur_level
     tax8
@@ -394,7 +405,9 @@ do_play:
     dec slash_t
 @no_sl:
 
-.if CFG_SHMUP
+.if CFG_ARCADE
+    jsr arcade_tick
+.elseif CFG_SHMUP
     jsr shmup_scroll
     jsr shmup_player
     jsr update_projectiles
@@ -429,7 +442,11 @@ do_play:
     bra @render
 @no_ew:
 .endif
+.if CFG_ARCADE
+    jsr arcade_hud
+.else
     jsr update_play_hud_dynamic
+.endif
 @render:
     jsr render_sprites
     jmp main_loop
@@ -1131,6 +1148,10 @@ check_pickups_and_exit:
     lda stage_items
     cmp stage_goal
     bcc @done
+.if CFG_BRAWLER
+    lda arc_remaining
+    bne @done
+.endif
     lda lvl_has_boss
     beq @win_stage
     lda boss_hp
@@ -2194,6 +2215,9 @@ write_bg1_col_now:
 ; --- HUD ---
 draw_play_hud:
     jsr bg3_clear
+.if CFG_ARCADE
+    jmp arcade_hud
+.else
     lda #1
     sta tmp0
     lda #1
@@ -2206,6 +2230,7 @@ draw_play_hud:
     stx ptr_lo
     jsr bg3_puts
     rts
+.endif
 
 update_play_hud_dynamic:
     ; HP hearts at col 4..8 row 1.

@@ -1,0 +1,33 @@
+{
+  "title": "STAR GOALS",
+  "genre": "sports",
+  "theme": "emerald",
+  "player": {
+    "sprite": "knight",
+    "abilities": [
+      "aim",
+      "shoot_ball"
+    ]
+  },
+  "enemies": [
+    "guard",
+    "slime"
+  ],
+  "collectibles": [
+    "gem"
+  ],
+  "levels": 1,
+  "screens": 2,
+  "mapper": "lorom",
+  "sram": true,
+  "seed": 7,
+  "story_line": "STAR GOALS",
+  "ending_text": "VICTORY!",
+  "stage_overrides": [
+    {
+      "stage": 1,
+      "pickup_goal": 0
+    }
+  ],
+  "rules": {}
+}
